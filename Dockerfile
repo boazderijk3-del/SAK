@@ -1,0 +1,27 @@
+# Eén container: de API serveert ook de gebouwde webapp (zie services/api/sak_api/main.py).
+
+# --- 1. webapp bouwen ---
+FROM node:22-slim AS web
+WORKDIR /bron
+COPY package.json package-lock.json ./
+COPY apps/suite/package.json apps/suite/
+COPY packages/tokens/package.json packages/tokens/
+RUN npm ci --no-audit --no-fund
+COPY packages packages
+COPY apps/suite apps/suite
+# De tokens (packages/tokens/css) zijn gegenereerd en staan in git; docs/ gaat
+# niet mee de container in, dus hier niet opnieuw genereren.
+RUN npm run build -w @sak/suite
+
+# --- 2. API ---
+FROM python:3.13-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 STATIC_DIR=/app/web
+WORKDIR /app
+COPY services/api/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY services/api/sak_api sak_api
+COPY --from=web /bron/apps/suite/dist /app/web
+RUN useradd --system --no-create-home sak
+USER sak
+# Render geeft de poort mee in $PORT.
+CMD ["sh", "-c", "uvicorn sak_api.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]

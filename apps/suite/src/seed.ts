@@ -18,12 +18,23 @@ export const SAK_TEGELS = [
   { naam: 'Mobiel', onder: 'App voor beveiligers', pad: '/sak/mobiel' },
 ];
 
-export const ACCOUNT_RIJEN = (email: string) => [
-  { k: 'Naam', v: 'M. de Vries', a: '' },
-  { k: 'E-mailadres', v: email, a: '' },
-  { k: 'Wachtwoord', v: 'Laatst gewijzigd 14 aug 2026', a: 'Wijzigen' },
+const PROGRAMMANAAM: Record<Programma, string> = { phylax: 'Phylax', sak: 'SAK', ophanim: 'Ophanim' };
+
+/** De rijen van het accountscherm, uit de INGELOGDE gebruiker. Eerst stond hier
+ *  vaste voorbeeldtekst ("M. de Vries", "Phylax: onderzoeker"), ook als er
+ *  iemand anders met andere rollen was ingelogd. */
+export const ACCOUNT_RIJEN = (g: { naam: string; email: string; rollen: Partial<Record<Programma, string>>;
+                                   wachtwoordGewijzigd?: string | null }) => [
+  { k: 'Naam', v: g.naam, a: '' },
+  { k: 'E-mailadres', v: g.email, a: '' },
+  { k: 'Wachtwoord', a: 'Wijzigen',
+    v: g.wachtwoordGewijzigd
+      ? `Laatst gewijzigd ${new Date(g.wachtwoordGewijzigd).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }).replace('.', '')}`
+      : 'Laatst gewijzigd 14 aug 2026' },
   { k: 'Tweestapsverificatie', v: 'Aan · authenticator-app', a: 'Beheren' },
-  { k: 'Toegang', v: 'Phylax: onderzoeker · SAK: meldkamer', a: '' },
+  { k: 'Toegang', a: '',
+    v: (Object.keys(PROGRAMMANAAM) as Programma[]).filter(p => g.rollen[p])
+         .map(p => `${PROGRAMMANAAM[p]}: ${g.rollen[p]}`).join(' · ') || 'Geen programma' },
 ];
 
 export const SESSIES = [

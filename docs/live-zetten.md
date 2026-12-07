@@ -1,0 +1,50 @@
+# Live zetten (testversie richting de pilot)
+
+Eén container: de API (`services/api`, FastAPI) serveert ook de gebouwde
+webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
+
+## Op Render (voorstel, nog niet besloten: `beslissingen.md` #2 en #3)
+
+1. Maak een account op render.com en koppel GitHub (repo `SAK`).
+2. **New → Blueprint**, kies de repo. Render leest `render.yaml` en maakt:
+   - webdienst `sak` (Docker, Frankfurt, $7/mnd), deployt bij elke push op `main`;
+   - Postgres `sak-db` (Frankfurt, $6/mnd), alleen bereikbaar vanuit Render.
+3. Migraties draaien vanzelf bij het opstarten van de API.
+4. Eerste account: in de webdienst → **Shell**:
+
+   ```bash
+   python -m sak_api.beheer nieuw-account --naam "Boaz de Rijk" \
+       --email jouw@adres.nl --rol sak=beheerder
+   ```
+
+   Het wachtwoord wordt gevraagd. De uitvoer is een `otpauth://`-link:
+   voer het `secret=` deel handmatig in je authenticator-app in, of zet de link
+   om naar een QR-code.
+
+`/api/gezond` raakt de database echt; Render gebruikt hem als gezondheidscheck.
+
+## Lokaal
+
+```bash
+# database (eenmalig)
+createdb sak
+cd services/api && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+DATABASE_URL=postgresql://localhost/sak .venv/bin/pytest            # API-tests
+DATABASE_URL=postgresql://localhost/sak .venv/bin/uvicorn sak_api.main:app --port 8000
+
+# webapp tegen die API (zonder VITE_SESSIE=api draait de nepversie)
+VITE_SESSIE=api npm run dev:suite
+```
+
+De acceptatietests S1–S7 draaien tegen de nepversie: ze toetsen de schermen,
+niet de server. De server heeft zijn eigen tests in `services/api/tests`.
+
+## Wat nog niet in de spec staat (ter beoordeling)
+
+- Foutteksten "E-mailadres of wachtwoord klopt niet." (wel in de spec),
+  "Deze code klopt niet. …" en "Geen verbinding met de server. …" (niet in de
+  spec). Een storing mag er niet uitzien als een fout wachtwoord.
+- Accountscherm: de plaats bij een sessie (spec: "Utrecht") vraagt een
+  geo-opzoeking op het ip-adres. Die is er niet; er staat nu het ip-adres.
+- Een TOTP-instelscherm bestaat niet in het ontwerp. Accounts krijgen hun
+  geheim via de opdrachtregel tot er een beheerscherm is (SAK M1).
