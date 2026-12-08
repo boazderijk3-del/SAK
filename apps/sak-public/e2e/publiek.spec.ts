@@ -92,3 +92,10 @@ test('Minerva · 36 plekken als keuzelijst in de volgorde van Boaz, niets steekt
   await expect(page.getByPlaceholder('Of beschrijf de plek')).toHaveValue('');
   await geenHorizontaleScroll(page);
 });
+
+test('Minerva · noemt de beveiliging; de demo zonder beveiliging houdt de crew-zin', async ({ page }) => {
+  await page.goto('/minerva/sine-regno');
+  await expect(page.getByText('Je melding gaat direct naar de beveiliging van Time Allround Security')).toBeVisible();
+  await page.goto(PAD);
+  await expect(page.getByText(/De crew van .* leest elke melding/)).toBeVisible();
+});

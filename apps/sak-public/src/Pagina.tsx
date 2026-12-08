@@ -13,6 +13,8 @@ type Thema = {
   kopKleur: string;
   toon112: boolean;
   plekken: string[];
+  /** Optioneel: wie de meldingen aanneemt. Niet in de spec; toegevoegd voor Sine Regno (Boaz, 08-12-2026). */
+  beveiliging?: string;
   kaartMidden: Geo;
   bewaartermijn: string;
 };
@@ -233,7 +235,9 @@ function Formulier({ d }: { d: PaginaData }) {
 
       <div style={{ width: '100%', maxWidth: 480, margin: '0 auto', padding: '4px 20px 48px', display: 'flex', flexDirection: 'column', gap: 30 }}>
         <div style={{ fontSize: 17, lineHeight: 1.5, color: k.tekst2, textWrap: 'pretty' } as CSSProperties}>
-          In de club, onderweg naar huis of bij jou in de buurt: als iets niet klopt, willen we het weten. Ook als het klein lijkt. De crew van {clubName} leest elke melding.
+          In de club, onderweg naar huis of bij jou in de buurt: als iets niet klopt, willen we het weten. Ook als het klein lijkt. {t.beveiliging
+            ? <>Je melding gaat direct naar de beveiliging van {t.beveiliging}, die hier vanavond rondloopt.</>
+            : <>De crew van {clubName} leest elke melding.</>}
         </div>
 
         {t.toon112 && (
