@@ -12,13 +12,22 @@ gaat het weer per groep; wat er samen gezegd is, blijft na te lezen.
 Wie ziet wat: de meldkamer alles van het evenement; personeel alleen wat aan
 iedereen, aan zijn groep (of een samenvoeging met zijn groep) of aan hem ging,
 plus wat hij zelf stuurde. De API dwingt dat af.
+
+Draad (Boaz, 08-12-2026): een reactie hangt aan het eerste bericht
+(antwoord_op), met eventueel foto's en filmpjes, zodat alles wat bij elkaar
+hoort bij elkaar blijft. Reageert personeel, dan gaat het naar de meldkamer;
+reageert de meldkamer, dan naar wie het eerste bericht kreeg (of, op een
+bericht van personeel, naar die persoon).
 """
+import re
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from . import opslag
+from .auth import huidige_gebruiker
 from .db import pool
 from .meldkamer import sak_gebruiker
 from .opdrachten import personeel_gebruiker
@@ -26,7 +35,9 @@ from .opdrachten import personeel_gebruiker
 router = APIRouter()
 
 VELDEN = """
-  b.id, b.tijd, b.van, b.van_meldkamer, b.aan, b.aan_id, b.tekst, b.prioriteit,
+  b.id, b.tijd, b.van, b.van_meldkamer, b.aan, b.aan_id, b.tekst, b.prioriteit, b.antwoord_op,
+  (select coalesce(json_agg(json_build_object('id', md.id, 'mime', md.mime) order by array_position(b.media_ids, md.id)), '[]')
+     from sak.media md where md.id = any(b.media_ids)) as media,
   v.naam as van_naam, coalesce(gr.naam, ontv.naam) as aan_naam,
   sv.naam as samen_naam, sv.gesplitst as samen_gesplitst,
   (select string_agg(g2.naam, ' + ' order by g2.naam) from sak.groep g2 where g2.id = any(sv.groep_ids)) as samen_groepen
@@ -49,13 +60,77 @@ def _uit(r) -> dict:
     return {"id": str(r["id"]), "tijd": r["tijd"].isoformat(), "van": r["van_naam"], "vanId": str(r["van"]),
             "vanMeldkamer": r["van_meldkamer"], "aan": r["aan"], "aanId": str(r["aan_id"]) if r["aan_id"] else None,
             "aanNaam": aan, "tekst": r["tekst"], "prioriteit": r["prioriteit"],
-            "gesplitst": r["samen_gesplitst"] is not None if r["aan"] == "samen" else None}
+            "gesplitst": r["samen_gesplitst"] is not None if r["aan"] == "samen" else None,
+            "antwoordOp": str(r["antwoord_op"]) if r["antwoord_op"] else None, "media": r["media"]}
 
 
-def verstuur(con, bid, project, g, aan, aan_id, tekst, prioriteit) -> None:
-    con.execute("insert into sak.bericht (id, project_id, van, van_meldkamer, aan, aan_id, tekst, prioriteit)"
-                " values (%s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing",
-                (bid, project, g["id"], aan != "meldkamer", aan, aan_id, tekst, prioriteit))
+def verstuur(con, bid, project, g, aan, aan_id, tekst, prioriteit, antwoord_op=None, media=()) -> None:
+    con.execute("insert into sak.bericht (id, project_id, van, van_meldkamer, aan, aan_id, tekst, prioriteit, antwoord_op, media_ids)"
+                " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing",
+                (bid, project, g["id"], aan != "meldkamer", aan, aan_id, tekst, prioriteit, antwoord_op, list(media)))
+
+
+def _media(con, ids, g) -> list:
+    """Alleen eigen uploads, en elk bestand aan hoogstens één bericht."""
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return []
+    eigen = {r["id"] for r in con.execute("select id from sak.media where id = any(%s) and door = %s", (ids, g["id"])).fetchall()}
+    gebruikt = con.execute("select 1 from sak.bericht where media_ids && %s::uuid[]", (ids,)).fetchone()
+    if len(eigen) != len(ids) or gebruikt:
+        raise HTTPException(422, {"fout": "Een bijlage hoort niet bij dit bericht. Voeg hem opnieuw toe."})
+    return ids
+
+
+def _draad(con, bid, project):
+    """Het eerste bericht van de draad waar `bid` in staat."""
+    r = con.execute("select id, antwoord_op, project_id, van, van_meldkamer, aan, aan_id from sak.bericht where id = %s", (bid,)).fetchone()
+    if r is None or r["project_id"] != project:
+        raise HTTPException(404, {"fout": "Dit bericht bestaat niet (meer)."})
+    if r["antwoord_op"]:
+        r = con.execute("select id, antwoord_op, project_id, van, van_meldkamer, aan, aan_id from sak.bericht where id = %s",
+                        (r["antwoord_op"],)).fetchone()
+    return r
+
+
+@router.post("/api/berichten/media")
+async def upload(request: Request, sak_sessie: str | None = Cookie(default=None)):
+    """Een foto of filmpje voor een bericht. Ruwe bytes; het type komt uit de inhoud."""
+    g = huidige_gebruiker(sak_sessie)
+    if not g or not (g.get("rollen") or {}).get("sak"):
+        raise HTTPException(401, {"fout": "Log opnieuw in."})
+    data = await request.body()
+    if len(data) > opslag.MAX_VIDEO:
+        raise HTTPException(413, {"fout": "Dit bestand is te groot: een filmpje mag tot 20 MB, een foto tot 3 MB."})
+    with pool().connection() as con:
+        try:
+            mid = opslag.bewaar(con, data, video=True, door=g["id"])
+        except ValueError as e:
+            raise HTTPException(422, {"fout": "Alleen foto's (jpeg, png, webp, tot 3 MB) en filmpjes (mp4, mov, webm, tot 20 MB)."
+                                      if "geen" in str(e) else f"Te groot: {e}."})
+        mime = con.execute("select mime from sak.media where id = %s", (mid,)).fetchone()["mime"]
+    return {"id": str(mid), "mime": mime}
+
+
+def _media_antwoord(con, mid, request: Request) -> Response:
+    r = opslag.haal(con, mid, alleen_publiek=False)
+    if r is None:
+        raise HTTPException(404, {"fout": "niet gevonden"})
+    mime, data = r
+    kop = {"Cache-Control": "private, max-age=3600", "Accept-Ranges": "bytes"}
+    # Safari speelt een filmpje alleen af met byte-ranges.
+    m = re.match(r"bytes=(\d*)-(\d*)$", request.headers.get("range", ""))
+    if m and (m.group(1) or m.group(2)):
+        n = len(data)
+        if m.group(1):
+            a = int(m.group(1)); b = min(int(m.group(2)) if m.group(2) else n - 1, n - 1)
+        else:
+            a = max(0, n - int(m.group(2))); b = n - 1
+        if a > b or a >= n:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{n}"})
+        return Response(data[a:b + 1], status_code=206, media_type=mime,
+                        headers={**kop, "Content-Range": f"bytes {a}-{b}/{n}"})
+    return Response(data, media_type=mime, headers=kop)
 
 
 # ---------------------------------------------------------------- meldkamer
@@ -77,61 +152,107 @@ def berichten(project: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         return {"berichten": [_uit(r) for r in rijen], "samenvoegingen": _samenvoegingen(con, project)}
 
 
+@router.get("/api/sak/berichten/{bid}/media/{mid}")
+def media_meldkamer(bid: uuid.UUID, mid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        if not con.execute("select 1 from sak.bericht where id = %s and %s = any(media_ids)", (bid, mid)).fetchone():
+            raise HTTPException(404, {"fout": "niet gevonden"})
+        return _media_antwoord(con, mid, request)
+
+
 class NieuwBericht(BaseModel):
     id: uuid.UUID
     project: uuid.UUID
-    aan: Literal["iedereen", "groep", "persoon", "samen"]
+    aan: Literal["iedereen", "groep", "persoon", "samen"] | None = None
     aanId: uuid.UUID | None = None
-    tekst: str = Field(min_length=1, max_length=1000)
+    tekst: str = Field(default="", max_length=1000)
     prioriteit: Literal["P1", "P2", "P3"] | None = None
+    antwoordOp: uuid.UUID | None = None
+    media: list[uuid.UUID] = Field(default_factory=list, max_length=6)
 
 
 @router.post("/api/sak/berichten")
 def bericht_meldkamer(body: NieuwBericht, g: dict = Depends(sak_gebruiker)):
     tekst = body.tekst.strip()
-    if not tekst:
+    if not tekst and not body.media:
         raise HTTPException(422, {"fout": "Schrijf eerst een bericht."})
     with pool().connection() as con:
         if con.execute("select 1 from ssot.project where id = %s", (body.project,)).fetchone() is None:
             raise HTTPException(404, {"fout": "Dit evenement bestaat niet."})
-        aan_id = None
-        if body.aan == "groep":
-            ok = body.aanId and con.execute("select 1 from sak.groep where id = %s and project_id = %s and actief",
-                                            (body.aanId, body.project)).fetchone()
-            if not ok:
-                raise HTTPException(422, {"fout": "Deze groep bestaat niet in dit evenement."})
-            aan_id = body.aanId
-        elif body.aan == "persoon":
-            ok = body.aanId and con.execute(
-                "select 1 from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
-                " where p.gebruiker_id = %s and p.project_id = %s and p.actief and g.ingetrokken is null",
-                (body.aanId, body.project)).fetchone()
-            if not ok:
-                raise HTTPException(422, {"fout": "Deze persoon werkt niet (meer) in dit evenement."})
-            aan_id = body.aanId
-        elif body.aan == "samen":
-            sv = body.aanId and con.execute("select gesplitst from sak.samenvoeging where id = %s and project_id = %s",
-                                            (body.aanId, body.project)).fetchone()
-            if not sv:
-                raise HTTPException(422, {"fout": "Deze samenvoeging bestaat niet in dit evenement."})
-            if sv["gesplitst"]:
-                raise HTTPException(409, {"fout": "Deze groepen zijn weer gesplitst. Stuur het per groep."})
-            aan_id = body.aanId
-        verstuur(con, body.id, body.project, g, body.aan, aan_id, tekst, body.prioriteit)
+        al = con.execute("select 1 from sak.bericht where id = %s", (body.id,)).fetchone()
+        media = [] if al else _media(con, body.media, g)
+        if al:
+            pass
+        elif body.antwoordOp:
+            # Een reactie gaat naar wie het eerste bericht kreeg; op een bericht van personeel naar die persoon.
+            root = _draad(con, body.antwoordOp, body.project)
+            if root["aan"] == "meldkamer":
+                aan, aan_id = "persoon", root["van"]
+            else:
+                aan, aan_id = root["aan"], root["aan_id"]
+            verstuur(con, body.id, body.project, g, aan, aan_id, tekst, body.prioriteit, root["id"], media)
+        else:
+            _nieuw_meldkamer(con, body, g, tekst, media)
+    # Pas na de commit van hierboven: anders ziet de lijst het nieuwe bericht niet.
     return berichten(body.project, g)
+
+
+def _nieuw_meldkamer(con, body, g, tekst, media):
+    if body.aan is None:
+        raise HTTPException(422, {"fout": "Kies aan wie het bericht gaat."})
+    aan_id = None
+    if body.aan == "groep":
+        ok = body.aanId and con.execute("select 1 from sak.groep where id = %s and project_id = %s and actief",
+                                        (body.aanId, body.project)).fetchone()
+        if not ok:
+            raise HTTPException(422, {"fout": "Deze groep bestaat niet in dit evenement."})
+        aan_id = body.aanId
+    elif body.aan == "persoon":
+        ok = body.aanId and con.execute(
+            "select 1 from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
+            " where p.gebruiker_id = %s and p.project_id = %s and p.actief and g.ingetrokken is null",
+            (body.aanId, body.project)).fetchone()
+        if not ok:
+            raise HTTPException(422, {"fout": "Deze persoon werkt niet (meer) in dit evenement."})
+        aan_id = body.aanId
+    elif body.aan == "samen":
+        sv = body.aanId and con.execute("select gesplitst from sak.samenvoeging where id = %s and project_id = %s",
+                                        (body.aanId, body.project)).fetchone()
+        if not sv:
+            raise HTTPException(422, {"fout": "Deze samenvoeging bestaat niet in dit evenement."})
+        if sv["gesplitst"]:
+            raise HTTPException(409, {"fout": "Deze groepen zijn weer gesplitst. Stuur het per groep."})
+        aan_id = body.aanId
+    verstuur(con, body.id, body.project, g, body.aan, aan_id, tekst, body.prioriteit, None, media)
 
 
 # ---------------------------------------------------------------- personeel
 
+ZICHTBAAR = ("b.project_id = any(%(p)s) and (b.aan = 'iedereen'"
+             "   or (b.aan = 'groep' and b.aan_id = any(%(g)s)) or (b.aan = 'persoon' and b.aan_id = %(ik)s) or b.van = %(ik)s"
+             "   or (b.aan = 'samen' and sv.groep_ids && %(g)s::uuid[]))")
+
+
+def _args(g) -> dict:
+    return {"p": [p["project_id"] for p in g["plekken"]], "g": [p["groep_id"] for p in g["plekken"] if p["groep_id"]], "ik": g["id"]}
+
+
 def _zichtbaar(con, g) -> list[dict]:
-    projecten = [p["project_id"] for p in g["plekken"]]
-    groepen = [p["groep_id"] for p in g["plekken"] if p["groep_id"]]
-    rijen = con.execute(
-        f"select {VELDEN} where b.project_id = any(%s) and (b.aan = 'iedereen'"
-        "   or (b.aan = 'groep' and b.aan_id = any(%s)) or (b.aan = 'persoon' and b.aan_id = %s) or b.van = %s"
-        "   or (b.aan = 'samen' and sv.groep_ids && %s::uuid[]))"
-        " order by b.tijd desc limit 200", (projecten, groepen, g["id"], g["id"], groepen)).fetchall()
+    rijen = con.execute(f"select {VELDEN} where {ZICHTBAAR} order by b.tijd desc limit 200", _args(g)).fetchall()
     return [_uit(r) for r in rijen]
+
+
+def _mag_zien(con, g, bid) -> dict | None:
+    return con.execute(f"select {VELDEN} where b.id = %(b)s and {ZICHTBAAR}", {**_args(g), "b": bid}).fetchone()
+
+
+@router.get("/api/mobiel/berichten/{bid}/media/{mid}")
+def media_personeel(bid: uuid.UUID, mid: uuid.UUID, request: Request, g: dict = Depends(personeel_gebruiker)):
+    with pool().connection() as con:
+        r = _mag_zien(con, g, bid)
+        if r is None or str(mid) not in [m["id"] for m in r["media"]]:
+            raise HTTPException(404, {"fout": "niet gevonden"})
+        return _media_antwoord(con, mid, request)
 
 
 @router.get("/api/mobiel/berichten")
@@ -142,19 +263,31 @@ def mijn_berichten(g: dict = Depends(personeel_gebruiker)):
 
 class Terug(BaseModel):
     id: uuid.UUID
-    tekst: str = Field(min_length=1, max_length=1000)
+    tekst: str = Field(default="", max_length=1000)
+    antwoordOp: uuid.UUID | None = None
+    media: list[uuid.UUID] = Field(default_factory=list, max_length=6)
 
 
 @router.post("/api/mobiel/berichten")
 def bericht_personeel(body: Terug, g: dict = Depends(personeel_gebruiker)):
     tekst = body.tekst.strip()
-    if not tekst:
+    if not tekst and not body.media:
         raise HTTPException(422, {"fout": "Schrijf eerst een bericht."})
     plek = next((p for p in g["plekken"] if p["rol"]), None)
     if plek is None:
         raise HTTPException(403, {"fout": "Je hebt nog geen rol. Wacht tot de centralist je een rol geeft."})
     with pool().connection() as con:
-        verstuur(con, body.id, plek["project_id"], g, "meldkamer", None, tekst, None)
+        if con.execute("select 1 from sak.bericht where id = %s", (body.id,)).fetchone():
+            return {"berichten": _zichtbaar(con, g)}
+        media = _media(con, body.media, g)
+        project, root = plek["project_id"], None
+        if body.antwoordOp:
+            if _mag_zien(con, g, body.antwoordOp) is None:
+                raise HTTPException(404, {"fout": "Dit bericht bestaat niet (meer)."})
+            r = con.execute("select project_id from sak.bericht where id = %s", (body.antwoordOp,)).fetchone()
+            project = r["project_id"]
+            root = _draad(con, body.antwoordOp, project)["id"]
+        verstuur(con, body.id, project, g, "meldkamer", None, tekst, None, root, media)
         return {"berichten": _zichtbaar(con, g)}
 
 

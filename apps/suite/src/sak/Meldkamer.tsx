@@ -6,7 +6,9 @@
 // paneel (Berichten.tsx), de hulpknoppen van personeel komen als melding binnen.
 // Een knop die niets doet is erger dan een knop die er niet is.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { inc, type Uitvraag } from './incident-api';
+import { Uitvragen } from './Uitvraag';
 import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
@@ -233,6 +235,18 @@ export function Meldkamer() {
               <Icoon n="summarize" s={19} /><span>Rapport</span>
             </Link>
           )}
+          <Link to={'/sak/incidenten' + (isProject ? `?project=${keuze}` : '')}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+            <Icoon n="folder_open" s={19} /><span>Incidenten</span>
+          </Link>
+          <Link to={'/sak/sancties' + (isProject ? `?project=${keuze}` : '')}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+            <Icoon n="gavel" s={19} /><span>Sancties</span>
+          </Link>
+          <Link to={'/sak/gevonden' + (isProject ? `?project=${keuze}` : '')}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+            <Icoon n="inventory_2" s={19} /><span>Gevonden</span>
+          </Link>
           <Link to={'/sak/beheer' + (isProject ? `?project=${keuze}` : '')}
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
             <Icoon n="badge" s={19} /><span>Beheer</span>
@@ -335,8 +349,10 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
   const [notitie, setNotitie] = useState('');
   const [bezig, setBezig] = useState(false);
 
+  const [uitvragen, setUitvragen] = useState<Uitvraag[]>([]);
   useEffect(() => {
     api.melding(id).then(d => { setR(d); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+    inc.uitvragen({ melding: id }).then(setUitvragen).catch(() => {});
   }, [id, ververs]);
 
   async function doe(f: () => Promise<MeldingDetail>) {
@@ -380,6 +396,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       'opdracht.verzoek_afgewezen': ['block', '#8a949e', `Verzoek afgewezen: ${String(l.details.titel ?? '')}`, l.door ?? ''],
       'materiaal.defect': ['build', '#ff9f43', `${String(l.details.soort ?? '')} ${String(l.details.code ?? '')} kapot`,
         `${l.door ?? ''}: ${String(l.details.omschrijving ?? '')}`],
+      incident: ['create_new_folder', '#f2b33d', `Omgezet naar ${String(l.details.nummer ?? 'incident')}`, l.door ?? ''],
+      uitvraag: ['rate_review', '#f2b33d', 'Verslag gevraagd', l.door ?? ''],
+      'uitvraag.antwoord': ['rate_review', '#4fd18b', 'Verslag ontvangen', l.door ?? ''],
       'opdracht.persoon_ingetrokken': ['person_off', '#ff5f57', `${String(l.details.wie ?? '')} ingetrokken`,
         `Stond op: ${String(l.details.titel ?? '')}. Zet de opdracht opnieuw uit.`],
     };
@@ -487,6 +506,11 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
 
         <NotitieInvoer bezig={bezig} opslaan={t => doe(() => api.notitie(r.id, t))} />
 
+        <IncidentBlok r={r} />
+
+        <Uitvragen project={r.projectId} uitvragen={uitvragen} fotoPad={(u, f) => `/api/sak/uitvragen/${u.id}/fotos/${f}`}
+          vragen={async (aan, vraag) => { setUitvragen(await inc.uitvraag({ melding: r.id, aan, vraag })); }} />
+
         {r.type === 'Onveilige situatie' && (
           <Overdragen overdrachten={r.logboek.filter(l => l.actie === 'overgedragen')} bezig={bezig}
             opslaan={(aan, n) => doe(() => api.overdragen(r.id, aan, n))} />
@@ -527,6 +551,36 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         )}
       </div>
     </>
+  );
+}
+
+/** Omzetten naar incident (spec: create_new_folder). De melding blijft de bron;
+ *  het incident verwijst ernaar. Hoort hij al bij een incident, dan een link. */
+function IncidentBlok({ r }: { r: MeldingDetail }) {
+  const nav = useNavigate();
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const naar = (iid: string) => nav(`/sak/incidenten?project=${r.projectId}&id=${iid}`);
+  if (r.incident) return (
+    <button onClick={() => naar(r.incident!.id)}
+      style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #f2b33d', background: 'rgba(242,179,61,.06)', color: '#e6e9ec', padding: '9px 12px', cursor: 'pointer', fontSize: 13, textAlign: 'left' }}>
+      <Icoon n="folder_open" s={18} st={{ color: '#f2b33d' }} />
+      <span style={{ flex: 1 }}>Hoort bij <b>{r.incident.nummer}</b> · {r.incident.titel}</span>
+      <span style={{ color: '#f2b33d' }}>Open incident</span>
+    </button>
+  );
+  return (
+    <div>
+      <button disabled={bezig} onClick={async () => {
+        setBezig(true);
+        try { naar((await inc.nieuw({ id: uuid7(), melding: r.id, titel: r.type })).id); }
+        catch (e) { setFout((e as ApiFout).message); setBezig(false); }
+      }} style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid #f2b33d', background: 'transparent', color: '#f2b33d', padding: '9px 12px', cursor: 'pointer', fontSize: 13 }}>
+        <Icoon n="create_new_folder" s={18} />Omzetten naar incident
+      </button>
+      <div style={{ fontSize: 12, color: '#8a949e', marginTop: 6 }}>Bij een incident leg je betrokkenen met hun rollen, verhalen, foto's en het incidentrapport vast. De melding blijft bestaan.</div>
+      {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 12, marginTop: 4 }}>{fout}</div>}
+    </div>
   );
 }
 

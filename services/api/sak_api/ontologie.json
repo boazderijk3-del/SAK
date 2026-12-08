@@ -1,0 +1,208 @@
+{
+  "_bron": "Boaz, 08-12-2026 (antwoord op het voorstel incidenten). Hoofdcategorie > subcategorie > reden. 'medisch': true = EHBO mag het zien.",
+  "hoofd": [
+    {
+      "naam": "OPSEC",
+      "uitleg": "Binnen de vereniging of club.",
+      "sub": [
+        {
+          "naam": "Weigering", "groep": "Deurbeleid",
+          "uitleg": "Het preventief weigeren van toegang aan de deur of poort.",
+          "redenen": [
+            ["Leeftijd / Geen ID", "Bezoeker voldoet niet aan minimumleeftijd of kan zich niet geldig legitimeren."],
+            ["Geen collegekaart / Lidmaatschap", "Bezoeker kan vereist bewijs van toegang/lidmaatschap niet tonen."],
+            ["Te laat / Deuren gesloten", "Bezoeker arriveert na sluitingstijd van de toegang (curfew)."],
+            ["Vol / Capaciteit bereikt", "Toegang geweigerd wegens bereiken van maximale veiligheidscapaciteit."],
+            ["Lopende sanctie actief (Lokaalverbod/CHO)", "Persoon staat op de zwarte lijst (Collectieve Horeca Ontzegging)."],
+            ["Onder invloed (Te dronken)", "Zichtbaar onder invloed van alcohol, niet meer in staat tot normaal gedrag."],
+            ["Onder invloed (Drugs)", "Zichtbaar onder invloed van verdovende middelen (pupillen, kaakspanning, gedrag)."],
+            ["Dresscode / Ongepaste kleding", "Kleding voldoet niet aan de gestelde huisregels (bijv. sportkleding, petjes)."],
+            ["Groepssamenstelling / Profiel", "Weigering op basis van risicoprofiel groep (bijv. grote groepen mannen, rivaliserende supporters)."],
+            ["Houding / Agressie aan de deur", "Bezoeker vertoont al bij aankomst agressief of intimiderend gedrag."],
+            ["Eerder incident (Blacklist match)", "Persoon herkend van incidenten uit het verleden (zonder officiële ontzegging)."],
+            ["Vals ID / Documentfraude", "Poging tot binnenkomen met andermans ID of vervalst document."],
+            ["Bezit verboden goederen (Wapens/Drugs)", "Aantreffen van verboden items tijdens visitatie aan de deur."],
+            ["Bezit eigen consumpties (Eten/Drinken)", "Bezoeker probeert eigen drank of etenswaren mee naar binnen te nemen."],
+            ["Weigering fouillering / Visitatie", "Bezoeker stemt niet in met de verplichte privaatrechtelijke oppervlakkige veiligheidsfouillering."],
+            ["Huisdier niet toegestaan", "Bezoeker heeft dier bij zich dat niet is toegestaan (uitzondering hulphonden)."],
+            ["Overig", "Reden niet vallend onder bovenstaande categorieën."]
+          ]
+        },
+        {
+          "naam": "Uitzetting", "groep": "Handhaving",
+          "uitleg": "Het verwijderen van een persoon die al binnen is, wegens overtreding.",
+          "redenen": [
+            ["Onder invloed (Te dronken)", "Gast is na binnenkomst te dronken geworden en wordt niet meer getolereerd."],
+            ["Onder invloed (Drugsgebruik zichtbaar)", "Betrapt op gebruik of zichtbaar onder invloed na binnenkomst."],
+            ["Vervelend / Baldadig gedrag", "Hinderlijk gedrag, niet direct agressief maar wel storend voor anderen."],
+            ["Agressie / Vechten (Fysiek)", "Fysiek geweld gebruiken tegen andere gasten of personeel."],
+            ["Verbale agressie / Bedreiging", "Uiten van bedreigingen of zeer agressief taalgebruik."],
+            ["Discriminatie / Racisme", "Uitingen van haat of uitsluiting op basis van afkomst, geaardheid, etc."],
+            ["Seksuele intimidatie / Aanranding", "Ongewenste seksuele toenadering, betasten of intimiderende opmerkingen."],
+            ["Ongewenste intimiteiten (Hinderlijk)", "Opdringerig gedrag dat door de ander als onprettig wordt ervaren (zonder strafrechtelijke aanranding)."],
+            ["Vandalisme / Schade aan eigendom", "Moedwillig vernielen of beschadigen van spullen."],
+            ["Diefstal / Zakkenrollerij (Betrapt)", "Op heterdaad betrapt bij het wegnemen van eigendommen."],
+            ["Bezit drugs (Gebruikershoeveelheid)", "Aantreffen van kleine hoeveelheid drugs binnen."],
+            ["Bezit drugs (Dealerindicatie)", "Aantreffen van handelshoeveelheid, weegschaaltjes of grote sommen contant geld."],
+            ["Bezit wapens (Wet Wapens en Munitie)", "Aantreffen van slag-, steek- of vuurwapens."],
+            ["Roken / Vapen binnen", "Overtreding van het rookverbod."],
+            ["Negeert instructies beveiliging/personeel", "Weigeren op te volgen van redelijke aanwijzingen."],
+            ["Braken / Urineren (Wildplassen)", "Bevuilen van de locatie."],
+            ["Vals geld uitgifte", "Poging tot betalen met vervalste biljetten."],
+            ["Schenden huisregels (Algemeen)", "Overtreding van overige regels (bijv. glaswerk, kleding uit)."],
+            ["Slapen in inrichting", "Gast is in slaap gevallen en niet meer wakker te krijgen/aanspreekbaar."],
+            ["Glaswerk mee naar buiten nemen", "Poging om glaswerk buiten het terras/pand te brengen."],
+            ["Overig", "Uitzetting om andere reden."]
+          ]
+        },
+        {
+          "naam": "EHBO / Medisch", "groep": "Zorg", "medisch": true,
+          "uitleg": "Alle situaties waarbij medische hulp of eerste hulp wordt verleend.",
+          "redenen": [
+            ["Snijwond", "Huidletsel door scherp voorwerp (bijv. glas)."],
+            ["Schaafwond", "Oppervlakkige huidbeschadiging door wrijving."],
+            ["Krassen / Nagelstriemen", "Letsel vaak veroorzaakt door vechtpartijen."],
+            ["Lip (Kapotte / Bloedende)", "Letsel aan lip, vaak door stoot of val."],
+            ["Neus (Bloedende / Gebroken)", "Neusletsel, bloedneus of scheefstand."],
+            ["Brandwond", "Letsel door hitte, vuur of chemicaliën."],
+            ["Actieve bloeding (Ernstig)", "Bloeding die niet stopt, mogelijk slagaderlijk, vereist direct ingrijpen."],
+            ["Steekwond", "Penetrerend letsel door mes of scherp voorwerp."],
+            ["Schotwond", "Letsel door vuurwapen."],
+            ["Hoofdletsel / Stoot tegen hoofd", "Mogelijk hersenletsel na klap of val."],
+            ["Blauw oog", "Bloeduitstorting rondom het oog."],
+            ["Oogletsel (Anders dan blauw oog)", "Letsel in het oog zelf, of irritatie door pepperspray/vloeistof."],
+            ["Tand(en) beschadigd / uit", "Gebitsletsel."],
+            ["Hoofdpijn (Als primaire klacht)", "Patiënt klaagt specifiek over ernstige hoofdpijn."],
+            ["Letsel door val / stoot", "Algemeen letsel aan lichaam na vallen."],
+            ["Kneuzing / Zwelling / Verstuiking", "Pijnlijke zwelling zonder breuk, vaak enkel of pols."],
+            ["Roodheid / Irritatie huid", "Allergische reactie of irritatie."],
+            ["Botbreuk (Vermoeden)", "Afwijkende stand ledemaat, onvermogen tot bewegen."],
+            ["Misselijkheid / Braken", "Maagklachten, vaak i.c.m. intoxicatie."],
+            ["Duizeligheid", "Evenwichtsstoornis of licht in het hoofd."],
+            ["Flauwgevallen (Syncope)", "Kortdurend bewustzijnsverlies, patiënt komt snel weer bij."],
+            ["Wegraking / Bewusteloos (GCS verlaagd)", "Langdurig bewustzijnsverlies, niet goed aanspreekbaar (GCS < 15)."],
+            ["Ademhalingsproblemen / Benauwdheid", "Moeite met ademen, astma of obstructie."],
+            ["Hyperventilatie", "Te snelle ademhaling door paniek of stress."],
+            ["Verslikking / Verstikking", "Obstructie van de luchtweg door voorwerp of voedsel."],
+            ["Epileptische aanval", "Convulsies, schokken of absences."],
+            ["Paniekaanval / Acute stress", "Hevige angstreactie zonder fysieke oorzaak."],
+            ["Allergische reactie / Anafylaxie", "Reactie op voedsel, steek of medicijn (kan levensbedreigend zijn)."],
+            ["Diabetes incident (Hypo/Hyper)", "Suikerziekte gerelateerd (te laag of te hoog)."],
+            ["Hartklachten / Pijn op borst", "Druk op de borst, uitstraling naar arm/kaak."],
+            ["Intoxicatie (Alcohol)", "Medische problemen puur door overmatig alcoholgebruik."],
+            ["Intoxicatie (Drugs / GHB / Spiking)", "Medische problemen door drugs, of vermoeden van drogering."],
+            ["Oververhitting / Hitteletsel", "Hitteuitputting of zonnesteek (vaak op festivals/clubs)."],
+            ["Onderkoeling", "Lichaamstemperatuur te laag."],
+            ["Zwangerschapscomplicaties", "Klachten bij zwangere vrouw."],
+            ["Bekende medische aandoening", "Incident gerelateerd aan bestaande ziekte van bezoeker."],
+            ["Overig Medisch", "Medische situatie niet vallend onder bovenstaande."]
+          ]
+        },
+        {
+          "naam": "Verdachte Situatie", "groep": "Observatie",
+          "uitleg": "Situaties die afwijken van het normaalbeeld en mogelijk een dreiging vormen.",
+          "redenen": [
+            ["Dealen / Handel in middelen", "Waarneming van overdracht drugs tegen geld/goederen."],
+            ["Verdacht rondhangen / Observeren / Posten", "Persoon verblijft langdurig op één plek zonder duidelijk doel, observeert processen."],
+            ["Manipulatie eigendom / Sloten", "Poging tot forceren of manipuleren van beveiligingsmiddelen."],
+            ["Testen beveiliging / Deuren / Procedures", "Iemand checkt of deuren open zijn of test reactietijd beveiliging."],
+            ["Verdacht pakket / Object gevonden", "Onbeheerd voorwerp op vreemde plek dat vragen oproept (bomverdacht)."],
+            ["Signalement match / BOLO (Intern)", "Herkennen van persoon die intern gezocht wordt."],
+            ["Ongepaste interesse verboden gebied", "Persoon toont overmatige interesse in personeelsingangen/backstage."],
+            ["Verdacht fotograferen / Filmen (Recce)", "Maken van beelden van beveiligingscamera's, sloten of personeel (Reconnaissance)."],
+            ["Stellen verdachte vragen (Operationeel)", "Vragen over roosters, waardetransporten of beveiligingsmaatregelen."],
+            ["Groep gedraagt zich verdacht", "Groep die zich afwijkend gedraagt, mogelijk voorbereiding op actie."],
+            ["Afluisterapparatuur / Tracker gevonden", "Aantreffen van technische surveillance middelen."],
+            ["Drone activiteit boven object", "Ongeautoriseerde dronevlucht boven beveiligd gebied."],
+            ["Achtervolging / Stalking (op locatie)", "Een persoon valt een andere bezoeker lastig door deze continu te volgen."],
+            ["Opvallend kledinggedrag", "Kleding die niet past bij weer/situatie (bijv. dikke jas in zomer, mogelijk verbergen wapen)."],
+            ["Overig", "Verdachte situatie anders dan bovenstaand."]
+          ]
+        },
+        {
+          "naam": "Verdacht Voertuig", "groep": "Mobiliteit",
+          "uitleg": "Voertuigen die door gedrag, locatie of kenmerken opvallen.",
+          "redenen": [
+            ["Voertuig observeert locatie", "Auto staat geparkeerd met zicht op in/uitgang, inzittenden kijken."],
+            ["Voertuig volgt VIP/Transport", "Voertuig maakt dezelfde bewegingen als het doelwit."],
+            ["Voertuig langdurig onbeheerd (Verdachte plek)", "Auto staat op plek waar dit niet mag of logisch is."],
+            ["Motor draaiend / Bestuurder blijft zitten", "Auto staat klaar voor snelle vertrek (getaway indicatie)."],
+            ["Kofferbak open / Laden en lossen verdacht", "Activiteit rondom voertuig die niet past bij situatie."],
+            ["Kenteken match (Blacklist/BOLO)", "Kenteken komt voor in database van gezochte voertuigen."],
+            ["Schade aan voertuig (Verdacht)", "Kogelgaten, bloedsporen of sporen van aanrijding."],
+            ["Valse platen (Vermoeden)", "Kentekenplaten die niet kloppen bij het voertuigtype of slecht bevestigd zijn."],
+            ["Veelvuldig passeren", "Zelfde voertuig rijdt meermaals langs het object (recce)."],
+            ["In- en uitstappen passagiers (Drop-off/Pick-up verdacht)", "Mensen worden afgezet of opgehaald op onlogische plek."]
+          ]
+        },
+        {
+          "naam": "Onveilige Situatie", "groep": "Facilitair/Safety",
+          "uitleg": "Fysieke gebreken of omgevingsfactoren die letsel of schade kunnen veroorzaken.",
+          "redenen": [
+            ["Obstakel / Blokkade vluchtroute", "Nooduitgangen of looproutes zijn geblokkeerd."],
+            ["Gladde / Natte vloer", "Slipgevaar door vloeistof of weersomstandigheden."],
+            ["Onvoldoende verlichting", "Donkere plekken waar camera's geen zicht hebben of valgevaar is."],
+            ["Schade constructie / Meubilair", "Kapotte stoelen, leuningen of muren die letsel kunnen geven."],
+            ["Elektronisch gevaar / Losse bedrading", "Blootliggende stroomdraden of vonkende apparatuur."],
+            ["Defecte toegangspoort / Slot", "Deuren sluiten niet goed af."],
+            ["Defecte camera (CCTV)", "Camera geeft geen beeld of is verdraaid."],
+            ["Uitval nutsvoorziening (Stroom/Water)", "Stroomstoring of geen waterdruk."],
+            ["Liftopsluiting / Storing", "Personen vast in lift of lift defect."],
+            ["Gevaarlijke stoffen / Lekkage", "Lekkende chemicaliën, gaslucht of schoonmaakmiddelen."],
+            ["Onbeheerde tas / Object (Niet direct bomverdacht)", "Tas die waarschijnlijk gewoon vergeten is (Lost & Found)."],
+            ["Weersgerelateerd gevaar (Storm/IJs)", "Gevaar door vallende takken, gladheid of harde wind."],
+            ["Overbevolking / Te druk (Crowd Control issue)", "Te veel mensen op één plek, verdrukkingsgevaar."]
+          ]
+        },
+        {
+          "naam": "Brand / Calamiteit", "groep": "",
+          "uitleg": "Incidenten met vuur, rook of noodsituaties die ontruiming vereisen.",
+          "redenen": [
+            ["Brandmelding (Handmelder)", "Iemand heeft het brandalarm ingedrukt."],
+            ["Brandmelding (Rookmelder/Automatisch)", "Systeem detecteert rook of hitte."],
+            ["Rookontwikkeling zichtbaar", "Zichtbare rook zonder dat alarm nog gaat."],
+            ["Brandlucht / Schroeilucht", "Geur van brand."],
+            ["Open vuur", "Daadwerkelijke vlammen zichtbaar."],
+            ["Sabotage blusmiddelen", "Leeggespoten blussers of verwijderde haspels."],
+            ["Geblokkeerde nooduitgang", "Fysieke barrière voor nooddeur."],
+            ["Onterechte activering brandmelder (Vandalisme)", "Moedwillig vals alarm veroorzaken."]
+          ]
+        },
+        {
+          "naam": "Eigendom / Diefstal", "groep": "Meldingen",
+          "uitleg": "Meldingen van vermissing, diefstal of gevonden voorwerpen.",
+          "redenen": [
+            ["Melding diefstal jas/tas", "Bezoeker meldt dat jas of tas is weggenomen."],
+            ["Melding diefstal telefoon", "Bezoeker meldt diefstal mobiel."],
+            ["Melding diefstal portemonnee", "Bezoeker meldt diefstal geld/pasjes."],
+            ["Melding diefstal sieraden / horloge", "Bezoeker meldt diefstal waardevolle items."],
+            ["Melding diefstal sleutels", "Bezoeker meldt diefstal sleutelbos."],
+            ["Melding diefstal overige elektronica", "Diefstal laptop, oortjes, camera."],
+            ["Melding diefstal fiets/voertuig", "Diefstal vervoersmiddel."],
+            ["Inbraak / Braakschade ontdekt", "Sporen van inbraak (gebroken glas, geforceerd slot)."],
+            ["Gevonden voorwerp (ID/Pasjes)", "Losse rijbewijzen, bankpassen gevonden."],
+            ["Gevonden voorwerp (Sleutels)", "Sleutelbossen gevonden."],
+            ["Gevonden voorwerp (Portemonnee)", "Portemonnee (met/zonder inhoud) gevonden."],
+            ["Gevonden voorwerp (Sieraden)", "Kettingen, ringen, horloges gevonden."],
+            ["Gevonden voorwerp (Telefoon/Elektronica)", "Mobiele devices gevonden."],
+            ["Gevonden voorwerp (Drugs/Wapens)", "Verboden waren gevonden (moeten veiliggesteld worden)."],
+            ["Gevonden voorwerp (Overig)", "Kledingstukken, paraplu's etc."],
+            ["Verloren voorwerp gemeld (Algemeen)", "Melding van verlies zonder duidelijkheid over diefstal."]
+          ]
+        }
+      ]
+    },
+    {
+      "naam": "Buiten",
+      "uitleg": "Incidenten buiten de vereniging, bijvoorbeeld op weg naar huis. Voorlopig: Boaz vult deze lijst nog aan.",
+      "voorlopig": true,
+      "sub": [
+        {"naam": "Straatintimidatie", "groep": "", "uitleg": "", "redenen": [["Overig", ""]]},
+        {"naam": "Uitgescholden / Bedreigd", "groep": "", "uitleg": "", "redenen": [["Overig", ""]]},
+        {"naam": "Bestolen", "groep": "", "uitleg": "", "redenen": [["Overig", ""]]},
+        {"naam": "Geweld", "groep": "", "uitleg": "", "redenen": [["Overig", ""]]},
+        {"naam": "Seksuele intimidatie of erger", "groep": "", "uitleg": "", "redenen": [["Overig", ""]]}
+      ]
+    }
+  ]
+}

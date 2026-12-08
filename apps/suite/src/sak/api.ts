@@ -19,6 +19,7 @@ export type MeldingDetail = Melding & {
   logboek: { tijd: string; actie: string; door: string | null; details: Record<string, unknown> }[];
   opdrachten: Opdracht[];
   serverTijd: string;
+  incident: { id: string; nummer: string; titel: string } | null;
 };
 export type OpdrachtStatus = 'Uitgezet' | 'Ontvangen' | 'Onderweg' | 'Ter plaatse' | 'Afgerond' | 'Ingetrokken';
 export type Opdracht = {
@@ -176,6 +177,7 @@ export const materiaal = {
   uitgeven: (id: string, project: string, gebruiker: string) => vraag<Voorraad>(`${M(id)}/uitgeven`, post({ project, gebruiker })),
   innemen: (id: string, werkend: boolean, omschrijving = '') => vraag<Voorraad>(`${M(id)}/innemen`, post({ werkend, omschrijving })),
   kapot: (id: string, omschrijving: string, melding: string) => vraag<Voorraad>(`${M(id)}/kapot`, post({ omschrijving, melding: melding || null })),
+  soort: (naam: string) => vraag<Voorraad>('/api/sak/materiaal/soorten', post({ naam })),
   afhandelen: (id: string, afhandeling: 'Gerepareerd' | 'Vervangen' | 'Afgeschreven') => vraag<Voorraad>(`${M(id)}/afhandelen`, post({ afhandeling })),
 };
 
