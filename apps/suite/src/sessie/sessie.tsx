@@ -138,16 +138,34 @@ async function post(pad: string, body?: unknown): Promise<Response | null> {
   }
 }
 
+const LAATSTE = 'sak-laatste-gebruiker';
+/** Alles wat de app op dit toestel bewaart voor slecht bereik. */
+function laatste(): Gebruiker | null {
+  try { return JSON.parse(localStorage.getItem(LAATSTE) ?? 'null'); } catch { return null; }
+}
+function wisToestel() {
+  for (const k of [LAATSTE, 'sak-wachtrij', 'sak-wachtrij-mislukt', 'sak-mobiel-ik', 'sak-mobiel-stand', 'sak-mobiel-berichten']) localStorage.removeItem(k);
+}
+
 function ApiSessie({ children }: { children: ReactNode }) {
   const [gebruiker, setGebruiker] = useState<Gebruiker | null>(null);
   const [bezig, setBezig] = useState(true);
 
   useEffect(() => {
     // Bestaat er al een sessie (koekje)? Tot dat antwoord er is: bezig.
+    // Geen bereik (of een storing) is geen "niet ingelogd": dan de laatst bekende
+    // gebruiker, zodat de app opent en zelf zegt dat er geen verbinding is. De
+    // server beslist nog steeds bij elke aanvraag; dit is alleen het scherm.
     fetch('/api/auth/ik', { credentials: 'same-origin' })
-      .then(r => r.ok ? r.json() : { gebruiker: null })
-      .then((d: { gebruiker: ApiGebruiker | null }) => setGebruiker(d.gebruiker ? naarGebruiker(d.gebruiker) : null))
-      .catch(() => setGebruiker(null))
+      .then(r => { if (r.status >= 500) throw new Error('storing'); return r.ok ? r.json() : { gebruiker: null }; })
+      .then((d: { gebruiker: ApiGebruiker | null }) => {
+        const g = d.gebruiker ? naarGebruiker(d.gebruiker) : null;
+        // Een ander account op dit toestel: niets van de vorige meenemen.
+        if (!g || laatste()?.email !== g.email) wisToestel();
+        if (g) localStorage.setItem(LAATSTE, JSON.stringify(g));
+        setGebruiker(g);
+      })
+      .catch(() => setGebruiker(laatste()))
       .finally(() => setBezig(false));
   }, []);
 
@@ -171,11 +189,15 @@ function ApiSessie({ children }: { children: ReactNode }) {
       if (!r.ok) return 'storing';
       const d = await r.json() as { gebruiker: ApiGebruiker };
       setGebruiker(naarGebruiker(d.gebruiker));
+      // Opnieuw ingelogd na een verlopen sessie: de wachtrij van dezelfde persoon blijft staan.
+      if (laatste()?.email !== d.gebruiker.email) wisToestel();
+      localStorage.setItem(LAATSTE, JSON.stringify(naarGebruiker(d.gebruiker)));
       return 'goed';
     },
     async ssoInloggen() { /* geen SSO ingesteld; de knop staat er dan ook niet */ },
     uitloggen() {
       setGebruiker(null);
+      wisToestel();
       void post('/api/auth/uitloggen');
     },
     async sessies() {

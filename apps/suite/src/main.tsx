@@ -14,3 +14,9 @@ createRoot(document.getElementById('root')!).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// Offline schil (public/sw.js): de app opent ook zonder bereik. Alleen in de
+// gebouwde versie; tijdens ontwikkelen zou hij oude code vasthouden.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}

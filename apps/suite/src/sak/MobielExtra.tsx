@@ -9,6 +9,9 @@ import { ApiFout, tijd } from './api';
 import { fotoNaarData, mobielInc, ROLNAAM, ROLLEN, type DeurPersoon, type Incident, type IncidentRij, type Rol, type Uitvraag } from './incident-api';
 import type { Teamlid } from './mobiel-api';
 import { uuid7 } from './uuid7';
+import type { Uitkomst } from './wachtrij';
+
+export type Verstuur = <T>(pad: string, body: unknown, label: string) => Promise<Uitkomst<T>>;
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -50,13 +53,14 @@ function FotoKnop({ fotos, setFotos, setFout, max = 6, tekst = "Foto's" }: {
 // ---------------------------------------------------------------- verslag gevraagd
 
 /** Bovenaan Taken: goud zolang er nog een verslag van je gevraagd wordt (goud = hier moet een mens naar kijken). */
-export function UitvraagKaarten({ uitvragen, bijgewerkt }: { uitvragen: Uitvraag[] | null; bijgewerkt: () => void }) {
+export function UitvraagKaarten({ uitvragen, bijgewerkt, verstuur }: { uitvragen: Uitvraag[] | null; bijgewerkt: () => void; verstuur: Verstuur }) {
+  const [wachtend, setWachtend] = useState<string[]>([]);
   const [open, setOpen] = useState<{ id: string; gezien: string; gedaan: string; afhandeling: string; fotos: string[] } | null>(null);
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
-  const openstaand = (uitvragen ?? []).filter(u => !u.antwoord);
+  const openstaand = (uitvragen ?? []).filter(u => !u.antwoord && !wachtend.includes(u.id));
   const klaar = (uitvragen ?? []).filter(u => u.antwoord);
-  if (!openstaand.length && !klaar.length) return null;
+  if (!openstaand.length && !klaar.length && !wachtend.length) return null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {openstaand.length > 0 && <div style={{ ...kop, color: GOUD }}>Verslag gevraagd</div>}
@@ -73,7 +77,11 @@ export function UitvraagKaarten({ uitvragen, bijgewerkt }: { uitvragen: Uitvraag
             <form aria-label="Verslag schrijven" onSubmit={async e => {
               e.preventDefault();
               setBezig(true);
-              try { await mobielInc.antwoord(u.id, { gezien: open.gezien, gedaan: open.gedaan, afhandeling: open.afhandeling, fotos: open.fotos }); setOpen(null); setFout(null); bijgewerkt(); }
+              try {
+                const x = await verstuur(`/api/mobiel/uitvragen/${u.id}`, { gezien: open.gezien, gedaan: open.gedaan, afhandeling: open.afhandeling, fotos: open.fotos }, `Verslag ${u.over}`);
+                if (!x.klaar) setWachtend(w => [...w, u.id]);
+                setOpen(null); setFout(null); bijgewerkt();
+              }
               catch (x) { setFout((x as ApiFout).message); }
               finally { setBezig(false); }
             }} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -94,6 +102,12 @@ export function UitvraagKaarten({ uitvragen, bijgewerkt }: { uitvragen: Uitvraag
           ) : (
             <button onClick={() => setOpen({ id: u.id, gezien: '', gedaan: '', afhandeling: '', fotos: [] })} style={hoofdknop(true)}>Verslag schrijven</button>
           )}
+        </div>
+      ))}
+      {(uitvragen ?? []).filter(u => !u.antwoord && wachtend.includes(u.id)).map(u => (
+        <div key={u.id} data-uitvraag={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: `1px dashed ${GOUD}`, fontSize: 14, color: '#c3cad1' }}>
+          {ms('schedule_send', 18, { color: GOUD })}
+          <span style={{ flex: 1, minWidth: 0 }}>Verslag wacht op verbinding · {u.over}</span>
         </div>
       ))}
       {klaar.map(u => (
@@ -328,15 +342,17 @@ function DeurKaart({ p }: { p: DeurPersoon }) {
 // Zelfde lijst als gevonden.py (SOORTEN); de server weigert iets anders.
 const SOORTEN = ['Telefoon', 'Sleutels', 'Portemonnee', 'ID / Pasjes', 'Sieraden', 'Elektronica', 'Tas', 'Kleding', 'Overig'];
 
-export function GevondenKnop({ positie }: { positie: string }) {
+export function GevondenKnop({ positie, verstuur }: { positie: string; verstuur: Verstuur }) {
   const [open, setOpen] = useState<{ soort: string; omschrijving: string; vindplaats: string; fotos: string[] } | null>(null);
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const [gemeld, setGemeld] = useState<string | null>(null);
+  const [wachtGevonden, setWachtGevonden] = useState(false);
   if (!open) return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {gemeld && <div role="status" style={{ fontSize: 14, color: '#4fd18b' }}>Gevonden voorwerp {gemeld} staat in het register. Lever het in bij de meldkamer.</div>}
-      <button onClick={() => { setGemeld(null); setOpen({ soort: '', omschrijving: '', vindplaats: positie, fotos: [] }); }}
+      {wachtGevonden && <div role="status" style={{ fontSize: 14, color: GOUD }}>Gevonden voorwerp wacht op verbinding en gaat vanzelf naar het register. Lever het in bij de meldkamer.</div>}
+      <button onClick={() => { setGemeld(null); setWachtGevonden(false); setOpen({ soort: '', omschrijving: '', vindplaats: positie, fotos: [] }); }}
         style={{ ...losknop, display: 'flex', alignItems: 'center', gap: 8, minHeight: 52 }}>{ms('inventory_2', 22)}Gevonden voorwerp melden</button>
     </div>
   );
@@ -344,7 +360,10 @@ export function GevondenKnop({ positie }: { positie: string }) {
     <form aria-label="Gevonden voorwerp" onSubmit={async e => {
       e.preventDefault();
       setBezig(true);
-      try { const v = await mobielInc.gevonden({ id: uuid7(), ...open }); setGemeld(v.nummer); setOpen(null); setFout(null); }
+      try {
+        const x = await verstuur<{ nummer: string }>('/api/mobiel/gevonden', { id: uuid7(), ...open }, `Gevonden: ${open.soort}`);
+        setGemeld(x.klaar ? x.data.nummer : null); setWachtGevonden(!x.klaar); setOpen(null); setFout(null);
+      }
       catch (x) { setFout((x as ApiFout).message); }
       finally { setBezig(false); }
     }} style={{ border: '1px dashed #2c343c', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>

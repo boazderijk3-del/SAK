@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 from . import opslag
 from .auth import huidige_gebruiker
 from .db import pool
-from .meldkamer import sak_gebruiker
+from .meldkamer import sak_gebruiker, sak_rol
 from .opdrachten import personeel_gebruiker
 
 router = APIRouter()
@@ -97,8 +97,11 @@ def _draad(con, bid, project):
 async def upload(request: Request, sak_sessie: str | None = Cookie(default=None)):
     """Een foto of filmpje voor een bericht. Ruwe bytes; het type komt uit de inhoud."""
     g = huidige_gebruiker(sak_sessie)
-    if not g or not (g.get("rollen") or {}).get("sak"):
+    if not g:
         raise HTTPException(401, {"fout": "Log opnieuw in."})
+    # Een meekijker (klant) leest alleen; uploaden is voor wie berichten stuurt.
+    if sak_rol(g) not in ("beheerder", "centralist", "personeel"):
+        raise HTTPException(403, {"fout": "Je rol kan geen bestanden versturen."})
     data = await request.body()
     if len(data) > opslag.MAX_VIDEO:
         raise HTTPException(413, {"fout": "Dit bestand is te groot: een filmpje mag tot 20 MB, een foto tot 3 MB."})
