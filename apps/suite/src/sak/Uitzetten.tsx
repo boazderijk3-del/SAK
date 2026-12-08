@@ -7,11 +7,11 @@ import { uuid7 } from './uuid7';
 
 export const TSC: Record<OpdrachtStatus, string> = {
   Uitgezet: '#f2d64b', Ontvangen: '#f2b33d', Onderweg: '#8a949e', 'Ter plaatse': '#c792ea', Afgerond: '#4fd18b',
+  Ingetrokken: '#5b646d',
 };
-const VOLGORDE = Object.keys(TSC) as OpdrachtStatus[];
-const ROLKLEUR: Record<string, string> = {
-  Teamleider: '#f2b33d', Beveiliger: '#e6e9ec', Portier: '#e6e9ec', Interventie: '#ff9f43', "EHBO'er": '#5cc8ff',
-};
+export const VOLGORDE: OpdrachtStatus[] = ['Uitgezet', 'Ontvangen', 'Onderweg', 'Ter plaatse', 'Afgerond'];
+// Blauw blijft medisch (Boaz, 08-12-2026): alleen EHBO is blauw.
+const ROLKLEUR: Record<string, string> = { Teamleider: '#f2b33d', EHBO: '#5cc8ff' };
 
 const chip = (on: boolean, col = '#f2b33d'): CSSProperties => ({
   border: `1px solid ${on ? col : '#2c343c'}`, background: on ? col : 'transparent', color: on ? '#0a0c0e' : '#c3cad1',
@@ -37,12 +37,14 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
     return () => clearInterval(t);
   }, [wacht]);
 
+  const [herverdeel, setHerverdeel] = useState<{ id: string; aan: string[] } | null>(null);
   const [team, setTeam] = useState<Personeelslid[] | null>(null);
   const [teamFout, setTeamFout] = useState<string | null>(null);
+  const hv = herverdeel?.id ?? null;
   useEffect(() => {
-    if (!open) return;
+    if (!open && !hv) return;
     api.personeel(r.projectId).then(t => { setTeam(t); setTeamFout(null); }).catch((e: ApiFout) => setTeamFout(e.message));
-  }, [open, r.projectId, r.opdrachten.length]);
+  }, [open, hv, r.projectId, r.opdrachten.length]);
 
   const [titel, setTitel] = useState('');
   const [aan, setAan] = useState<string[]>([]);
@@ -93,17 +95,65 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
                   {ms('hourglass_top', 16)}{ack}
                 </div>
               )}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
-                {VOLGORDE.map(v => {
-                  const i = VOLGORDE.indexOf(v), huidig = VOLGORDE.indexOf(o.status);
-                  // Alleen vooruit: een status terugzetten zou het bewijs herschrijven.
-                  return (
-                    <button key={v} disabled={bezig || i <= huidig} aria-pressed={o.status === v}
-                      onClick={() => doe(() => api.opdrachtStatus(o.id, v))}
-                      style={{ ...chip(o.status === v, TSC[v]), cursor: i <= huidig ? 'default' : 'pointer', opacity: i < huidig ? 0.5 : 1 }}>{v}</button>
-                  );
-                })}
-              </div>
+              {o.verzoek && (
+                // Goud: hier moet een mens (de centralist) naar kijken.
+                <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '7px 9px', border: '1px solid #f2b33d', background: 'rgba(242,179,61,.08)' }}>
+                  <div style={{ fontSize: 13, color: '#f2b33d', fontWeight: 600 }}>
+                    {o.verzoek.naam} vraagt terug te zetten naar {o.verzoek.status}
+                  </div>
+                  {o.verzoek.reden && <div style={{ fontSize: 12, color: '#c3cad1' }}>{o.verzoek.reden}</div>}
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button disabled={bezig} onClick={() => doe(() => api.opdrachtStatus(o.id, o.verzoek!.status))}
+                      style={{ ...chip(true), fontWeight: 700 }}>Terugzetten naar {o.verzoek.status}</button>
+                    <button disabled={bezig} onClick={() => doe(() => api.verzoekAfwijzen(o.id))} style={chip(false)}>Afwijzen</button>
+                  </div>
+                </div>
+              )}
+              {o.status === 'Ingetrokken' ? (
+                <div style={{ fontSize: 12, color: '#8a949e' }}>Ingetrokken{o.tijden.Ingetrokken ? ' om ' + tijd(o.tijden.Ingetrokken) : ''}</div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+                    {VOLGORDE.map(v => {
+                      const i = VOLGORDE.indexOf(v), huidig = VOLGORDE.indexOf(o.status);
+                      // De centralist mag ook terug (hij is de waarheid); het logboek
+                      // houdt bij wat er was, dus het bewijs blijft staan.
+                      return (
+                        <button key={v} disabled={bezig || i === huidig} aria-pressed={o.status === v}
+                          title={i < huidig ? `Terugzetten naar ${v}` : undefined}
+                          onClick={() => doe(() => api.opdrachtStatus(o.id, v))}
+                          style={{ ...chip(o.status === v, TSC[v]), cursor: i === huidig ? 'default' : 'pointer', opacity: i < huidig ? 0.5 : 1 }}>{v}</button>
+                      );
+                    })}
+                  </div>
+                  {o.status !== 'Afgerond' && (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button disabled={bezig} aria-pressed={herverdeel?.id === o.id}
+                        onClick={() => setHerverdeel(herverdeel?.id === o.id ? null : { id: o.id, aan: o.toegewezen.map(t => t.id) })}
+                        style={chip(herverdeel?.id === o.id, '#e6e9ec')}>Herverdelen</button>
+                      <button disabled={bezig} onClick={() => doe(() => api.opdrachtIntrekken(o.id))} style={chip(false)}>Intrekken</button>
+                    </div>
+                  )}
+                  {herverdeel?.id === o.id && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 4 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        {(team ?? []).map(p => {
+                          const on = herverdeel.aan.includes(p.id);
+                          return (
+                            <button key={p.id} aria-pressed={on} style={chip(on, ROLKLEUR[p.rol] ?? '#e6e9ec')}
+                              onClick={() => setHerverdeel({ ...herverdeel, aan: on ? herverdeel.aan.filter(x => x !== p.id) : [...herverdeel.aan, p.id] })}>
+                              {p.naam}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button disabled={bezig || !herverdeel.aan.length}
+                        onClick={async () => { await doe(() => api.herverdelen(o.id, herverdeel.aan)); setHerverdeel(null); }}
+                        style={{ alignSelf: 'flex-start', ...chip(true), fontWeight: 700 }}>Opnieuw uitzetten naar {herverdeel.aan.length}</button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           );
         })}
@@ -116,7 +166,7 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
             {teamFout && <div role="alert" style={{ fontSize: 12, color: '#ff5f57' }}>Personeel niet geladen: {teamFout}</div>}
             {team !== null && team.length === 0 && (
               <div style={{ fontSize: 12, color: '#8a949e' }}>
-                Er staat nog geen personeel in dit project. Zet beveiligers en EHBO erin met <code>beheer personeel</code>.
+                Er staat nog geen personeel met een rol in dit project. Geef mensen een rol in <a href="/sak/beheer" style={{ color: '#f2b33d' }}>Beheer</a>.
               </div>
             )}
             {groepen.length > 0 && (
@@ -125,7 +175,7 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
                 {groepen.map(([rol, ids]) => {
                   const alle = ids.every(x => aan.includes(x));
                   return (
-                    <button key={rol} aria-pressed={alle} style={chip(alle, ROLKLEUR[rol])}
+                    <button key={rol} aria-pressed={alle} style={chip(alle, ROLKLEUR[rol] ?? '#e6e9ec')}
                       onClick={() => setAan(alle ? aan.filter(x => !ids.includes(x)) : [...new Set([...aan, ...ids])])}>
                       {rol} ({ids.length})
                     </button>
@@ -139,7 +189,7 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
                   const on = aan.includes(p.id);
                   return (
                     <button key={p.id} aria-pressed={on} title={`${p.rol}${p.post ? ' · ' + p.post : ''} · ${p.status}`}
-                      onClick={() => setAan(on ? aan.filter(x => x !== p.id) : [...aan, p.id])} style={chip(on, ROLKLEUR[p.rol])}>
+                      onClick={() => setAan(on ? aan.filter(x => x !== p.id) : [...aan, p.id])} style={chip(on, ROLKLEUR[p.rol] ?? '#e6e9ec')}>
                       {p.naam}{p.status !== 'Vrij' && <span style={{ opacity: .75 }}> · {p.status.toLowerCase()}</span>}
                     </button>
                   );

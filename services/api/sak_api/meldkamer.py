@@ -24,13 +24,29 @@ def sak_gebruiker(sak_sessie: str | None = Cookie(default=None)) -> dict:
     g = huidige_gebruiker(sak_sessie)
     if not g:
         raise HTTPException(401, {"fout": "Log opnieuw in."})
-    rol = (g["rollen"] or {}).get("sak")
+    rol = sak_rol(g)
     if not rol:
         raise HTTPException(403, {"fout": "Je hebt geen rol in SAK."})
     # Personeel gebruikt /api/mobiel en ziet nooit contactgegevens van een melder (08-…).
     if rol == "personeel":
         raise HTTPException(403, {"fout": "De meldkamer is niet voor personeelsaccounts."})
+    if rol not in MELDKAMER:
+        raise HTTPException(403, {"fout": "Je rol geeft geen toegang tot de meldkamer."})
+    g["sakRol"] = rol
     return g
+
+
+# Rollen op het account (auth.gebruiker.rollen->sak). De centralist is de
+# waarheid en overrulet alles in de aansturing; de beheerder kan daarnaast
+# centralisten en beheerders aanmaken.
+MELDKAMER = ("beheerder", "centralist")
+
+
+def sak_rol(g: dict) -> str | None:
+    rol = ((g.get("rollen") or {}).get("sak") or "").lower() or None
+    # "meldkamer" is de rol van vóór beheer (de migratie maakte er beheerder van);
+    # komt hij toch nog voor, dan is het een centralist.
+    return "centralist" if rol == "meldkamer" else rol
 
 
 @router.get("/projecten")

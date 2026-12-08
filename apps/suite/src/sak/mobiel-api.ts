@@ -6,8 +6,12 @@ export type MobielOpdracht = Opdracht & {
   melding: { nummer: string; type: string; prioriteit: string; locatie: string; tekst: string };
 };
 export type Teamlid = { id: string; naam: string; rol: string; post: string; status: string; opdracht: string | null };
-export type MijnStand = { opdrachten: MobielOpdracht[]; nietBevestigd: MobielOpdracht[]; team: Teamlid[] | null; serverTijd: string };
-export type Ik = { id: string; naam: string; plekken: { projectId: string; project: string; rol: string; post: string; teamleider: string | null }[] };
+export type MijnStand = {
+  opdrachten: MobielOpdracht[]; nietBevestigd: MobielOpdracht[]; team: Teamlid[] | null;
+  /** Alleen voor een teamleider: wat zijn team doet, en wat het laatste half uur is afgerond. */
+  teamOpdrachten: MobielOpdracht[] | null; serverTijd: string;
+};
+export type Ik = { id: string; naam: string; plekken: { projectId: string; project: string; rol: string | null; post: string; teamleider: string | null }[] };
 
 async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
   let r: Response;
@@ -28,4 +32,6 @@ export const mobiel = {
     vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   bevestigd: (id: string) => vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/bevestigd`, { method: 'POST' }),
   overnemen: (id: string) => vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/overnemen`, { method: 'POST' }),
+  terugzetverzoek: (id: string, status: OpdrachtStatus, reden: string) =>
+    vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/terugzetverzoek`, { method: 'POST', body: JSON.stringify({ status, reden }) }),
 };

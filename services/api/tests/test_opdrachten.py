@@ -33,7 +33,7 @@ def opzet(app_schoon):
         con.execute("update sak.personeel set actief = false")
     mk = ingelogd(app_schoon, {"sak": "meldkamer"})
     jan, jan_id = personeelslid(app_schoon, "Jan Beveiliger", "Beveiliger", "Hoofdingang")
-    eva, eva_id = personeelslid(app_schoon, "Eva EHBO", "EHBO'er", "Garderobe")
+    eva, eva_id = personeelslid(app_schoon, "Eva EHBO", "EHBO", "Garderobe")
     tl, tl_id = personeelslid(app_schoon, "Sanne de Vries", "Teamleider", "Centrale Hal")
     mid = str(uuid.uuid4())
     assert TestClient(app_schoon).post("/api/publiek/minerva/sine-regno/melding", json={
@@ -172,4 +172,4 @@ def test_testploeg_staat_klaar_om_uit_te_zetten(app_schoon, capsys):
     assert beheer.testploeg("minerva/sine-regno") == 0
     assert beheer.testploeg("minerva/sine-regno") == 0     # tweede keer: bestaat al, geen fout
     uit = capsys.readouterr().out
-    assert "Test EHBO · EHBO'er" in uit and "bestaat al" in uit
+    assert "Test EHBO · EHBO" in uit and "bestaat al" in uit
