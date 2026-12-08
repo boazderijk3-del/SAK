@@ -5,22 +5,26 @@ FROM node:22-slim AS web
 WORKDIR /bron
 COPY package.json package-lock.json ./
 COPY apps/suite/package.json apps/suite/
+COPY apps/sak-public/package.json apps/sak-public/
 COPY packages/tokens/package.json packages/tokens/
 RUN npm ci --no-audit --no-fund
 COPY packages packages
 COPY apps/suite apps/suite
+COPY apps/sak-public apps/sak-public
 # De tokens (packages/tokens/css) zijn gegenereerd en staan in git; docs/ gaat
 # niet mee de container in, dus hier niet opnieuw genereren.
-RUN npm run build -w @sak/suite
+RUN npm run build -w @sak/suite && npm run build -w @sak/publiek
 
 # --- 2. API ---
 FROM python:3.13-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 STATIC_DIR=/app/web
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 STATIC_DIR=/app/web PUBLIEK_DIR=/app/publiek
 WORKDIR /app
 COPY services/api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY services/api/sak_api sak_api
+COPY services/api/klanten klanten
 COPY --from=web /bron/apps/suite/dist /app/web
+COPY --from=web /bron/apps/sak-public/dist /app/publiek
 RUN useradd --system --no-create-home sak
 USER sak
 # Render geeft de poort mee in $PORT.

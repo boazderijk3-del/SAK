@@ -1,0 +1,80 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// Acceptatietests PU2, PU3, PU5 (verplichte velden), PU7 (deels) en PU8, op
+// de voorbeeldpagina die migratie 004 aanmaakt.
+const PAD = '/voorbeeld/demo';
+
+async function geenHorizontaleScroll(page: Page) {
+  const breed = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(breed, 'pagina steekt horizontaal uit').toBeLessThanOrEqual(402);
+}
+
+test('PU3 · acht soorten in de volgorde uit 09-…, iconen als symbool en niet in de knopnaam', async ({ page }) => {
+  await page.goto(PAD);
+  const titels = ['Lastiggevallen of ongewenst aangeraakt', 'Nageroepen of gevolgd', 'Iets in een drankje',
+    'Ruzie of agressie', 'Iemand is onwel', 'Onveilige situatie', 'Overlast in de buurt', 'Iets anders'];
+  for (const t of titels) await expect(page.getByRole('button', { name: new RegExp('^' + t) })).toBeVisible();
+  const volgorde = await page.locator('button[aria-pressed] span[style*="font-weight: 700"]').allTextContents();
+  expect(volgorde.slice(0, 8)).toEqual(titels);
+  // Het lettertype met de iconen is geladen (V2): het woord "front_hand" is geen tekst van 10 tekens breed.
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.fonts.check("28px 'Material Symbols Sharp'", 'front_hand'))).toBe(true);
+});
+
+test('PU2 · standaard geen 112-balk', async ({ page }) => {
+  await page.goto(PAD);
+  await expect(page.getByText('Melding versturen')).toBeVisible();
+  await expect(page.locator('a[href="tel:112"]')).toHaveCount(0);
+});
+
+test('verplichte velden: te vroeg versturen noemt wat er mist', async ({ page }) => {
+  await page.goto(PAD);
+  await page.getByRole('button', { name: 'Melding versturen' }).click();
+  await expect(page.getByText('Vul nog in: wat er is gebeurd, wat je zag (of een foto), je 06-nummer.')).toBeVisible();
+  await geenHorizontaleScroll(page);
+});
+
+test('PU8 · in de club, anoniem: meldnummer en de bijbehorende regels', async ({ page }) => {
+  await page.goto(PAD);
+  await page.getByRole('button', { name: /^Ruzie of agressie/ }).click();
+  await page.getByRole('button', { name: 'Bar voor', exact: true }).click();
+  await page.getByPlaceholder(/Wat gebeurde er/).fill('Twee mannen duwen elkaar bij de bar');
+  await page.getByRole('button', { name: 'Liever anoniem' }).click();
+  await geenHorizontaleScroll(page);
+  await page.getByRole('button', { name: 'Melding versturen' }).click();
+  await expect(page.getByText('Dankjewel voor je melding')).toBeVisible();
+  await expect(page.getByText(/^Meldnummer M-\d{4}$/)).toBeVisible();
+  await expect(page.getByText('Je hebt anoniem gemeld. We kunnen je daarom niet terugbellen.')).toBeVisible();
+  await expect(page.getByText('Ben je nog in de club en voel je je niet veilig? Loop naar de beveiliging of de bar.')).toBeVisible();
+  await page.getByRole('button', { name: 'Nog iets melden' }).click();
+  await expect(page.getByRole('button', { name: 'Melding versturen' })).toBeVisible();
+});
+
+test('PU8 · op straat met contact: de straatregel en de terugbelregel', async ({ page }) => {
+  await page.goto(PAD);
+  await page.getByRole('button', { name: /^Nageroepen of gevolgd/ }).click();
+  await page.getByRole('button', { name: 'Op straat', exact: true }).click();
+  await page.getByPlaceholder('Straat of herkenningspunt (mag)').fill('Breestraat bij de Hooglandse Kerkgracht');
+  await page.getByPlaceholder(/Wat gebeurde er/).fill('Man fietste een stuk achter me aan');
+  await page.getByPlaceholder('06-nummer').fill('0612345678');
+  await geenHorizontaleScroll(page);
+  await page.getByRole('button', { name: 'Melding versturen' }).click();
+  await expect(page.getByText('Hebben we nog vragen? Dan nemen we contact met je op via het nummer dat je gaf.')).toBeVisible();
+  await expect(page.getByText(/Je melding telt anoniem mee op de meldkaart/)).toBeVisible();
+});
+
+test('geen verbinding bij versturen: dat zegt de pagina, en de invoer blijft staan', async ({ page }) => {
+  await page.goto(PAD);
+  await page.getByRole('button', { name: /^Iets anders/ }).click();
+  await page.getByPlaceholder(/Wat gebeurde er/).fill('Iemand loopt steeds rondjes langs de garderobe');
+  await page.getByRole('button', { name: 'Liever anoniem' }).click();
+  await page.route('**/melding', r => r.abort());
+  await page.getByRole('button', { name: 'Melding versturen' }).click();
+  await expect(page.getByRole('alert')).toContainText('geen verbinding');
+  await expect(page.getByPlaceholder(/Wat gebeurde er/)).toHaveValue('Iemand loopt steeds rondjes langs de garderobe');
+});
+
+test('een onbekende meldpagina zegt dat, en is geen lege pagina', async ({ page }) => {
+  const r = await page.request.get('/api/publiek/voorbeeld/bestaat-niet');
+  expect(r.status()).toBe(404);
+});

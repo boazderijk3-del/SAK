@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db
+from . import auth, db, klanten, publiek
 
 
 @asynccontextmanager
@@ -19,12 +19,14 @@ async def levensduur(app: FastAPI):
     gedraaid = db.migreer()
     if gedraaid:
         print("migraties gedraaid:", ", ".join(gedraaid), flush=True)
+    print("klanten:", ", ".join(klanten.synchroniseer()) or "geen", flush=True)
     yield
     db.sluit()
 
 
 app = FastAPI(title="SAK API", lifespan=levensduur, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(auth.router)
+app.include_router(publiek.router)
 
 
 @app.get("/api/gezond")
@@ -41,13 +43,30 @@ def onbekend(rest: str):
     return JSONResponse({"fout": "onbekend adres"}, status_code=404)
 
 
-STATISCH = Path(os.environ.get("STATIC_DIR", "")) if os.environ.get("STATIC_DIR") else None
+def _map(env: str) -> Path | None:
+    v = os.environ.get(env)
+    return Path(v) if v and Path(v).is_dir() else None
 
-if STATISCH and STATISCH.is_dir():
+
+STATISCH = _map("STATIC_DIR")       # Suite (inloggen, meldkamer, ...)
+PUBLIEK = _map("PUBLIEK_DIR")       # publieke meldpagina, een eigen, kleine bundel
+
+# Paden van de suite zelf. Een opdrachtgever met zo'n slug zou de suite
+# overschaduwen; ssot.opdrachtgever.slug mag ze dus niet zijn (zie beheer.py).
+GERESERVEERD = klanten.GERESERVEERD
+
+if PUBLIEK:
+    app.mount("/publiek-assets", StaticFiles(directory=PUBLIEK / "publiek-assets"), name="publiek-assets")
+
+if STATISCH:
     app.mount("/assets", StaticFiles(directory=STATISCH / "assets"), name="assets")
 
     @app.get("/{pad:path}")
     def spa(pad: str):
+        delen = [d for d in pad.split("/") if d]
+        # /{opdrachtgever}/{project} is de publieke meldpagina (09-…, Regels).
+        if PUBLIEK and len(delen) == 2 and delen[0] not in GERESERVEERD and publiek.project_bestaat(*delen):
+            return FileResponse(PUBLIEK / "index.html", headers={"Cache-Control": "no-cache"})
         # Elk scherm heeft een URL (architectuur.md §5). Een herlaad op
         # /sak/meldkamer moet de app geven, geen 404.
         bestand = (STATISCH / pad).resolve()

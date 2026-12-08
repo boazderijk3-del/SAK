@@ -1,0 +1,22 @@
+{
+  "_uitleg": "Pilot februari 2027, feest Sine Regno. Logo: Minerva (wit gemaakt uit het navy logo). Kleuren afgeleid van het navy van het logo; plekken binnen nog niet bevestigd door Boaz.",
+  "slug": "minerva",
+  "naam": "L.S.V. Minerva",
+  "soort": "Studentenvereniging",
+  "projecten": [
+    {"slug": "sine-regno", "naam": "Sine Regno", "type": "Feest"}
+  ],
+  "thema": {
+    "naam": "Minerva",
+    "font": "Ubuntu",
+    "kleur": {"primair": "#2f5b94", "inkt": "#203962", "tekst2": "#3a4866", "hulp": "#56637d",
+              "vlak": "#eef2f8", "rand": "#d5deea", "uit": "#a3aec0"},
+    "verloop": "160deg,rgba(47,91,148,.55) 0%,rgba(32,57,98,.7) 55%,rgba(20,30,55,.82) 100%",
+    "kopKleur": "#203962",
+    "toon": "informeel",
+    "toon112": false,
+    "plekken": ["Dansvloer", "Bar", "Toiletten", "Garderobe", "Ingang", "Buiten"],
+    "kaartMidden": {"lat": 52.15979705, "lng": 4.48794416},
+    "bewaartermijn": "3 maanden"
+  }
+}
