@@ -1,5 +1,5 @@
 {
-  "_uitleg": "Pilot februari 2027, feest Sine Regno. Logo: Minerva (wit gemaakt uit het navy logo). Kleuren afgeleid van het navy van het logo. Plekken van Boaz (08-12-2026), in zijn volgorde.",
+  "_uitleg": "Pilot februari 2027, feest Sine Regno. Logo: Minerva (wit gemaakt uit het navy logo). Kleuren afgeleid van het navy van het logo. Plekken van Boaz (08-12-2026), in zijn volgorde. Categorieën van Boaz (08-12-2026); 'Meldingen via de website' telt vanzelf mee (bron publiek). Info: datum en tijden nog invullen.",
   "slug": "minerva",
   "naam": "L.S.V. Minerva",
   "soort": "Studentenvereniging",
@@ -7,7 +7,14 @@
     {
       "slug": "sine-regno",
       "naam": "Sine Regno",
-      "type": "Feest"
+      "type": "Feest",
+      "info": {
+        "adres": "Breestraat 50, Leiden",
+        "datum": "",
+        "open": "",
+        "dicht": "",
+        "bijzonderheden": ""
+      }
     }
   ],
   "thema": {
@@ -70,5 +77,49 @@
     },
     "bewaartermijn": "3 maanden",
     "beveiliging": "Time Allround Security"
-  }
+  },
+  "categorieen": [
+    {
+      "sleutel": "ehbo",
+      "naam": "EHBO",
+      "icoon": "medical_services",
+      "type": "Onwel",
+      "prioriteit": "P1"
+    },
+    {
+      "sleutel": "lichaamssappen",
+      "naam": "Lichaamssappen / te dronken",
+      "icoon": "water_drop",
+      "type": "Overlast",
+      "prioriteit": "P3"
+    },
+    {
+      "sleutel": "roken",
+      "naam": "Roken",
+      "icoon": "smoking_rooms",
+      "type": "Overlast",
+      "prioriteit": "P3"
+    },
+    {
+      "sleutel": "vechten",
+      "naam": "Vechten",
+      "icoon": "sports_mma",
+      "type": "Vechtpartij",
+      "prioriteit": "P1"
+    },
+    {
+      "sleutel": "baldadigheid",
+      "naam": "Baldadigheid / slopen",
+      "icoon": "construction",
+      "type": "Overlast",
+      "prioriteit": "P2"
+    },
+    {
+      "sleutel": "ongewenst",
+      "naam": "Ongewenst gedrag",
+      "icoon": "front_hand",
+      "type": "Agressie",
+      "prioriteit": "P2"
+    }
+  ]
 }

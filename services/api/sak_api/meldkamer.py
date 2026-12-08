@@ -24,8 +24,12 @@ def sak_gebruiker(sak_sessie: str | None = Cookie(default=None)) -> dict:
     g = huidige_gebruiker(sak_sessie)
     if not g:
         raise HTTPException(401, {"fout": "Log opnieuw in."})
-    if not (g["rollen"] or {}).get("sak"):
+    rol = (g["rollen"] or {}).get("sak")
+    if not rol:
         raise HTTPException(403, {"fout": "Je hebt geen rol in SAK."})
+    # Personeel gebruikt /api/mobiel en ziet nooit contactgegevens van een melder (08-…).
+    if rol == "personeel":
+        raise HTTPException(403, {"fout": "De meldkamer is niet voor personeelsaccounts."})
     return g
 
 
@@ -95,6 +99,9 @@ def _detail(con, mid: uuid.UUID) -> dict:
         for l in con.execute("select l.tijd, l.actie, l.details, g.naam from sak.melding_log l"
                              " left join auth.gebruiker g on g.id = l.door"
                              " where l.melding_id = %s order by l.tijd, l.id", (mid,)).fetchall()]
+    from .opdrachten import opdrachten_bij   # hier: opdrachten importeert meldkamer
+    d["opdrachten"] = opdrachten_bij(con, mid)
+    d["serverTijd"] = con.execute("select now() as t").fetchone()["t"].isoformat()
     return d
 
 

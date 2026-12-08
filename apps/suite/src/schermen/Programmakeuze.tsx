@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
 import { OPDRACHTGEVERS, SAK_TEGELS } from '../seed';
 
@@ -10,6 +10,9 @@ export function Programmakeuze() {
   const [zoek, zetZoek] = useSearchParams();
   const gekozen = zoek.get('opdrachtgever') ?? 'all';
   const vraag = gekozen === 'all' ? '' : '?opdrachtgever=' + gekozen;
+
+  // 08-…: na het inloggen gaat SAK Mobiel direct open, zonder programmakeuze.
+  if (gebruiker?.rollen.sak === 'personeel' && !gebruiker.rollen.phylax) return <Navigate to="/sak/mobiel" replace />;
 
   const magPhylax = !!gebruiker?.rollen.phylax;
   const magSak = !!gebruiker?.rollen.sak;

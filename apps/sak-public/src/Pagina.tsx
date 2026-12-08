@@ -203,7 +203,7 @@ function Formulier({ d }: { d: PaginaData }) {
       : { icon: 'shield', text: 'Ben je nog in de club en voel je je niet veilig? Loop naar de beveiliging of de bar.' },
   ];
   const privacy = [
-    { icon: 'lock', text: `Alleen de beveiliging van ${clubName} ziet je melding en je gegevens.` },
+    { icon: 'lock', text: t.beveiliging ? `Alleen ${t.beveiliging}, de beveiliging van ${clubName}, ziet je melding en je gegevens.` : `Alleen de beveiliging van ${clubName} ziet je melding en je gegevens.` },
     { icon: 'visibility_off', text: 'Anoniem melden? Dan slaan we geen naam, nummer of locatie van je telefoon op.' },
     { icon: 'map', text: 'Op de openbare meldkaart staat nooit je precieze plek. Meldingen worden samengevoegd per blok van ongeveer 150 meter en pas getoond vanaf 3 meldingen.' },
     { icon: 'schedule', text: `Na ${t.bewaartermijn} halen we je naam en nummer van de melding af. De melding zelf bewaren we, voor statistiek en om van te leren.` },
@@ -452,7 +452,7 @@ function Formulier({ d }: { d: PaginaData }) {
               <span>{p.text}</span>
             </div>
           ))}
-          <div style={{ fontSize: 12, color: '#8b97ab', lineHeight: 1.5, paddingTop: 12 }}>Beveiliging van {clubName}. Meldingen worden verwerkt met SAK.</div>
+          <div style={{ fontSize: 12, color: '#8b97ab', lineHeight: 1.5, paddingTop: 12 }}>{t.beveiliging ? <>Beveiliging: {t.beveiliging}, voor {clubName}.</> : <>Beveiliging van {clubName}.</>} Meldingen worden verwerkt met SAK.</div>
         </div>
       </div>
     </div>
