@@ -42,3 +42,11 @@ export async function inloggen(page: Page, a: { email: string; geheim: string },
   await page.getByPlaceholder('000000').fill(totp(a.geheim));
   await page.getByRole('button', { name: 'Bevestigen' }).click();
 }
+
+/** Het id van Sine Regno. Kies het altijd zelf: de API-tests laten andere
+ *  opdrachtgevers in dezelfde database achter, en "de eerste" is dan niet Minerva. */
+export async function sineRegno(page: Page): Promise<string> {
+  const d = await (await page.request.get('/api/sak/projecten')).json();
+  return d.opdrachtgevers.flatMap((o: { projecten: { id: string; naam: string }[] }) => o.projecten)
+    .find((p: { naam: string }) => p.naam === 'Sine Regno').id;
+}

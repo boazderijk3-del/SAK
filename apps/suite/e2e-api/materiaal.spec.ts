@@ -1,6 +1,6 @@
 import { test, expect, type Browser } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python } from './helpers';
+import { inloggen, maakAccount, sineRegno, python } from './helpers';
 
 // Materiaal (Boaz, 08-12-2026): uitgeven aan een persoon, kapot melden op de
 // telefoon, en een kapot ding gaat niet meer uit, ook niet als het als
@@ -25,9 +25,11 @@ from sak_api import beheer
 sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", ""))`, bas.email);
 
   await inloggen(page, maakAccount('Boaz Beheer', 'beheerder'), '/sak/materiaal');
+  await expect(page).toHaveURL(/\/sak\/materiaal/);
+  await page.goto(`/sak/materiaal?project=${await sineRegno(page)}`);
   const toevoegen = page.getByRole('region', { name: 'Materiaal toevoegen' });
   await toevoegen.getByLabel('Nummers').fill(CODE);
-  await toevoegen.getByRole('button', { name: 'Toevoegen' }).click();
+  await toevoegen.getByRole('button', { name: 'Toevoegen', exact: true }).click();
   const rij = page.locator(`tr[data-ding="${CODE}"]`);
   await expect(rij).toContainText('In de bak');
   await rij.getByRole('button', { name: 'Uitgeven' }).click();

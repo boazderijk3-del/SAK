@@ -110,8 +110,9 @@ export function Meldkamer() {
     catch (e) { setBerFout((e as ApiFout).message); return false; }
     finally { setBerBezig(false); }
   }
-  const stuurBericht = (o: Ontvanger, tekst: string, prioriteit: Prio | null) =>
-    projectId ? berDoe(() => api.stuurBericht({ id: uuid7(), project: projectId, ...o, tekst, prioriteit })) : Promise.resolve(false);
+  // Een reactie in een draad: de server stuurt hem naar wie de draad aangaat, de keuze "Aan" telt dan niet.
+  const stuurBericht = (o: Ontvanger, tekst: string, prioriteit: Prio | null, antwoordOp: string | null = null, media: string[] = []) =>
+    projectId ? berDoe(() => api.stuurBericht({ id: uuid7(), project: projectId, ...(antwoordOp ? { aan: 'iedereen' as const, aanId: null } : o), tekst, prioriteit, antwoordOp, media })) : Promise.resolve(false);
 
   const verbonden = useStroom(soort => {
     if (soort === 'bericht') { laadBerichten(); return; }

@@ -54,7 +54,14 @@ webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
 
 ## Een meldpagina voor een klant
 
-Tot er een Beheer-scherm is, staat elke klant in `services/api/klanten/<slug>/`:
+Een nieuwe opdrachtgever, locatie of opdracht maak je in Beheer → Opdrachten
+(`/sak/opdrachten`, alleen de beheerder): naam, huisstijlkleur en logo; per
+opdracht eenmalig (datum, open/dicht) of doorlopend (een discotheek: vaste
+openingstijden per weekdag). De meldpagina staat dan op `/{slug}/{opdracht}`.
+Een klant uit een bestand (hieronder) blijft uit dat bestand komen; Beheer
+past die huisstijl niet aan.
+
+Klanten die al bestonden staan in `services/api/klanten/<slug>/`:
 `klant.json` (naam, projecten, thema) en optioneel `logo.png` (wit op
 transparant) en `sfeerfoto.jpg`. Bij het opstarten zet de API dat in de
 database. Een thema met te weinig contrast (wit op `primair` of `inkt` onder
@@ -107,3 +114,20 @@ niet de server. De server heeft zijn eigen tests in `services/api/tests`.
   wissels, intrekkingen, sanitair), materiaal, telling, chat en één volledige
   tijdlijn. Afdrukken of opslaan als PDF via de browser; de chat ook als CSV.
   Elke keer dat het rapport wordt opgevraagd, staat in audit.log.
+- Incidenten (`/sak/incidenten`): melding → incident (INC-jjjj-nnnn) → dossier
+  als een persoon in meer incidenten staat. Indeling OPSEC uit
+  `sak_api/ontologie.json`; de hoofdcategorie "Buiten" is voorlopig tot Boaz
+  hem invult. EHBO ziet alleen medische incidenten en daarvan alleen de
+  zorgvragers. Elke inzage en export staat in het logboek.
+- Anonimiseren draait dagelijks: publieke meldingen na 3 maanden
+  (`thema.bewaartermijn`), al het andere na het verenigingsjaar (aangenomen:
+  1 september). Een gemarkeerd dossier, of iemand met een lopende sanctie,
+  blijft staan. Notities in het meldingenlogboek worden niet geschoond.
+- Sancties: boete, ontzegging, ontzegging en boete, royement; een ontzegging met
+  begin en einddatum (of een aantal dagen) gaat vanzelf van de lijst. De deur
+  (tab "Deur" op de telefoon) ziet alleen naam, vereniging, lidnummer, foto en
+  tot wanneer, nooit de reden; elke zoekopdracht staat in audit.log.
+- Berichten zijn draden: een reactie hoort bij het eerste bericht en gaat naar
+  wie dat bericht kreeg. Foto's (tot 3 MB, verkleind op het toestel) en
+  filmpjes (mp4/mov/webm tot 20 MB) staan voorlopig in Postgres
+  (`opslag`-interface; opslag is OPEN in `beslissingen.md`).

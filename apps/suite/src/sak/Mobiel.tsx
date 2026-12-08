@@ -13,6 +13,8 @@ import { HulpKnoppen, MobielBerichten, PRIO, vanAan } from './MobielHulp';
 import type { Bericht } from './api';
 import { TSC, VOLGORDE } from './Uitzetten';
 import { uuid7 } from './uuid7';
+import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielExtra';
+import { mobielInc, type Uitvraag } from './incident-api';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -33,7 +35,9 @@ export function Mobiel() {
   const [vraag, setVraag] = useState<{ id: string; status: OpdrachtStatus | null; reden: string } | null>(null);
   const [bezig, setBezig] = useState(false);
   const [nu, setNu] = useState(Date.now());
-  const [tab, setTab] = useState<'taken' | 'ber'>('taken');
+  const [tab, setTab] = useState<'taken' | 'ber' | 'inc' | 'deur'>('taken');
+  const [uitvragen, setUitvragen] = useState<Uitvraag[] | null>(null);
+  const [ververs, setVervers] = useState(0);
   const [hulp, setHulp] = useState<Hulpvraag[] | null>(null);
   const [berichten, setBerichten] = useState<Bericht[] | null>(null);
   // Tot wanneer de berichten gelezen zijn: per toestel, niet op de server.
@@ -45,6 +49,8 @@ export function Mobiel() {
     mobiel.stand().then(s => { setStand(s); setFout(null); }).catch(weg);
     mobiel.materiaal().then(m => setSpullen(m.materiaal)).catch(() => {});
     mobiel.hulp().then(setHulp).catch(weg);
+    mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {});
+    setVervers(n => n + 1);
     laadBerichten();
   }, [laadBerichten]);
   const verbonden = useStroom(soort => soort === 'bericht' ? laadBerichten() : laad(), '/api/mobiel/stroom', ['opdracht', 'bericht']);
@@ -103,12 +109,22 @@ export function Mobiel() {
     catch (e) { setFout((e as ApiFout).message); }
     finally { setBezig(false); }
   }
-  async function stuur(tekst: string): Promise<boolean> {
+  async function stuur(tekst: string, antwoordOp: string | null = null, media: string[] = []): Promise<boolean> {
     setBezig(true);
-    try { setBerichten(await mobiel.stuur(uuid7(), tekst)); setFout(null); return true; }
+    try { setBerichten(await mobiel.stuur(uuid7(), tekst, antwoordOp, media)); setFout(null); return true; }
     catch (e) { setFout((e as ApiFout).message); return false; }
     finally { setBezig(false); }
   }
+
+  // Incidenten alleen voor teamleider en EHBO (de server bepaalt wat ze zien); de deur voor iedereen met een rol.
+  const magInc = (ik?.plekken ?? []).some(p => p.rol === 'Teamleider' || p.rol === 'EHBO');
+  const openVerslag = (uitvragen ?? []).filter(u => !u.antwoord).length;
+  const tabs: ['taken' | 'ber' | 'inc' | 'deur', string, string, number][] = [
+    ['taken', 'task_alt', 'Taken', (stand?.opdrachten.length ?? 0) + (stand?.nietBevestigd.length ?? 0) + openVerslag],
+    ['ber', 'forum', 'Berichten', aantalOngelezen],
+    ...(magInc ? [['inc', 'folder_shared', 'Incidenten', 0] as ['inc', string, string, number]] : []),
+    ['deur', 'door_front', 'Deur', 0],
+  ];
 
   if (geenToegang || wachtOpRol) {
     return (
@@ -165,6 +181,10 @@ export function Mobiel() {
         <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
           {tab === 'ber' ? (
             <MobielBerichten berichten={berichten} ikId={ik?.id ?? null} gezien={gezien} bezig={bezig} stuur={stuur} positie={plek?.post ?? ''} />
+          ) : tab === 'inc' ? (
+            <MobielIncidenten team={stand?.team ?? null} ikId={ik?.id ?? null} ververs={ververs} />
+          ) : tab === 'deur' ? (
+            <Deur />
           ) : <>
           {aantalOngelezen > 0 && (
             <button onClick={() => setTab('ber')} data-nieuwbericht
@@ -174,10 +194,11 @@ export function Mobiel() {
                 <span style={{ display: 'block', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase', color: '#f2b33d' }}>
                   {aantalOngelezen === 1 ? '1 nieuw bericht' : `${aantalOngelezen} nieuwe berichten`} · {vanAan(ongelezen[0], ik?.id ?? null)}
                 </span>
-                <span style={{ display: 'block', fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ongelezen[0].tekst}</span>
+                <span style={{ display: 'block', fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ongelezen[0].tekst || (ongelezen[0].media?.length ? 'Foto of filmpje' : '')}</span>
               </span>
             </button>
           )}
+          <UitvraagKaarten uitvragen={uitvragen} bijgewerkt={() => mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {})} />
           <HulpKnoppen hulp={hulp} positie={plek?.post ?? ''} bezig={bezig} verstuur={vraagHulp} sluit={sluitHulp} />
           {stand?.team && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -421,12 +442,12 @@ export function Mobiel() {
               </div>
             );
           })}
+          <GevondenKnop positie={plek?.post ?? ''} />
           </>}
         </main>
 
-        <nav aria-label="Tabbladen" style={{ flex: 'none', display: 'grid', gridTemplateColumns: '1fr 1fr', background: '#0d1013', borderTop: '1px solid #232a31', padding: '0 4px 6px' }}>
-          {([['taken', 'task_alt', 'Taken', (stand?.opdrachten.length ?? 0) + (stand?.nietBevestigd.length ?? 0)],
-             ['ber', 'forum', 'Berichten', aantalOngelezen]] as const).map(([k, ic, label, n]) => (
+        <nav aria-label="Tabbladen" style={{ flex: 'none', display: 'grid', gridTemplateColumns: `repeat(${tabs.length},1fr)`, background: '#0d1013', borderTop: '1px solid #232a31', padding: '0 4px 6px' }}>
+          {tabs.map(([k, ic, label, n]) => (
             <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}
               style={{ position: 'relative', minHeight: 62, border: 0, background: 'transparent', color: tab === k ? '#f2b33d' : '#8a949e', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
               {ms(ic, 26)}

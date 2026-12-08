@@ -4,6 +4,7 @@
 import { useState, type CSSProperties } from 'react';
 import { tijd, type Bericht } from './api';
 import type { Hulpvraag, Knop } from './mobiel-api';
+import { groepeer, KlaarRij, Media, MediaKiezer } from './Draad';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -152,12 +153,36 @@ export function vanAan(b: Bericht, ikId: string | null): string {
 // "Pauze" zijn nu de hulpknoppen, dus hier niet nog eens.
 const SNEL = ['Op post', 'Rustig', 'Begrepen', 'Druk hier'];
 
+type Klaar = { id: string; mime: string; naam: string };
+
 export function MobielBerichten({ berichten, ikId, gezien, bezig, stuur, positie }: {
   berichten: Bericht[] | null; ikId: string | null; gezien: string; bezig: boolean; positie: string;
-  stuur: (tekst: string) => Promise<boolean>;
+  stuur: (tekst: string, antwoordOp?: string | null, media?: string[]) => Promise<boolean>;
 }) {
   const [tekst, setTekst] = useState('');
-  const verzend = async (t: string) => { if (t.trim() && await stuur(t.trim())) setTekst(''); };
+  const [klaar, setKlaar] = useState<Klaar[]>([]);
+  const [reageer, setReageer] = useState<{ op: string; tekst: string; klaar: Klaar[] } | null>(null);
+  const [mfout, setMfout] = useState<string | null>(null);
+  const verzend = async (t: string) => {
+    if ((t.trim() || klaar.length) && await stuur(t.trim(), null, klaar.map(m => m.id))) { setTekst(''); setKlaar([]); }
+  };
+  const draden = groepeer(berichten ?? []);
+  const regel = (b: Bericht, reactie: boolean) => {
+    const nieuw = b.vanId !== ikId && b.tijd > gezien;
+    return (
+      <div key={b.id} data-bericht={b.id}
+        style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: reactie ? '7px 10px 7px 22px' : '9px 10px', borderLeft: `3px solid ${b.prioriteit ? PRIO[b.prioriteit] : b.vanId === ikId ? '#2c343c' : '#f2b33d'}`, background: nieuw ? 'rgba(242,214,75,.06)' : 'transparent' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, font: "600 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>
+          {reactie && ms('subdirectory_arrow_right', 14)}
+          <span style={{ color: '#e6e9ec' }}>{tijd(b.tijd)}</span>
+          {b.prioriteit && <span style={{ padding: '0 5px', background: PRIO[b.prioriteit], color: '#0a0c0e', fontWeight: 700 }}>{b.prioriteit}</span>}
+          <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textTransform: 'uppercase' }}>{vanAan(b, ikId)}</span>
+        </div>
+        {b.tekst && <div style={{ fontSize: 16, lineHeight: 1.35 }}>{b.tekst}</div>}
+        <Media b={b} basis="/api/mobiel/berichten" />
+      </div>
+    );
+  };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={kop}>Berichten · meldkamer</div>
@@ -165,14 +190,17 @@ export function MobielBerichten({ berichten, ikId, gezien, bezig, stuur, positie
         <input aria-label="Bericht aan de meldkamer" value={tekst} maxLength={1000} placeholder="Bericht aan de meldkamer…"
           onChange={e => setTekst(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') verzend(tekst); }}
           style={{ flex: 1, minWidth: 0, minHeight: 52, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: 10, fontSize: 16 }} />
-        <button aria-label="Verstuur" disabled={bezig || !tekst.trim()} onClick={() => verzend(tekst)}
+        <MediaKiezer klaar={klaar} setKlaar={setKlaar} bezig={bezig} setFout={setMfout} groot />
+        <button aria-label="Verstuur" disabled={bezig || (!tekst.trim() && !klaar.length)} onClick={() => verzend(tekst)}
           style={{ minWidth: 56, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer' }}>
           {ms('send', 24)}
         </button>
       </div>
+      <KlaarRij klaar={klaar} setKlaar={setKlaar} />
+      {mfout && <div role="alert" style={{ color: '#ff5f57', fontSize: 14 }}>{mfout}</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 6 }}>
         {SNEL.map(q => (
-          <button key={q} disabled={bezig} onClick={() => verzend(q + (positie && q !== 'Begrepen' ? ' · ' + positie : ''))}
+          <button key={q} disabled={bezig} onClick={() => stuur(q + (positie && q !== 'Begrepen' ? ' · ' + positie : ''))}
             style={{ minHeight: 48, border: '1px solid #2c343c', background: '#12161a', color: '#e6e9ec', cursor: 'pointer', fontSize: 14 }}>
             {q}
           </button>
@@ -184,21 +212,33 @@ export function MobielBerichten({ berichten, ikId, gezien, bezig, stuur, positie
           Nog geen berichten. Wat de meldkamer aan iedereen, je groep of jou stuurt, komt hier.
         </div>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid #232a31' }}>
-        {(berichten ?? []).map(b => {
-          const nieuw = b.vanId !== ikId && b.tijd > gezien;
-          return (
-            <div key={b.id} data-bericht={b.id}
-              style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: '9px 10px', borderBottom: '1px solid #232a31', borderLeft: `3px solid ${b.prioriteit ? PRIO[b.prioriteit] : b.vanId === ikId ? '#2c343c' : '#f2b33d'}`, background: nieuw ? 'rgba(242,214,75,.06)' : 'transparent' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, font: "600 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>
-                <span style={{ color: '#e6e9ec' }}>{tijd(b.tijd)}</span>
-                {b.prioriteit && <span style={{ padding: '0 5px', background: PRIO[b.prioriteit], color: '#0a0c0e', fontWeight: 700 }}>{b.prioriteit}</span>}
-                <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textTransform: 'uppercase' }}>{vanAan(b, ikId)}</span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {draden.map(d => (
+          <div key={d.kop.id} data-draad={d.kop.id} style={{ border: '1px solid #232a31', background: '#0d1013' }}>
+            {regel(d.kop, false)}
+            {d.reacties.map(r => regel(r, true))}
+            {reageer?.op === d.kop.id ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderTop: '1px solid #232a31' }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input aria-label="Reactie" autoFocus value={reageer.tekst} maxLength={1000} placeholder="Reactie…"
+                    onChange={e => setReageer({ ...reageer, tekst: e.target.value })}
+                    style={{ flex: 1, minWidth: 0, minHeight: 48, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: 10, fontSize: 16 }} />
+                  <MediaKiezer klaar={reageer.klaar} setKlaar={k => setReageer(r => r && { ...r, klaar: k })} bezig={bezig} setFout={setMfout} groot />
+                  <button aria-label="Reactie versturen" disabled={bezig || (!reageer.tekst.trim() && !reageer.klaar.length)}
+                    onClick={async () => { if (await stuur(reageer.tekst.trim(), d.kop.id, reageer.klaar.map(m => m.id))) setReageer(null); }}
+                    style={{ minWidth: 52, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer' }}>{ms('send', 22)}</button>
+                </div>
+                <KlaarRij klaar={reageer.klaar} setKlaar={k => setReageer({ ...reageer, klaar: k })} />
+                <button onClick={() => setReageer(null)} style={{ alignSelf: 'flex-start', border: 0, background: 'transparent', color: '#8a949e', cursor: 'pointer', fontSize: 13, padding: 0 }}>Annuleer</button>
               </div>
-              <div style={{ fontSize: 16, lineHeight: 1.35 }}>{b.tekst}</div>
-            </div>
-          );
-        })}
+            ) : (
+              <button onClick={() => setReageer({ op: d.kop.id, tekst: '', klaar: [] })}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', minHeight: 40, border: 0, borderTop: '1px solid #232a31', background: 'transparent', color: '#c3cad1', cursor: 'pointer', fontSize: 14, padding: '0 10px' }}>
+                {ms('reply', 18)}Reageer{d.reacties.length ? ` · ${d.reacties.length} ${d.reacties.length === 1 ? 'reactie' : 'reacties'}` : ''}
+              </button>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -121,7 +121,7 @@ export const api = {
   sanitair: (id: string, akkoord: boolean, tekst = '') =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${id}/sanitair`, { method: 'POST', body: JSON.stringify({ akkoord, tekst }) }),
   berichten: (project: string) => vraag<Berichtenstand>(`/api/sak/berichten?project=${project}`),
-  stuurBericht: (b: { id: string; project: string; aan: 'iedereen' | 'groep' | 'persoon' | 'samen'; aanId: string | null; tekst: string; prioriteit: Prio | null }) =>
+  stuurBericht: (b: { id: string; project: string; aan: 'iedereen' | 'groep' | 'persoon' | 'samen'; aanId: string | null; tekst: string; prioriteit: Prio | null; antwoordOp?: string | null; media?: string[] }) =>
     vraag<Berichtenstand>('/api/sak/berichten', { method: 'POST', body: JSON.stringify(b) }),
   samenvoegen: (project: string, groepen: string[], naam: string) =>
     vraag<Berichtenstand>('/api/sak/samenvoegingen', { method: 'POST', body: JSON.stringify({ project, groepen, naam }) }),
@@ -136,6 +136,9 @@ export type Bericht = {
   tekst: string; prioriteit: Prio | null;
   /** Alleen bij een samenvoeging: is die inmiddels weer gesplitst? */
   gesplitst: boolean | null;
+  /** Het eerste bericht van de draad waar dit een reactie op is. */
+  antwoordOp: string | null;
+  media: { id: string; mime: string }[];
 };
 /** Groepen die samen aan één opdracht werken: een bericht gaat naar allemaal. */
 export type Samenvoeging = { id: string; naam: string; groepIds: string[]; groepen: string[]; titel: string; gemaakt: string };
