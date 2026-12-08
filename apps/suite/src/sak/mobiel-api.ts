@@ -46,8 +46,8 @@ export const mobiel = {
     vraag<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp', { method: 'POST', body: JSON.stringify(h) }).then(d => d.hulp),
   sluitHulp: (id: string) => vraag<{ hulp: Hulpvraag[] }>(`/api/mobiel/hulp/${id}/sluiten`, { method: 'POST' }).then(d => d.hulp),
   berichten: () => vraag<{ berichten: Bericht[] }>('/api/mobiel/berichten').then(d => d.berichten),
-  stuur: (id: string, tekst: string) =>
-    vraag<{ berichten: Bericht[] }>('/api/mobiel/berichten', { method: 'POST', body: JSON.stringify({ id, tekst }) }).then(d => d.berichten),
+  stuur: (id: string, tekst: string, antwoordOp: string | null = null, media: string[] = []) =>
+    vraag<{ berichten: Bericht[] }>('/api/mobiel/berichten', { method: 'POST', body: JSON.stringify({ id, tekst, antwoordOp, media }) }).then(d => d.berichten),
   materiaal: () => vraag<{ materiaal: MijnDing[] }>('/api/mobiel/materiaal'),
   kapot: (id: string, omschrijving: string, opdrachtId: string | null) =>
     vraag<{ materiaal: MijnDing[] }>(`/api/mobiel/materiaal/${id}/kapot`, { method: 'POST', body: JSON.stringify({ omschrijving, opdrachtId }) }),

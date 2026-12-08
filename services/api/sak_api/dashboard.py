@@ -14,6 +14,8 @@ import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+AMSTERDAM = ZoneInfo("Europe/Amsterdam")
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -49,8 +51,28 @@ def _telling(con, pid) -> dict | None:
             "binnen": t["totaal_in"] - t["totaal_uit"], "door": t["naam"]}
 
 
+DAGEN = ["ma", "di", "wo", "do", "vr", "za", "zo"]
+
+
+def laatste_opening(info: dict, nu: datetime) -> datetime | None:
+    """Doorlopend (een discotheek): de laatste keer dat hij openging, volgens de vaste tijden per weekdag."""
+    tijden = info.get("openingstijden") or {}
+    lokaal = nu.astimezone(AMSTERDAM)
+    for terug in range(8):
+        dag = lokaal.date() - timedelta(days=terug)
+        t = (tijden.get(DAGEN[dag.weekday()]) or {}).get("open")
+        if t:
+            moment = datetime.combine(dag, time.fromisoformat(t), AMSTERDAM)
+            if moment <= nu:
+                return moment
+    return None
+
+
 def _vanaf(info: dict, nu: datetime) -> tuple[datetime, bool]:
     """(begin van de periode, is het de standaard?)"""
+    if info.get("soort") == "doorlopend":
+        v = laatste_opening(info, nu)
+        return (v, False) if v else (nu - timedelta(hours=STANDAARD_UREN), True)
     try:
         v = datetime.fromisoformat(info.get("start", ""))
         if v.tzinfo is None:
@@ -187,9 +209,24 @@ class Info(BaseModel):
     dicht: str = Field(default="", max_length=5)
     adres: str = Field(default="", max_length=200)
     bijzonderheden: str = Field(default="", max_length=2000)
+    soort: str = "eenmalig"                              # eenmalig (feest) | doorlopend (vaste openingstijden)
+    openingstijden: dict[str, dict[str, str]] = Field(default_factory=dict)   # {"vr": {"open": "23:00", "dicht": "05:00"}}
 
 
-AMSTERDAM = ZoneInfo("Europe/Amsterdam")
+def schone_openingstijden(o: dict) -> dict:
+    uit = {}
+    for dag, t in (o or {}).items():
+        if dag not in DAGEN:
+            raise HTTPException(422, {"fout": f"Onbekende dag: {dag}. Gebruik ma, di, wo, do, vr, za, zo."})
+        op, di = (t or {}).get("open", "").strip(), (t or {}).get("dicht", "").strip()
+        if not op and not di:
+            continue
+        try:
+            time.fromisoformat(op); time.fromisoformat(di)
+        except ValueError:
+            raise HTTPException(422, {"fout": f"Openingstijden {dag}: open en dicht als UU:MM."})
+        uit[dag] = {"open": op, "dicht": di}
+    return uit
 
 
 @router.put("/api/sak/dashboard/{pid}/info")
@@ -197,7 +234,11 @@ def info_wijzigen(pid: uuid.UUID, body: Info, request: Request, g: dict = Depend
     """Datum, open/dicht en de rest zijn pas laat bekend en veranderen
     (Boaz, 08-12-2026): de meldkamer past ze hier aan. Klant.json vult ze
     alleen in zolang ze leeg zijn (klanten.py)."""
-    v = {k: getattr(body, k).strip() for k in Info.model_fields}
+    v = {k: getattr(body, k).strip() for k in Info.model_fields if k not in ("soort", "openingstijden")}
+    if body.soort not in ("eenmalig", "doorlopend"):
+        raise HTTPException(422, {"fout": "Soort is eenmalig of doorlopend."})
+    v["soort"] = body.soort
+    v["openingstijden"] = schone_openingstijden(body.openingstijden) if body.soort == "doorlopend" else {}
     try:
         dagen = [date.fromisoformat(v[k]) if v[k] else None for k in ("datum", "einddatum")]
         tijden = [time.fromisoformat(v[k]) if v[k] else None for k in ("open", "dicht")]

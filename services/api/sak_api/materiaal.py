@@ -24,10 +24,13 @@ from .personeelsbeheer import beheer_gebruiker
 
 router = APIRouter()
 
-SOORTEN = ["Portofoon", "Oortje", "Hesje", "Overig"]
+def _soorten(con) -> list[str]:
+    """Vaste groepen plus wat de beheerder zelf toevoegde; Overig altijd achteraan."""
+    return [r["naam"] for r in con.execute("select naam from sak.materiaal_soort order by volgorde, naam").fetchall()]
 
 
 def _overzicht(con, pid=None) -> dict:
+    soorten = _soorten(con)
     rijen = con.execute("""
         select m.id, m.soort, m.code, m.omschrijving, m.staat,
                u.id as uitgifte_id, u.gebruiker_id, g.naam as bij, u.uitgegeven_op, u.project_id,
@@ -41,8 +44,8 @@ def _overzicht(con, pid=None) -> dict:
         from sak.materiaal m
         left join sak.uitgifte u on u.materiaal_id = m.id and u.ingenomen_op is null
         left join auth.gebruiker g on g.id = u.gebruiker_id
-        order by array_position(%s::text[], m.soort), lower(m.code)""", (SOORTEN,)).fetchall()
-    return {"soorten": SOORTEN, "materiaal": [{
+        order by array_position(%s::text[], m.soort), lower(m.code)""", (soorten,)).fetchall()
+    return {"soorten": soorten, "materiaal": [{
         "id": str(r["id"]), "soort": r["soort"], "code": r["code"], "omschrijving": r["omschrijving"],
         "staat": r["staat"], "defecten": r["defecten"] or [],
         "uitgifte": ({"id": str(r["uitgifte_id"]), "gebruikerId": str(r["gebruiker_id"]), "naam": r["bij"],
@@ -66,12 +69,12 @@ class Nieuw(BaseModel):
 
 @router.post("/api/sak/materiaal")
 def toevoegen(body: Nieuw, request: Request, g: dict = Depends(beheer_gebruiker)):
-    if body.soort not in SOORTEN:
-        raise HTTPException(422, {"fout": "Onbekende soort."})
     codes = list(dict.fromkeys(c.strip() for c in re.split(r"[,\n]", body.codes) if c.strip()))
     if not codes or len(codes) > 200 or any(len(c) > 40 for c in codes):
         raise HTTPException(422, {"fout": "Geef 1 tot 200 nummers, elk hoogstens 40 tekens."})
     with pool().connection() as con:
+        if body.soort not in _soorten(con):
+            raise HTTPException(422, {"fout": "Onbekende soort. Voeg de groep eerst toe."})
         bestaand = {r["code"].lower() for r in con.execute(
             "select code from sak.materiaal where soort = %s and lower(code) = any(%s)",
             (body.soort, [c.lower() for c in codes])).fetchall()}
@@ -84,6 +87,25 @@ def toevoegen(body: Nieuw, request: Request, g: dict = Depends(beheer_gebruiker)
     uit["toegevoegd"] = len(nieuw)
     uit["bestondAl"] = sorted(c for c in codes if c.lower() in bestaand)
     return uit
+
+
+class NieuweSoort(BaseModel):
+    naam: str = Field(min_length=1, max_length=40)
+
+
+@router.post("/api/sak/materiaal/soorten")
+def soort_toevoegen(body: NieuweSoort, request: Request, g: dict = Depends(beheer_gebruiker)):
+    naam = " ".join(body.naam.split())
+    naam = naam[:1].upper() + naam[1:]
+    with pool().connection() as con:
+        al = [s for s in _soorten(con) if s.lower() == naam.lower()]
+        if al:
+            raise HTTPException(409, {"fout": f"De groep {al[0]} bestaat al."})
+        con.execute("insert into sak.materiaal_soort (naam, volgorde, door) values (%s,"
+                    " (select coalesce(max(volgorde) filter (where volgorde < 1000), 0) + 1 from sak.materiaal_soort), %s)",
+                    (naam, g["id"]))
+        _audit(con, g["id"], "materiaal.soort_toegevoegd", _ip(request), soort=naam)
+        return _overzicht(con)
 
 
 def _ding(con, mid) -> dict:

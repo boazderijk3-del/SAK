@@ -171,3 +171,43 @@ def test_samenvoegen_vraagt_twee_bestaande_groepen(opzet):
     g1 = _groep(opzet, pid, f"Een {uuid.uuid4().hex[:6]}")
     assert opzet["mk"].post("/api/sak/samenvoegingen", json={"project": pid, "groepen": [g1, g1]}).status_code == 422
     assert opzet["mk"].post("/api/sak/samenvoegingen", json={"project": pid, "groepen": [g1, str(uuid.uuid4())]}).status_code == 422
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+MP4 = b"\x00\x00\x00\x18ftypmp42" + b"0" * 64
+
+
+def _upload(c, data):
+    r = c.post("/api/berichten/media", content=data)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_reacties_blijven_bij_het_bericht_met_foto_en_filmpje(opzet):
+    pid = _project(opzet)
+    rid = str(uuid.uuid4())
+    opzet["mk"].post("/api/sak/berichten", json={"id": rid, "project": pid, "aan": "persoon", "aanId": opzet["jan_id"], "tekst": "Wat zie je bij de bar?"})
+    foto, film = _upload(opzet["jan"], PNG), _upload(opzet["jan"], MP4)
+    assert film["mime"] == "video/mp4"
+    assert opzet["jan"].post("/api/berichten/media", content=b"geen beeld").status_code == 422
+    # Jan reageert op het bericht, met foto en filmpje en zonder tekst.
+    r = opzet["jan"].post("/api/mobiel/berichten", json={"id": str(uuid.uuid4()), "antwoordOp": rid, "media": [foto["id"], film["id"]]})
+    assert r.status_code == 200, r.text
+    reactie = next(b for b in r.json()["berichten"] if b["antwoordOp"] == rid)
+    assert reactie["aan"] == "meldkamer" and [m["mime"] for m in reactie["media"]] == ["image/png", "video/mp4"]
+    # Een bijlage hangt aan één bericht, en alleen aan een eigen upload.
+    assert opzet["jan"].post("/api/mobiel/berichten", json={"id": str(uuid.uuid4()), "tekst": "x", "media": [foto["id"]]}).status_code == 422
+    eigen = _upload(opzet["eva"], PNG)
+    assert opzet["jan"].post("/api/mobiel/berichten", json={"id": str(uuid.uuid4()), "tekst": "x", "media": [eigen["id"]]}).status_code == 422
+    # De meldkamer reageert op Jans reactie: komt in dezelfde draad, aan Jan.
+    st = opzet["mk"].post("/api/sak/berichten", json={"id": str(uuid.uuid4()), "project": pid, "antwoordOp": reactie["id"], "tekst": "Duidelijk, kom naar de ingang"})
+    assert st.status_code == 200, st.text
+    st = st.json()
+    draad = [b for b in st["berichten"] if b["antwoordOp"] == rid]
+    assert len(draad) == 2 and draad[0]["aanNaam"] == "Jan Beveiliger"
+    # Het filmpje kan in stukjes (Safari), en Eva kan er niet bij.
+    pad = f"/api/mobiel/berichten/{reactie['id']}/media/{film['id']}"
+    d = opzet["jan"].get(pad, headers={"Range": "bytes=0-9"})
+    assert d.status_code == 206 and d.content == MP4[:10] and d.headers["content-range"] == f"bytes 0-9/{len(MP4)}"
+    assert opzet["eva"].get(pad).status_code == 404
+    assert opzet["mk"].get(f"/api/sak/berichten/{reactie['id']}/media/{foto['id']}").content == PNG

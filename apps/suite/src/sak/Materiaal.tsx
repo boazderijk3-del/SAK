@@ -31,6 +31,7 @@ export function Materiaal() {
   const [soort, setSoort] = useState<string>('Alles');
   const [actie, setActie] = useState<Actie | null>(null);
   const [nieuw, setNieuw] = useState({ soort: 'Portofoon', codes: '' });
+  const [groep, setGroep] = useState('');
 
   const projecten = useMemo(() => ogs?.flatMap(o => o.projecten.map(p => ({ ...p, og: o.naam }))) ?? [], [ogs]);
   const pid = zoek.get('project') ?? projecten[0]?.id ?? null;
@@ -228,6 +229,20 @@ export function Materiaal() {
                 <textarea aria-label="Nummers" placeholder={'De nummers op de spullen, één per regel of met komma\'s.\nBijv. P-01, P-02, P-03'} rows={4}
                   value={nieuw.codes} onChange={e => setNieuw({ ...nieuw, codes: e.target.value })} style={{ ...invoer, resize: 'vertical', fontFamily: "'JetBrains Mono',monospace" }} />
                 <button type="submit" disabled={bezig || !nieuw.codes.trim()} style={{ ...knop(true), alignSelf: 'flex-start' }}>Toevoegen</button>
+              </form>
+              <form onSubmit={e => {
+                e.preventDefault();
+                setBezig(true);
+                mat.soort(groep).then(x => {
+                  setV(x); setNieuw({ ...nieuw, soort: x.soorten.find(s => s.toLowerCase() === groep.trim().toLowerCase()) ?? nieuw.soort }); setGroep('');
+                  setMelding(`Groep toegevoegd. Zet er nu de nummers bij.`);
+                }).catch((er: ApiFout) => setMelding(er.message)).finally(() => setBezig(false));
+              }} style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid #232a31', paddingTop: 10 }}>
+                <div style={{ fontSize: 12, color: '#8a949e' }}>Een ander soort spullen? Voeg een groep toe, bijvoorbeeld Zaklamp, Bodycam of Sleutelbos.</div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input aria-label="Nieuwe groep" value={groep} onChange={e => setGroep(e.target.value)} maxLength={40} placeholder="Naam van de groep" style={{ ...invoer, flex: 1 }} />
+                  <button type="submit" disabled={bezig || !groep.trim()} style={knop()}>Groep toevoegen</button>
+                </div>
               </form>
             </section>
           </div>

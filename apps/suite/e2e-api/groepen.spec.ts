@@ -1,6 +1,6 @@
 import { test, expect, type Browser } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python } from './helpers';
+import { inloggen, maakAccount, sineRegno, python } from './helpers';
 
 // Groepen (Boaz, 08-12-2026): de teamleider zet uit binnen zijn eigen groep.
 
@@ -30,6 +30,9 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   const ander = maakAccount(ANOUK, 'personeel'); inProject(ander.email, 'Beveiliger');
 
   await inloggen(page, maakAccount('Boaz Beheer', 'beheerder'), '/sak/beheer');
+  await expect(page).toHaveURL(/\/sak\/beheer/);
+  const sr = await sineRegno(page);
+  await page.goto(`/sak/beheer?project=${sr}`);
   const groepen = page.getByRole('region', { name: 'Groepen' });
   const naam = 'Team Ingang ' + randomUUID().slice(0, 4);
   await groepen.getByLabel('Nieuwe groep').fill(naam);
@@ -58,6 +61,6 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await dialoog.getByRole('button', { name: 'Ontvangen' }).click();
 
   // De meldkamer ziet de taak, grijs, in behandeling bij de teamleider.
-  await page.goto('/sak/meldkamer');
+  await page.goto(`/sak/meldkamer?project=${sr}`);
   await expect(page.getByRole('button', { name: /Rij buiten rechtzetten/ }).first()).toBeVisible({ timeout: 5000 });
 });

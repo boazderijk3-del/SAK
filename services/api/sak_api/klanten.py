@@ -81,6 +81,9 @@ def synchroniseer(map_: Path = MAP) -> list[str]:
         controleer(k)
         oid = _id(k["slug"])
         with pool().connection() as con:
+            # In Beheer aangemaakt met hetzelfde adres: Beheer is daar de bron.
+            if con.execute("select 1 from ssot.opdrachtgever where slug = %s and bron = 'beheer'", (k["slug"],)).fetchone():
+                continue
             con.execute("insert into ssot.opdrachtgever (id, slug, naam, soort) values (%s, %s, %s, %s)"
                         " on conflict (id) do update set naam = excluded.naam, soort = excluded.soort",
                         (oid, k["slug"], k["naam"], k.get("soort", "")))

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount } from './helpers';
+import { inloggen, maakAccount, sineRegno } from './helpers';
 
 // Beheer (besloten met Boaz, 08-12-2026): iemand scant de QR, kiest naam en
 // pincode, wacht op een rol; beheer geeft rol en positie; intrekken werkt direct.
@@ -9,6 +9,9 @@ test('inchecken met dienstcode, rol en positie geven, en direct intrekken', asyn
   test.setTimeout(90_000);
   const baas = maakAccount('Boaz Beheer', 'beheerder');
   await inloggen(page, baas, '/sak/beheer');
+  await expect(page).toHaveURL(/\/sak\/beheer/);
+  const sr = await sineRegno(page);
+  await page.goto(`/sak/beheer?project=${sr}`);
   await expect(page.getByRole('region', { name: 'Personeel' })).toBeVisible();
 
   const inchecken = page.getByRole('region', { name: 'Inchecken' });

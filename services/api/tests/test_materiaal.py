@@ -82,3 +82,18 @@ def test_personeel_meldt_alleen_eigen_spullen_en_kan_niet_in_materiaalbeheer(mat
     _geef(mat, mat["p1"], mat["jan_id"])
     assert mat["eva"].post(f"/api/mobiel/materiaal/{mat['p1']}/kapot", json={"omschrijving": "x"}).status_code == 403
     assert mat["eva"].get("/api/sak/materiaal").status_code == 403
+
+
+def test_eigen_objectgroep_toevoegen_nummeren_en_uitgeven(mat):
+    """Boaz, 08-12-2026: naast de vier vaste soorten zelf groepen toevoegen."""
+    naam = f"Zaklamp {uuid.uuid4().hex[:4]}"
+    assert mat["mk"].post("/api/sak/materiaal", json={"soort": naam, "codes": "Z-01"}).status_code == 422
+    v = mat["mk"].post("/api/sak/materiaal/soorten", json={"naam": "  " + naam + " "}).json()
+    assert naam in v["soorten"] and v["soorten"][-1] == "Overig"
+    assert mat["mk"].post("/api/sak/materiaal/soorten", json={"naam": naam.upper()}).status_code == 409
+    assert mat["jan"].post("/api/sak/materiaal/soorten", json={"naam": "Bodycam"}).status_code == 403
+    v = mat["mk"].post("/api/sak/materiaal", json={"soort": naam, "codes": "Z-01, Z-02"}).json()
+    assert v["toegevoegd"] == 2
+    mid = next(m["id"] for m in v["materiaal"] if m["soort"] == naam and m["code"] == "Z-01")
+    _geef(mat, mid, mat["jan_id"])
+    assert _ding(mat, mid)["uitgifte"]["naam"] == "Jan Beveiliger"
