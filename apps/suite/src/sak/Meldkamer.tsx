@@ -8,7 +8,9 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { useSearchParams } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
-import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Melding, type MeldingDetail, type Opdrachtgever, type OpdrachtStatus } from './api';
+import { Registreren } from './Registreren';
+import { Link } from 'react-router-dom';
+import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Melding, type Categorie, type MeldingDetail, type Opdrachtgever, type OpdrachtStatus } from './api';
 
 const MEDISCH = '#5cc8ff';
 // Taken (komen met uitzetten) worden grijs: #8a949e.
@@ -77,6 +79,13 @@ export function Meldkamer() {
     return p?.pad ?? ogs?.[0]?.projecten[0]?.pad ?? null;
   }, [ogs, keuze]);
 
+  // "+ Melding" hoort bij één evenement: de categorieën zijn per opdrachtgever.
+  const isProject = keuze !== 'all' && !keuze.startsWith('o:');
+  const [melden, setMelden] = useState<{ categorieen: Categorie[]; plekken: string[] } | null>(null);
+  function openMelden() {
+    api.dashboard(keuze).then(d => setMelden({ categorieen: d.categorieen, plekken: d.plekken })).catch((e: ApiFout) => setFout(e.message));
+  }
+
   // Een storing ziet er nooit uit als een lege lijst (CLAUDE.md, regel 2).
   const stuk = fout !== null || (lijst !== null && !verbonden);
 
@@ -134,6 +143,10 @@ export function Meldkamer() {
             <span style={{ flex: 1 }}>Meldingen</span>
             {openN > 0 && <span style={{ minWidth: 20, padding: '1px 5px', background: '#f2d64b', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{openN}</span>}
           </button>
+          <Link to={'/sak/dashboard' + (isProject ? `?project=${keuze}` : '')}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+            <Icoon n="dashboard" s={19} /><span>Dashboard</span>
+          </Link>
           <div style={{ flex: 1 }} />
           {projectPad && (
             <a href={projectPad} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: 12, textDecoration: 'none', color: '#8a949e' }}>
@@ -145,7 +158,17 @@ export function Meldkamer() {
         <section style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid #232a31', background: '#0d1013' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
             <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Meldingen</span>
+            <button onClick={openMelden} disabled={!isProject} title={isProject ? 'Melding registreren' : 'Kies eerst één evenement bovenaan'}
+              style={{ border: `1px solid ${isProject ? '#f2b33d' : '#2c343c'}`, background: 'transparent', color: isProject ? '#f2b33d' : '#5b646d', padding: '4px 9px', cursor: isProject ? 'pointer' : 'default', font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+              + Melding
+            </button>
           </div>
+          {melden && (
+            <div style={{ padding: '8px 10px', borderBottom: '1px solid #232a31' }}>
+              <Registreren project={keuze} categorieen={melden.categorieen} plekken={melden.plekken} sluit={() => setMelden(null)}
+                klaar={id => { setMelden(null); laad(); zet('m', id); }} />
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 2, padding: '6px 12px', borderBottom: '1px solid #232a31' }}>
             {Object.entries(MF).map(([k, [label, f]]) => (
               <button key={k} onClick={() => zet('filter', k)}

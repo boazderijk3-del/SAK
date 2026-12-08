@@ -47,16 +47,17 @@ def _telling(con, pid) -> dict | None:
             "binnen": t["totaal_in"] - t["totaal_uit"], "door": t["naam"]}
 
 
-def _vanaf(info: dict, nu: datetime) -> datetime:
+def _vanaf(info: dict, nu: datetime) -> tuple[datetime, bool]:
+    """(begin van de periode, is het de standaard?)"""
     try:
         v = datetime.fromisoformat(info.get("start", ""))
         if v.tzinfo is None:
             v = v.replace(tzinfo=timezone.utc)
         if v <= nu:
-            return v
+            return v, False
     except ValueError:
         pass
-    return nu - timedelta(hours=STANDAARD_UREN)
+    return nu - timedelta(hours=STANDAARD_UREN), True
 
 
 @router.get("/api/sak/dashboard/{pid}")
@@ -64,7 +65,7 @@ def dashboard(pid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
         p = _project(con, pid)
         nu = con.execute("select now() as t").fetchone()["t"]
-        vanaf = _vanaf(p["info"], nu)
+        vanaf, standaard = _vanaf(p["info"], nu)
         laatste = con.execute(
             f"select {LIJST_VELDEN}, m.categorie from sak.melding m left join auth.gebruiker g on g.id = m.door"
             " where m.project_id = %s order by m.tijd desc limit 12", (pid,)).fetchall()
@@ -88,7 +89,7 @@ def dashboard(pid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
             "telling": _telling(con, pid),
             "laatste": [{**_rij(r), "categorie": r["categorie"]} for r in laatste],
             "statistiek": {
-                "vanaf": vanaf.isoformat(),
+                "vanaf": vanaf.isoformat(), "standaardUren": STANDAARD_UREN if standaard else None,
                 "binnengekomen": m["binnengekomen"], "opgelost": m["opgelost"], "afgewezen": m["afgewezen"],
                 "open": m["open"], "afgehandeldBinnenGrens": m["snel"], "grensS": AFHANDEL_GRENS_S,
                 "mediaanAfhandelS": round(m["mediaan_s"]) if m["mediaan_s"] is not None else None,

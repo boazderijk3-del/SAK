@@ -29,6 +29,19 @@ export type Opdracht = {
   uitgezetDoor: string; uitgezetOp: string; termijnS: number;
   doorgezetOp: string | null; doorgezetNaar: { id: string; naam: string } | null;
 };
+export type Categorie = { sleutel: string; naam: string; icoon: string; type: string; prioriteit: string };
+export type Telling = { tijd: string; in: number; uit: number; binnen: number; door: string | null };
+export type Dashboard = {
+  project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string> };
+  telling: Telling | null;
+  laatste: (Melding & { categorie: string | null })[];
+  statistiek: {
+    vanaf: string; standaardUren: number | null; binnengekomen: number; opgelost: number; afgewezen: number; open: number;
+    afgehandeldBinnenGrens: number; grensS: number; mediaanAfhandelS: number | null;
+    perCategorie: { sleutel: string; naam: string; icoon: string; aantal: number }[]; overig: number;
+  };
+  categorieen: Categorie[]; plekken: string[]; serverTijd: string;
+};
 export type Personeelslid = { id: string; naam: string; rol: string; post: string; status: string; opdracht: string | null };
 export type Opdrachtgever = { id: string; naam: string; projecten: { id: string; naam: string; pad: string }[] };
 
@@ -65,6 +78,11 @@ export const api = {
     vraag<{ personeel: Personeelslid[] }>(`/api/sak/personeel?project=${project}`).then(d => d.personeel),
   uitzetten: (melding: string, o: { id: string; titel: string; toegewezen: string[] }) =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${melding}/opdrachten`, { method: 'POST', body: JSON.stringify(o) }),
+  dashboard: (project: string) => vraag<Dashboard>(`/api/sak/dashboard/${project}`),
+  telling: (project: string, totaalIn: number, totaalUit: number) =>
+    vraag<Telling>('/api/sak/telling', { method: 'POST', body: JSON.stringify({ project, totaalIn, totaalUit }) }),
+  registreer: (r: { id: string; project: string; categorie: string; locatie: string; tekst: string; afgehandeld: boolean }) =>
+    vraag<{ id: string }>('/api/sak/registraties', { method: 'POST', body: JSON.stringify(r) }),
   opdrachtStatus: (opdracht: string, status: OpdrachtStatus) =>
     vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
 };
