@@ -19,6 +19,7 @@ MAP = Path(__file__).resolve().parent.parent / "klanten"
 GERESERVEERD = {"api", "assets", "publiek-assets", "inloggen", "account", "wachtwoord-vergeten",
                 "sak", "phylax", "ophanim"}
 SLEUTELS = {"naam", "kleur", "verloop", "kopKleur", "toon112", "plekken", "kaartMidden", "bewaartermijn"}
+CATEGORIE_SLEUTELS = {"sleutel", "naam", "icoon", "type", "prioriteit"}
 KLEUREN = {"primair", "inkt", "tekst2", "hulp", "vlak", "rand", "uit"}
 
 
@@ -41,6 +42,14 @@ def controleer(k: dict) -> None:
         raise ValueError(f"thema mist {sorted(missend)}")
     if missend := KLEUREN - t["kleur"].keys():
         raise ValueError(f"kleur mist {sorted(missend)}")
+    for c in k.get("categorieen", []):
+        if not CATEGORIE_SLEUTELS <= c.keys():
+            raise ValueError(f"categorie mist {sorted(CATEGORIE_SLEUTELS - c.keys())}")
+        if c["prioriteit"] not in ("P1", "P2", "P3"):
+            raise ValueError(f"categorie {c['sleutel']}: prioriteit {c['prioriteit']}")
+    sleutels = [c["sleutel"] for c in k.get("categorieen", [])]
+    if len(set(sleutels)) != len(sleutels) or "website" in sleutels:
+        raise ValueError("categorie-sleutels moeten uniek zijn ('website' is gereserveerd)")
     for naam in ("primair", "inkt"):
         c = contrast_met_wit(t["kleur"][naam])
         if c < 4.5:
@@ -76,12 +85,15 @@ def synchroniseer(map_: Path = MAP) -> list[str]:
                         " on conflict (id) do update set naam = excluded.naam, soort = excluded.soort",
                         (oid, k["slug"], k["naam"], k.get("soort", "")))
             for p in k.get("projecten", []):
-                con.execute("insert into ssot.project (id, opdrachtgever_id, slug, naam, type, status)"
-                            " values (%s, %s, %s, %s, %s, %s)"
+                con.execute("insert into ssot.project (id, opdrachtgever_id, slug, naam, type, status, info)"
+                            " values (%s, %s, %s, %s, %s, %s, %s)"
                             " on conflict (id) do update set naam = excluded.naam, type = excluded.type,"
-                            " status = excluded.status",
+                            " status = excluded.status, info = excluded.info",
                             (_id(k["slug"], p["slug"]), oid, p["slug"], p["naam"], p.get("type", ""),
-                             p.get("status", "Actief")))
+                             p.get("status", "Actief"), json.dumps(p.get("info", {}))))
+            con.execute("insert into sak.instelling (opdrachtgever_id, categorieen) values (%s, %s)"
+                        " on conflict (opdrachtgever_id) do update set categorieen = excluded.categorieen",
+                        (oid, json.dumps(k.get("categorieen", []))))
             oud = con.execute("select logo_id, sfeerfoto_id from sak.thema where opdrachtgever_id = %s",
                               (oid,)).fetchone() or {"logo_id": None, "sfeerfoto_id": None}
             logo = _media(con, klantmap / "logo.png", oud["logo_id"])
