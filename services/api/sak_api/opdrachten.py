@@ -527,10 +527,11 @@ async def stroom(request: Request, g: dict = Depends(personeel_gebruiker),
         con = await psycopg.AsyncConnection.connect(database_url(), autocommit=True)
         try:
             await con.execute("listen opdracht")
+            await con.execute("listen bericht")
             yield "event: hallo\ndata: {}\n\n"
             while not await request.is_disconnected():
                 async for n in con.notifies(timeout=meldkamer.HARTSLAG):
-                    yield f"event: opdracht\ndata: {n.payload}\n\n"
+                    yield f"event: {n.channel}\ndata: {n.payload}\n\n"
                 # Ingetrokken? Dan stopt de stroom bij de volgende hartslag,
                 # niet pas als het toestel zelf ophangt.
                 if await asyncio.to_thread(huidige_gebruiker, sak_sessie) is None:

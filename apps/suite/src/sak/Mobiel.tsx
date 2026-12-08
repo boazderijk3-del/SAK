@@ -2,13 +2,15 @@
 // en 08-personeel-en-communicatie.md.
 //
 // Wat hier (nog) NIET staat: dienst starten met pincode, vergrendelen, de
-// offline wachtrij, melden, kaart, berichten, registers, terugkoppeling. De
-// tabbalk ontbreekt daarom ook: één tab is geen keuze. Een knop die niets doet
-// is erger dan een knop die er niet is.
+// offline wachtrij, melden, kaart, registers, terugkoppeling. De tabbalk heeft
+// daarom alleen Taken en Berichten. Een knop die niets doet is erger dan een
+// knop die er niet is. Bovenaan Taken staan de hulpknoppen (Boaz, 08-12-2026).
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSessie } from '../sessie/sessie';
 import { ApiFout, mmss, tijd, useStroom, type OpdrachtStatus } from './api';
-import { mobiel, type Ik, type MijnDing, type MijnStand, type MobielOpdracht } from './mobiel-api';
+import { mobiel, type Hulpvraag, type Ik, type Knop, type MijnDing, type MijnStand, type MobielOpdracht } from './mobiel-api';
+import { HulpKnoppen, MobielBerichten, PRIO, vanAan } from './MobielHulp';
+import type { Bericht } from './api';
 import { TSC, VOLGORDE } from './Uitzetten';
 import { uuid7 } from './uuid7';
 
@@ -31,13 +33,21 @@ export function Mobiel() {
   const [vraag, setVraag] = useState<{ id: string; status: OpdrachtStatus | null; reden: string } | null>(null);
   const [bezig, setBezig] = useState(false);
   const [nu, setNu] = useState(Date.now());
+  const [tab, setTab] = useState<'taken' | 'ber'>('taken');
+  const [hulp, setHulp] = useState<Hulpvraag[] | null>(null);
+  const [berichten, setBerichten] = useState<Bericht[] | null>(null);
+  // Tot wanneer de berichten gelezen zijn: per toestel, niet op de server.
+  const [gezien, setGezien] = useState(() => localStorage.getItem('sak-berichten-gezien') ?? '');
 
   const weg = (e: ApiFout) => { if (e.status === 401 || e.status === 403) setGeenToegang(true); setFout(e.message); };
+  const laadBerichten = useCallback(() => { mobiel.berichten().then(setBerichten).catch(weg); }, []);
   const laad = useCallback(() => {
     mobiel.stand().then(s => { setStand(s); setFout(null); }).catch(weg);
     mobiel.materiaal().then(m => setSpullen(m.materiaal)).catch(() => {});
-  }, []);
-  const verbonden = useStroom(laad, '/api/mobiel/stroom', 'opdracht');
+    mobiel.hulp().then(setHulp).catch(weg);
+    laadBerichten();
+  }, [laadBerichten]);
+  const verbonden = useStroom(soort => soort === 'bericht' ? laadBerichten() : laad(), '/api/mobiel/stroom', ['opdracht', 'bericht']);
   const laadIk = useCallback(() => { mobiel.ik().then(setIk).catch(weg); }, []);
   useEffect(laadIk, [laadIk]);
   // Aangemeld maar nog geen rol: kijk elke 10 s of beheer hem al geplaatst heeft.
@@ -66,6 +76,39 @@ export function Mobiel() {
   const ack = nieuw[0];
   const lopend = (stand?.opdrachten ?? []).filter(o => o.status !== 'Uitgezet');
   const stuk = fout !== null || (stand !== null && !verbonden);
+  const ongelezen = (berichten ?? []).filter(b => b.vanId !== ik?.id && b.tijd > gezien);
+  const aantalOngelezen = ongelezen.length;
+  // Een nieuw bericht laat het toestel trillen (waar dat kan).
+  const [vorigAantal, setVorigAantal] = useState(0);
+  useEffect(() => {
+    if (aantalOngelezen > vorigAantal) navigator.vibrate?.(ongelezen.some(b => b.prioriteit === 'P1') ? [300, 120, 300, 120, 300] : [200, 100, 200]);
+    setVorigAantal(aantalOngelezen);
+  }, [aantalOngelezen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Op de tab Berichten is alles wat binnenkomt gelezen.
+  useEffect(() => {
+    if (tab !== 'ber' || !berichten?.length) return;
+    const laatst = berichten[0].tijd;
+    if (laatst > gezien) { setGezien(laatst); localStorage.setItem('sak-berichten-gezien', laatst); }
+  }, [tab, berichten, gezien]);
+
+  async function vraagHulp(knop: Knop, reden: string | null, tekst: string): Promise<boolean> {
+    setBezig(true);
+    try { setHulp(await mobiel.vraagHulp({ id: uuid7(), knop, reden, tekst })); setFout(null); return true; }
+    catch (e) { setFout((e as ApiFout).message); return false; }
+    finally { setBezig(false); }
+  }
+  async function sluitHulp(id: string) {
+    setBezig(true);
+    try { setHulp(await mobiel.sluitHulp(id)); setFout(null); }
+    catch (e) { setFout((e as ApiFout).message); }
+    finally { setBezig(false); }
+  }
+  async function stuur(tekst: string): Promise<boolean> {
+    setBezig(true);
+    try { setBerichten(await mobiel.stuur(uuid7(), tekst)); setFout(null); return true; }
+    catch (e) { setFout((e as ApiFout).message); return false; }
+    finally { setBezig(false); }
+  }
 
   if (geenToegang || wachtOpRol) {
     return (
@@ -120,6 +163,22 @@ export function Mobiel() {
         )}
 
         <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {tab === 'ber' ? (
+            <MobielBerichten berichten={berichten} ikId={ik?.id ?? null} gezien={gezien} bezig={bezig} stuur={stuur} positie={plek?.post ?? ''} />
+          ) : <>
+          {aantalOngelezen > 0 && (
+            <button onClick={() => setTab('ber')} data-nieuwbericht
+              style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 56, border: `2px solid ${ongelezen.some(b => b.prioriteit === 'P1') ? PRIO.P1 : '#f2b33d'}`, background: 'rgba(242,179,61,.08)', color: '#e6e9ec', padding: '10px 12px', cursor: 'pointer', textAlign: 'left' }}>
+              {ms('forum', 24, { color: '#f2b33d' })}
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase', color: '#f2b33d' }}>
+                  {aantalOngelezen === 1 ? '1 nieuw bericht' : `${aantalOngelezen} nieuwe berichten`} · {vanAan(ongelezen[0], ik?.id ?? null)}
+                </span>
+                <span style={{ display: 'block', fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ongelezen[0].tekst}</span>
+              </span>
+            </button>
+          )}
+          <HulpKnoppen hulp={hulp} positie={plek?.post ?? ''} bezig={bezig} verstuur={vraagHulp} sluit={sluitHulp} />
           {stand?.team && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
@@ -362,7 +421,22 @@ export function Mobiel() {
               </div>
             );
           })}
+          </>}
         </main>
+
+        <nav aria-label="Tabbladen" style={{ flex: 'none', display: 'grid', gridTemplateColumns: '1fr 1fr', background: '#0d1013', borderTop: '1px solid #232a31', padding: '0 4px 6px' }}>
+          {([['taken', 'task_alt', 'Taken', (stand?.opdrachten.length ?? 0) + (stand?.nietBevestigd.length ?? 0)],
+             ['ber', 'forum', 'Berichten', aantalOngelezen]] as const).map(([k, ic, label, n]) => (
+            <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}
+              style={{ position: 'relative', minHeight: 62, border: 0, background: 'transparent', color: tab === k ? '#f2b33d' : '#8a949e', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+              {ms(ic, 26)}
+              <span style={{ font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase' }}>{label}</span>
+              {n > 0 && (
+                <span aria-label={`${n} nieuw`} style={{ position: 'absolute', top: 6, right: '30%', minWidth: 18, height: 18, padding: '0 4px', borderRadius: 9, background: '#ff5f57', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{n}</span>
+              )}
+            </button>
+          ))}
+        </nav>
 
         {ack && (
           // Neemt het hele scherm over en is niet weg te klikken zonder Ontvangen (08-…).

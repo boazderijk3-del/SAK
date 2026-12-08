@@ -1,5 +1,5 @@
 // Gegevenslaag van SAK Mobiel (personeel). Ziet nooit contactgegevens van een melder.
-import type { Opdracht, OpdrachtStatus } from './api';
+import type { Bericht, Opdracht, OpdrachtStatus } from './api';
 import { ApiFout } from './api';
 
 export type MobielOpdracht = Opdracht & {
@@ -29,7 +29,25 @@ async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
 
 export type MijnDing = { id: string; soort: string; code: string; staat: string; sinds: string };
 
+export type Knop = 'rood' | 'oranje' | 'groen' | 'sanitair' | 'ehbo';
+export type Hulpvraag = {
+  id: string; nummer: string; knop: Knop; tijd: string; tekst: string; locatie: string;
+  status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen';
+  /** Wie in de meldkamer hem oppakte. */
+  opgepakt: string | null;
+  /** Alleen sanitair: het laatste antwoord van de centralist. */
+  akkoord: { akkoord: boolean; naam: string; tijd: string; tekst: string } | null;
+  zelfSluiten: boolean;
+};
+
 export const mobiel = {
+  hulp: () => vraag<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp').then(d => d.hulp),
+  vraagHulp: (h: { id: string; knop: Knop; reden: string | null; tekst: string }) =>
+    vraag<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp', { method: 'POST', body: JSON.stringify(h) }).then(d => d.hulp),
+  sluitHulp: (id: string) => vraag<{ hulp: Hulpvraag[] }>(`/api/mobiel/hulp/${id}/sluiten`, { method: 'POST' }).then(d => d.hulp),
+  berichten: () => vraag<{ berichten: Bericht[] }>('/api/mobiel/berichten').then(d => d.berichten),
+  stuur: (id: string, tekst: string) =>
+    vraag<{ berichten: Bericht[] }>('/api/mobiel/berichten', { method: 'POST', body: JSON.stringify({ id, tekst }) }).then(d => d.berichten),
   materiaal: () => vraag<{ materiaal: MijnDing[] }>('/api/mobiel/materiaal'),
   kapot: (id: string, omschrijving: string, opdrachtId: string | null) =>
     vraag<{ materiaal: MijnDing[] }>(`/api/mobiel/materiaal/${id}/kapot`, { method: 'POST', body: JSON.stringify({ omschrijving, opdrachtId }) }),

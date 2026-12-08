@@ -113,6 +113,19 @@ export const api = {
     vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/toewijzen`, { method: 'POST', body: JSON.stringify({ toegewezen }) }),
   opdrachtIntrekken: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/intrekken`, { method: 'POST' }),
   verzoekAfwijzen: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/verzoek/afwijzen`, { method: 'POST' }),
+  sanitair: (id: string, akkoord: boolean, tekst = '') =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/sanitair`, { method: 'POST', body: JSON.stringify({ akkoord, tekst }) }),
+  berichten: (project: string) => vraag<{ berichten: Bericht[] }>(`/api/sak/berichten?project=${project}`).then(d => d.berichten),
+  stuurBericht: (b: { id: string; project: string; aan: 'iedereen' | 'groep' | 'persoon'; aanId: string | null; tekst: string; prioriteit: Prio | null }) =>
+    vraag<{ berichten: Bericht[] }>('/api/sak/berichten', { method: 'POST', body: JSON.stringify(b) }).then(d => d.berichten),
+};
+
+export type Prio = 'P1' | 'P2' | 'P3';
+/** Een bericht in de P2000-lijst. `aan`: iedereen, een groep, een persoon, of (van personeel) de meldkamer. */
+export type Bericht = {
+  id: string; tijd: string; van: string; vanId: string; vanMeldkamer: boolean;
+  aan: 'iedereen' | 'groep' | 'persoon' | 'meldkamer'; aanId: string | null; aanNaam: string;
+  tekst: string; prioriteit: Prio | null;
 };
 
 const B = (pid: string) => `/api/sak/beheer/${pid}`;
@@ -172,7 +185,9 @@ export function mmss(ms: number): string {
  *  wordt false als er STIL_MS lang niets kwam (de server stuurt elke 10 s een
  *  hartslag). Een dode verbinding moet zichtbaar zijn, niet stil. */
 const STIL_MS = 25_000;
-export function useStroom(opMelding: () => void, adres = '/api/sak/stroom', soort = 'melding'): boolean {
+/** `soort`: één of meer soorten gebeurtenissen; de callback krijgt mee welke ('hallo' na (her)verbinden). */
+export function useStroom(opMelding: (soort: string) => void, adres = '/api/sak/stroom', soort: string | string[] = 'melding'): boolean {
+  const soorten = (Array.isArray(soort) ? soort : [soort]).join(',');
   const [verbonden, setVerbonden] = useState(false);
   const cb = useRef(opMelding);
   cb.current = opMelding;
@@ -185,11 +200,11 @@ export function useStroom(opMelding: () => void, adres = '/api/sak/stroom', soor
       es = new EventSource(adres);
       // Na (her)verbinden alles opnieuw ophalen: wat er in het gat gebeurde,
       // kwam niet via de stroom.
-      es.addEventListener('hallo', () => { levend(); cb.current(); });
+      es.addEventListener('hallo', () => { levend(); cb.current('hallo'); });
       es.addEventListener('hartslag', levend);
-      es.addEventListener(soort, () => { levend(); cb.current(); });
+      for (const s of soorten.split(',')) es.addEventListener(s, () => { levend(); cb.current(s); });
       // De server sluit de stroom als de toegang is ingetrokken: haal op, dan ziet het scherm dat.
-      es.addEventListener('uitgelogd', () => cb.current());
+      es.addEventListener('uitgelogd', () => cb.current('uitgelogd'));
       es.onerror = () => setVerbonden(false);
     };
     open();
@@ -197,7 +212,7 @@ export function useStroom(opMelding: () => void, adres = '/api/sak/stroom', soor
       if (Date.now() - laatst > STIL_MS) { setVerbonden(false); open(); }
     }, 5_000);
     return () => { clearInterval(wacht); es?.close(); };
-  }, [adres, soort]);
+  }, [adres, soorten]);
   return verbonden;
 }
 
