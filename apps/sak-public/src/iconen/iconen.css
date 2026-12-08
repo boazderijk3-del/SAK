@@ -1,0 +1,9 @@
+/* Alleen de iconen van de meldpagina; zie iconen/maak_subset.py. Een nieuw
+   icoon? Zet het in iconen/lijst.txt en draai het script opnieuw. */
+@font-face {
+  font-family: 'Material Symbols Sharp';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./material-symbols-sharp-meldpagina.woff2') format('woff2');
+}

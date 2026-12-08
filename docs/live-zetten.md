@@ -23,6 +23,17 @@ webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
 
 `/api/gezond` raakt de database echt; Render gebruikt hem als gezondheidscheck.
 
+## Een meldpagina voor een klant
+
+Tot er een Beheer-scherm is, staat elke klant in `services/api/klanten/<slug>/`:
+`klant.json` (naam, projecten, thema) en optioneel `logo.png` (wit op
+transparant) en `sfeerfoto.jpg`. Bij het opstarten zet de API dat in de
+database. Een thema met te weinig contrast (wit op `primair` of `inkt` onder
+4,5:1) of een slug die van de suite is, laat de start mislukken: liever een
+mislukte deploy dan een onleesbare meldpagina.
+
+De pagina staat daarna op `/{slug}/{project}`, bv. `/minerva/sine-regno`.
+
 ## Lokaal
 
 ```bash

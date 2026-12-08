@@ -6,6 +6,7 @@ import { WachtwoordVergeten } from './schermen/WachtwoordVergeten';
 import { Programmakeuze } from './schermen/Programmakeuze';
 import { Account } from './schermen/Account';
 import { useSessie } from './sessie/sessie';
+import { Meldkamer } from './sak/Meldkamer';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
  *  en na het inloggen terug op DIE url. De bestemming gaat mee in de
@@ -20,15 +21,19 @@ function Beveiligd() {
   return <Outlet />;
 }
 
+/** De suite-schermen delen de kop; de meldkamer heeft een eigen kop (spec). */
+function SuiteSchil() {
+  return <div className="schil"><Kop /><Outlet /></div>;
+}
+
 function AuthSchil() {
   return <main className="auth"><Outlet /></main>;
 }
 
 export function App() {
   return (
-    <div className="schil">
-      <Kop />
-      <Routes>
+    <Routes>
+      <Route element={<SuiteSchil />}>
         <Route element={<AuthSchil />}>
           <Route path="/inloggen" element={<Inloggen />} />
           <Route path="/inloggen/code" element={<Tweestaps />} />
@@ -38,9 +43,12 @@ export function App() {
           <Route path="/" element={<Programmakeuze />} />
           <Route path="/account" element={<Account />} />
         </Route>
-        {/* Een onbekende URL is geen reden voor een leeg scherm. */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </div>
+      </Route>
+      <Route element={<Beveiligd />}>
+        <Route path="/sak/meldkamer" element={<Meldkamer />} />
+      </Route>
+      {/* Een onbekende URL is geen reden voor een leeg scherm. */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }

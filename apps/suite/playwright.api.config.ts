@@ -1,0 +1,29 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// De meldkamer tegen de ECHTE API en een echte Postgres (zoals apps/sak-public).
+//   npm run build -w @sak/suite && npm run build -w @sak/publiek
+//   DATABASE_URL=postgresql://localhost/sak npx playwright test -c playwright.api.config.ts
+// Python: services/api/.venv, of SAK_PYTHON=...  Browser: geïnstalleerde Chrome, of CHROMIUM_PAD.
+const py = process.env.SAK_PYTHON ?? '.venv/bin/python';
+export default defineConfig({
+  testDir: './e2e-api',
+  use: {
+    ...devices['Desktop Chrome'],
+    ...(process.env.CHROMIUM_PAD ? { launchOptions: { executablePath: process.env.CHROMIUM_PAD } } : { channel: 'chrome' }),
+    viewport: { width: 1440, height: 900 },
+    baseURL: 'http://127.0.0.1:8012',
+  },
+  webServer: {
+    command: `${py} -m uvicorn sak_api.main:app --port 8012`,
+    cwd: '../../services/api',
+    env: {
+      DATABASE_URL: process.env.DATABASE_URL ?? '',
+      STATIC_DIR: '../../apps/suite/dist',
+      PUBLIEK_DIR: '../../apps/sak-public/dist',
+    },
+    url: 'http://127.0.0.1:8012/api/gezond',
+    reuseExistingServer: false,
+    timeout: 60_000,
+  },
+  reporter: [['list']],
+});

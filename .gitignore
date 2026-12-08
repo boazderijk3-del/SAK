@@ -9,3 +9,4 @@ __pycache__/
 .DS_Store
 /apps/*/test-results/
 /apps/*/playwright-report/
+.venv

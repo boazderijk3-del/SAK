@@ -28,6 +28,10 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | **een weigering draaide de eigen teller terug** | API: `raise HTTPException` binnen `with pool().connection()` rolt de transactie terug, dus de teller voor mislukte pogingen en de auditregel verdwenen stil. De blokkade na vijf fouten werkte nooit. Gevangen door `test_blokkade_na_vijf_fouten…`. Oplossing: `_weiger()` commit eerst, dan pas weigeren |
 | **de bouw werkte alleen op de Mac** | `tsconfig.node.json` vraagt `types: ["node"]`, maar `@types/node` stond niet in de afhankelijkheden. Op een schone machine (en dus op elke server) faalde `npm run build`. Nu als devDependency |
 | **het accountscherm toonde voorbeelddata als echte gegevens** | naam, "Phylax: onderzoeker" en twee sessies kwamen uit `seed.ts`, ongeacht wie er was ingelogd. Met de echte API zichtbaar fout. Nu uit de sessie en `/api/auth/sessies` |
+| **een invoerveld duwde de meldpagina uit beeld** | twee `<input>`s naast elkaar in een raster (Voornaam, 06-nummer): een input heeft een eigen standaardbreedte, dus de pagina werd op 402 breed 580 breed. Gezien op de schermafdruk, niet in een test. Nu `width:100%; min-width:0`, en de test controleert dat er niets horizontaal uitsteekt |
+| **iconnamen in de naam van een knop** | Material Symbols werkt met ligaturen: `<span>directions_walk</span>`. Zonder `aria-hidden` heet de knop "directions_walk Op straat" voor een schermlezer, en vond de test twee knoppen. Iconen zijn nu `aria-hidden` |
+| **een route at een andere op** | `GET /api/publiek/{org}/{proj}` stond vóór `/api/publiek/media/{id}`, dus het logo werd opgevraagd als meldpagina "media/<id>" en gaf JSON. FastAPI kiest de eerste route die past. Gevangen door `test_minerva_pagina_staat_klaar…` |
+| **de hartslag van de meldkamerstroom kon 20 s wegblijven** | SSE: een hartslag alleen als `notifies(timeout=10)` niets opleverde. Kwam er net vóór de tien seconden een melding, dan begon het venster opnieuw en zat er tot 20 s tussen twee hartslagen; de client noemt 25 s stilte "verbinding kwijt", dus dat zat te krap. Gezien bij het nalezen van de lus. Nu na ELK venster een hartslag |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -52,6 +56,7 @@ Uit `docs/architectuur.md`. Een scherm dat deze overtreedt is niet af.
 npm run tokens              # design-tokens.json -> css-variabelen
 npm run build -w @sak/suite # typecheck + bundel
 npm run test  -w @sak/suite # acceptatietests S1-S7
+(cd apps/suite && DATABASE_URL=postgresql://localhost/sak npx playwright test -c playwright.api.config.ts)  # meldkamer tegen de echte API
 cd services/api && DATABASE_URL=postgresql://localhost/sak pytest   # API, tegen echte Postgres
 ```
 

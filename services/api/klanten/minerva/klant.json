@@ -1,0 +1,74 @@
+{
+  "_uitleg": "Pilot februari 2027, feest Sine Regno. Logo: Minerva (wit gemaakt uit het navy logo). Kleuren afgeleid van het navy van het logo. Plekken van Boaz (08-12-2026), in zijn volgorde.",
+  "slug": "minerva",
+  "naam": "L.S.V. Minerva",
+  "soort": "Studentenvereniging",
+  "projecten": [
+    {
+      "slug": "sine-regno",
+      "naam": "Sine Regno",
+      "type": "Feest"
+    }
+  ],
+  "thema": {
+    "naam": "Minerva",
+    "font": "Ubuntu",
+    "kleur": {
+      "primair": "#2f5b94",
+      "inkt": "#203962",
+      "tekst2": "#3a4866",
+      "hulp": "#56637d",
+      "vlak": "#eef2f8",
+      "rand": "#d5deea",
+      "uit": "#a3aec0"
+    },
+    "verloop": "160deg,rgba(47,91,148,.55) 0%,rgba(32,57,98,.7) 55%,rgba(20,30,55,.82) 100%",
+    "kopKleur": "#203962",
+    "toon": "informeel",
+    "toon112": false,
+    "plekken": [
+      "Dakterras / Rokersruimte",
+      "Foyer",
+      "Catacombe Foyer",
+      "Toneelzaal",
+      "WC Toneelzaal Mannen",
+      "WC Toneelzaal Vrouwen",
+      "Catacombe Toneelzaal",
+      "Commissiekamer",
+      "Bestuurskamer",
+      "Bibliotheek",
+      "Catacombe commissiekamer",
+      "Mannenzaal",
+      "Derde Dispuut",
+      "WC Mannenzaal Mannen",
+      "WC Mannenzaal Vrouwen",
+      "Pantry",
+      "Catacombe Mannenzaal",
+      "Biljartzaal",
+      "Plateau",
+      "Grotezaal",
+      "Grotezaal toiletten Mannen",
+      "Grotezaal toiletten Vrouwen",
+      "Grotenzaal Catacombe",
+      "Eetzaal",
+      "Eetzaal catacombe",
+      "Centrale Hal",
+      "WC Centrale Hal",
+      "Garderobe",
+      "Hoofdingang / De Luifel",
+      "Zij ingang",
+      "Hifi",
+      "Hifi Catacombe",
+      "Administratie",
+      "PapierHok",
+      "Wijnkelder",
+      "Trappen"
+    ],
+    "kaartMidden": {
+      "lat": 52.15979705,
+      "lng": 4.48794416
+    },
+    "bewaartermijn": "3 maanden",
+    "beveiliging": "Time Allround Security"
+  }
+}

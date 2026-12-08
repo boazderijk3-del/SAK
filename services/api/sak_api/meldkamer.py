@@ -1,0 +1,219 @@
+"""Meldkamer: meldingen bekijken, in behandeling nemen, afhandelen.
+
+Elke handeling staat op naam van de ingelogde gebruiker, in het logboek van de
+melding (sak.melding_log). Dat vervangt de operatorkeuze uit het prototype
+(acceptatietest M1): met eigen accounts weten we al wie het is.
+"""
+import asyncio
+import json
+import uuid
+
+import psycopg
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from . import opslag
+from .auth import huidige_gebruiker
+from .db import database_url, pool
+
+router = APIRouter(prefix="/api/sak")
+
+
+def sak_gebruiker(sak_sessie: str | None = Cookie(default=None)) -> dict:
+    g = huidige_gebruiker(sak_sessie)
+    if not g:
+        raise HTTPException(401, {"fout": "Log opnieuw in."})
+    if not (g["rollen"] or {}).get("sak"):
+        raise HTTPException(403, {"fout": "Je hebt geen rol in SAK."})
+    return g
+
+
+@router.get("/projecten")
+def projecten(g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        rijen = con.execute(
+            "select o.id as oid, o.naam as onaam, p.id as pid, p.naam as pnaam, p.slug as pslug, o.slug as oslug"
+            " from ssot.opdrachtgever o join ssot.project p on p.opdrachtgever_id = o.id"
+            " where p.status = 'Actief' order by o.naam, p.naam").fetchall()
+    uit: dict = {}
+    for r in rijen:
+        o = uit.setdefault(str(r["oid"]), {"id": str(r["oid"]), "naam": r["onaam"], "projecten": []})
+        o["projecten"].append({"id": str(r["pid"]), "naam": r["pnaam"], "pad": f"/{r['oslug']}/{r['pslug']}"})
+    return {"opdrachtgevers": list(uit.values())}
+
+
+LIJST_VELDEN = """
+  m.id, m.nummer, m.tijd, m.voorval_tijd, m.bron, m.soort, m.plaats, m.geo_lat, m.geo_lng,
+  m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.contact, m.project_id,
+  m.in_behandeling, m.opgelost, m.afgewezen, cardinality(m.foto_ids) as fotos,
+  g.naam as door_naam
+"""
+
+
+def _rij(r: dict) -> dict:
+    c = r["contact"] or {"anon": True}
+    return {
+        "id": str(r["id"]), "nummer": f"M-{r['nummer']:04d}", "tijd": r["tijd"].isoformat(),
+        "voorvalTijd": r["voorval_tijd"].isoformat(), "bron": r["bron"], "soort": r["soort"],
+        "plaats": r["plaats"],
+        "geo": {"lat": r["geo_lat"], "lng": r["geo_lng"]} if r["geo_lat"] is not None else None,
+        "type": r["type"], "prioriteit": r["prioriteit"], "locatie": r["locatie"], "tekst": r["tekst"],
+        "status": r["status"], "projectId": str(r["project_id"]), "fotos": r["fotos"],
+        "door": r["door_naam"],
+        # Het telefoonnummer staat in de lijst niet: alleen in het detail.
+        "melder": None if c.get("anon") else c.get("naam") or "onbekend",
+        "inBehandeling": r["in_behandeling"], "opgelost": r["opgelost"], "afgewezen": r["afgewezen"],
+    }
+
+
+@router.get("/meldingen")
+def meldingen(project: uuid.UUID | None = None, opdrachtgever: uuid.UUID | None = None,
+              g: dict = Depends(sak_gebruiker)):
+    waar, args = [], []
+    if project:
+        waar.append("m.project_id = %s"); args.append(project)
+    if opdrachtgever:
+        waar.append("m.opdrachtgever_id = %s"); args.append(opdrachtgever)
+    sql = (f"select {LIJST_VELDEN} from sak.melding m left join auth.gebruiker g on g.id = m.door"
+           + (" where " + " and ".join(waar) if waar else "")
+           + " order by m.tijd desc limit 500")
+    with pool().connection() as con:
+        return {"meldingen": [_rij(r) for r in con.execute(sql, args).fetchall()]}
+
+
+def _detail(con, mid: uuid.UUID) -> dict:
+    r = con.execute(f"select {LIJST_VELDEN}, m.foto_ids from sak.melding m"
+                    " left join auth.gebruiker g on g.id = m.door where m.id = %s", (mid,)).fetchone()
+    if r is None:
+        raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+    d = _rij(r)
+    d["contact"] = r["contact"]
+    d["fotoIds"] = [str(f) for f in r["foto_ids"]]
+    d["logboek"] = [
+        {"tijd": l["tijd"].isoformat(), "actie": l["actie"], "door": l["naam"], "details": l["details"]}
+        for l in con.execute("select l.tijd, l.actie, l.details, g.naam from sak.melding_log l"
+                             " left join auth.gebruiker g on g.id = l.door"
+                             " where l.melding_id = %s order by l.tijd, l.id", (mid,)).fetchall()]
+    return d
+
+
+@router.get("/meldingen/{mid}")
+def melding(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        return _detail(con, mid)
+
+
+def _log(con, mid, g, actie, **details):
+    con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, %s, %s)",
+                (mid, g["id"], actie, json.dumps(details)))
+
+
+def _open(con, mid) -> dict:
+    # for update: twee centralisten die tegelijk drukken, krijgen niet allebei gelijk.
+    r = con.execute("select status, in_behandeling from sak.melding where id = %s for update", (mid,)).fetchone()
+    if r is None:
+        raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+    return r
+
+
+def _bezet(r):
+    con_fout = {"fout": f"Deze melding is al {r['status'].lower()}."}
+    raise HTTPException(409, con_fout)
+
+
+def _wie(g):
+    return {"id": str(g["id"]), "naam": g["naam"], "tijd": None}
+
+
+@router.post("/meldingen/{mid}/behandelen")
+def behandelen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        r = _open(con, mid)
+        if r["status"] != "Nieuw":
+            if r["in_behandeling"]:
+                raise HTTPException(409, {"fout": f"Al in behandeling bij {r['in_behandeling']['naam']}."})
+            _bezet(r)
+        con.execute("update sak.melding set status = 'In behandeling',"
+                    " in_behandeling = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"
+                    " where id = %s", (str(g["id"]), g["naam"], mid))
+        _log(con, mid, g, "in_behandeling")
+        return _detail(con, mid)
+
+
+class Oplossen(BaseModel):
+    notitie: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/meldingen/{mid}/oplossen")
+def oplossen(mid: uuid.UUID, body: Oplossen, g: dict = Depends(sak_gebruiker)):
+    notitie = body.notitie.strip()
+    if not notitie:
+        raise HTTPException(422, {"fout": "Schrijf op wat er is gedaan."})
+    with pool().connection() as con:
+        r = _open(con, mid)
+        if r["status"] not in ("Nieuw", "In behandeling"):
+            _bezet(r)
+        # Oplossen zonder eerst aannemen: dan is het ook meteen aangenomen,
+        # zoals in het prototype. Het logboek laat zien dat het in één keer ging.
+        con.execute("update sak.melding set status = 'Opgelost',"
+                    " in_behandeling = coalesce(in_behandeling, jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())),"
+                    " opgelost = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now(), 'notitie', %s::text)"
+                    " where id = %s", (str(g["id"]), g["naam"], str(g["id"]), g["naam"], notitie, mid))
+        _log(con, mid, g, "opgelost", notitie=notitie)
+        return _detail(con, mid)
+
+
+@router.post("/meldingen/{mid}/afwijzen")
+def afwijzen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        r = _open(con, mid)
+        if r["status"] not in ("Nieuw", "In behandeling"):
+            _bezet(r)
+        bron = con.execute("select bron from sak.melding where id = %s", (mid,)).fetchone()["bron"]
+        if bron != "publiek":
+            raise HTTPException(409, {"fout": "Alleen een publieke melding kan worden afgewezen."})
+        con.execute("update sak.melding set status = 'Afgewezen',"
+                    " afgewezen = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"
+                    " where id = %s", (str(g["id"]), g["naam"], mid))
+        _log(con, mid, g, "afgewezen")
+        return _detail(con, mid)
+
+
+@router.get("/meldingen/{mid}/fotos/{fid}")
+def foto(mid: uuid.UUID, fid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        hoort = con.execute("select 1 from sak.melding where id = %s and %s = any(foto_ids)", (mid, fid)).fetchone()
+        r = opslag.haal(con, fid, alleen_publiek=False) if hoort else None
+    if r is None:
+        raise HTTPException(404, {"fout": "niet gevonden"})
+    return Response(r[1], media_type=r[0], headers={"Cache-Control": "private, max-age=3600"})
+
+
+HARTSLAG = 10  # seconden
+
+
+@router.get("/stroom")
+async def stroom(request: Request, g: dict = Depends(sak_gebruiker)):
+    """Server-sent events: elke nieuwe of gewijzigde melding, plus een hartslag.
+
+    De hartslag is er zodat het scherm een dode verbinding ZIET. Zonder kan
+    een meldkamer een lege lijst tonen terwijl de verbinding al een uur weg is
+    (architectuur.md §7)."""
+    async def gebeurtenissen():
+        con = await psycopg.AsyncConnection.connect(database_url(), autocommit=True)
+        try:
+            await con.execute("listen melding")
+            yield "event: hallo\ndata: {}\n\n"
+            while not await request.is_disconnected():
+                # notifies(timeout=) stopt na HARTSLAG seconden in totaal, ook
+                # als er meldingen kwamen. Daarna altijd een hartslag: zo is
+                # het gat tussen twee berichten nooit langer dan HARTSLAG.
+                async for n in con.notifies(timeout=HARTSLAG):
+                    yield f"event: melding\ndata: {n.payload}\n\n"
+                yield "event: hartslag\ndata: {}\n\n"
+        finally:
+            await con.close()
+
+    return StreamingResponse(gebeurtenissen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

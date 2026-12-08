@@ -15,13 +15,8 @@ pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATA
 
 
 @pytest.fixture(scope="module")
-def klant():
-    # Elke testrun een schone database: schema's weg, migraties opnieuw.
-    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as c:
-        c.execute("drop schema if exists auth cascade; drop schema if exists audit cascade;"
-                  " drop table if exists public.migratie")
-    from sak_api.main import app
-    with TestClient(app) as tc:
+def klant(app_schoon):
+    with TestClient(app_schoon) as tc:
         yield tc
 
 

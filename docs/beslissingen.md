@@ -12,14 +12,14 @@ niets dat die keuze vastlegt — zet er een interface tussen.
 | 21-10-2026 | — | code uit de oude Phylax | **niets overnemen** | Boaz: *"we gaan nog geen scrips of parsers toevoegen uit de vorige phylax"*. Geldt ook voor ontleders waar veel werk in zit. De LESSEN uit het oude `CLAUDE.md` gelden wel |
 | 21-10-2026 | 1 | inloggen | **eigen accounts + TOTP**, SSO later | Zoals het pakket voorstelt. De SSO-knop staat al in het ontwerp maar verschijnt alleen als SSO is ingesteld, dus die kan erbij zonder het scherm te verbouwen |
 | 21-10-2026 | — | Ophanim | **wacht op ontwerpen** | Er zit geen Ophanim-ontwerp in het pakket; Boaz levert het aan. Tot die tijd: de gestippelde "later"-kaart, niet klikbaar. Er wordt niets geraden |
-| — | 2 | hosting | **OPEN** | hangt samen met #3 |
-| — | 3 | database | **OPEN** | zie `docs/database-keuze.md` |
-| — | 4 | bestandsopslag (WORM) | **OPEN** | blokkeert pas bij M3 (materiaal). Tot die tijd achter een interface |
+| 08-12-2026 | 2 | hosting | **Render, Frankfurt** (webdienst + Postgres, ~$13/mnd) | Boaz: weinig uitgeven, maar stabiel. Gratis varianten slapen in of pauzeren. Eén container (`Dockerfile`, `render.yaml`): verhuizen naar een andere EU-host is een dag werk |
+| 08-12-2026 | 3 | database | **één Postgres**, schema's `auth`, `audit`, `ssot`, `sak` | Zoals het pakket voorstelt; Firestore viel af omdat de 180-s-escalatie en transacties (uitgifte materiaal) serverkant horen |
+| — | 4 | bestandsopslag (WORM) | **OPEN** | blokkeert pas bij M3 (materiaal). Tot die tijd achter een interface. *Voorlopig:* operationele media (foto bij melding, logo) in Postgres via `sak_api/opslag.py` |
 | — | 5 | realtime | **OPEN** | blokkeert pas bij SAK Meldkamer |
 | 21-10-2026 | 6 | mobiel | **native, via Capacitor** (+ Tauri voor de meldkamer-pc) | De spec eist push op een VERGRENDELD toestel en escalatie na 180 s; een PWA op iOS kan dat niet garanderen, en kan ook geen achtergrond-GPS of gegarandeerde opslag. Zie `native.md`. Bouwen blijft web-eerst: de schil komt bij SAK M3. **Android-schil eerst** (gratis, push werkt via FCM); iOS voorlopig als webapp op het beginscherm; het Apple-account pas bij een betalende opdrachtgever |
 | — | 7 | taalmodel | **OPEN** | blokkeert pas bij Phylax M6. Achter een interface |
 | — | 8 | OCR | **OPEN** | blokkeert pas bij M3. Achter een interface |
-| — | 9 | kaarttegels | **OPEN** | blokkeert pas bij SAK Kaart |
+| — | 9 | kaarttegels | **OPEN** | blokkeert pas bij SAK Kaart. *Voorlopig:* PDOK BRT-achtergrondkaart (gratis, geen account), alleen in `apps/sak-public/src/kaart.ts` |
 | — | 10 | logging en audit | **OPEN** | blokkeert bij M2; de tabelvorm wordt bij M0 al goed neergezet (append-only) |
 | — | 11 | white-label domeinen | **OPEN** | blokkeert pas bij de publieke meldpagina |
 | — | 12 | geocoding meldkaart | **OPEN** | blokkeert pas bij de meldkaart |
