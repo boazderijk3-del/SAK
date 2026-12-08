@@ -25,6 +25,9 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | **een gefilterd invoerveld verloor stil cijfers** | 2FA-veld: `value={code}` + filter in `onChange` + `maxLength`. Strip je een letter, dan blijft de state gelijk, dus React trekt de DOM NIET bij — en `maxLength` telt die letter wél mee. `a1b2c3d4e5f6` gaf `123` in plaats van `123456`. Precies in het veld waar iemand niet kan inloggen en niet weet waarom. Oplossing: `e.target.value` meteen gelijktrekken, niet op een render rekenen |
 | **een `<button>` binnen een `<label>`** | "Wachtwoord vergeten?" stond in het label van het wachtwoordveld. Dubbel stuk: de klik gaat door naar het invoerveld, én de knop valt uit de toegankelijkheidsboom omdat de labeltekst de naam van het VELD wordt. Gevonden doordat S6 de knop niet kon vinden |
 | initialen afgeleid uit het e-mailadres | `m.devries@…` gaf "MD", de spec toont "MV". Nederlandse achternamen hebben tussenvoegsels; die horen er niet in. Nu uit de NAAM: eerste woord + laatste woord |
+| **een weigering draaide de eigen teller terug** | API: `raise HTTPException` binnen `with pool().connection()` rolt de transactie terug, dus de teller voor mislukte pogingen en de auditregel verdwenen stil. De blokkade na vijf fouten werkte nooit. Gevangen door `test_blokkade_na_vijf_fouten…`. Oplossing: `_weiger()` commit eerst, dan pas weigeren |
+| **de bouw werkte alleen op de Mac** | `tsconfig.node.json` vraagt `types: ["node"]`, maar `@types/node` stond niet in de afhankelijkheden. Op een schone machine (en dus op elke server) faalde `npm run build`. Nu als devDependency |
+| **het accountscherm toonde voorbeelddata als echte gegevens** | naam, "Phylax: onderzoeker" en twee sessies kwamen uit `seed.ts`, ongeacht wie er was ingelogd. Met de echte API zichtbaar fout. Nu uit de sessie en `/api/auth/sessies` |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -49,6 +52,7 @@ Uit `docs/architectuur.md`. Een scherm dat deze overtreedt is niet af.
 npm run tokens              # design-tokens.json -> css-variabelen
 npm run build -w @sak/suite # typecheck + bundel
 npm run test  -w @sak/suite # acceptatietests S1-S7
+cd services/api && DATABASE_URL=postgresql://localhost/sak pytest   # API, tegen echte Postgres
 ```
 
 **Een script draaien is geen controleren.** Een test die groen is zegt dat die
@@ -63,6 +67,8 @@ niet op de laptop — anders vergelijk je twee verschillende Chromes.
 
 ```
 apps/suite        Suite Start: inloggen, tweestaps, programmakeuze, account
+services/api      FastAPI + Postgres: inloggen (TOTP), sessies, auditlog; serveert ook de webapp
+Dockerfile, render.yaml   één container, zie docs/live-zetten.md
 packages/tokens   design-tokens.json -> css-variabelen + ts-constanten (gegenereerd)
 docs/handoff      het ontwerppakket, ongewijzigd
 docs/architectuur.md   de keten, de twee helften, de vier soorten opslag

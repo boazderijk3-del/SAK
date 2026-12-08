@@ -1,10 +1,24 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useSessie } from '../sessie/sessie';
-import { ACCOUNT_RIJEN, SESSIES } from '../seed';
+import { useSessie, type ApparaatSessie } from '../sessie/sessie';
+import { ACCOUNT_RIJEN } from '../seed';
 
 export function Account() {
-  const { gebruiker } = useSessie();
+  const { gebruiker, sessies, sessieAfmelden } = useSessie();
   const navigeer = useNavigate();
+  // Drie standen: laden (null), gevuld, en stuk. Een storing mag niet
+  // uitzien als "je hebt geen sessies".
+  const [lijst, setLijst] = useState<ApparaatSessie[] | null>(null);
+  const [stuk, setStuk] = useState(false);
+
+  function laad() {
+    sessies().then(l => { setLijst(l); setStuk(false); }).catch(() => setStuk(true));
+  }
+  useEffect(laad, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function afmelden(id: string) {
+    try { await sessieAfmelden(id); laad(); } catch { setStuk(true); }
+  }
 
   return (
     <main className="account">
@@ -12,7 +26,7 @@ export function Account() {
       <h1>Account en beveiliging</h1>
 
       <div className="rijen">
-        {ACCOUNT_RIJEN(gebruiker?.email ?? '').map(r => (
+        {gebruiker && ACCOUNT_RIJEN(gebruiker).map(r => (
           <div className="rij" key={r.k}>
             <span className="rij-k">{r.k}</span>
             <span className="rij-v">{r.v}</span>
@@ -23,16 +37,17 @@ export function Account() {
 
       <div className="sessies">
         <div className="eyebrow">ACTIEVE SESSIES</div>
-        {SESSIES.map(s => (
-          <div className="sessie" key={s.apparaat}>
+        {stuk && <div className="vak-fout" role="alert">Sessies konden niet worden opgehaald. Dit is geen lege lijst.</div>}
+        {lijst?.map(s => (
+          <div className="sessie" key={s.id}>
             <div className="sessie-naam">
               <b>{s.apparaat}</b>
               <span>{s.meta}</span>
             </div>
-            <span style={{
-              fontSize: 'var(--font-size-md)',
-              color: s.huidig ? 'var(--color-status-bevestigd)' : 'var(--color-text-muted)',
-            }}>{s.actie}</span>
+            {s.huidig
+              ? <span style={{ fontSize: 'var(--font-size-md)', color: 'var(--color-status-bevestigd)' }}>Huidig</span>
+              : <button className="tekstknop" style={{ fontSize: 'var(--font-size-md)', color: 'var(--color-text-muted)' }}
+                        onClick={() => afmelden(s.id)}>Afmelden</button>}
           </div>
         ))}
       </div>

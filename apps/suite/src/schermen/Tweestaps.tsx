@@ -2,6 +2,13 @@ import { useState } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
 
+const CODEFOUT = {
+  leeg: 'De code bestaat uit 6 cijfers.',
+  // Deze twee staan niet in de spec; tekst ter beoordeling bij Boaz.
+  onjuist: 'Deze code klopt niet. Kijk in je authenticator-app voor de huidige code.',
+  storing: 'Geen verbinding met de server. Probeer het zo opnieuw.',
+} as const;
+
 export function Tweestaps() {
   const { codeBevestigen } = useSessie();
   const navigeer = useNavigate();
@@ -15,7 +22,8 @@ export function Tweestaps() {
   if (!staat?.email) return <Navigate to="/inloggen" replace />;
 
   async function bevestig() {
-    if (!(await codeBevestigen(code))) { setFout('De code bestaat uit 6 cijfers.'); return; }
+    const uit = await codeBevestigen(code);
+    if (uit !== 'goed') { setFout(CODEFOUT[uit]); return; }
     setFout('');
     navigeer(staat?.van ?? '/', { replace: true });
   }
