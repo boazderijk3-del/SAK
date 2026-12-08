@@ -115,6 +115,8 @@ export const api = {
     vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/toewijzen`, { method: 'POST', body: JSON.stringify({ toegewezen }) }),
   opdrachtIntrekken: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/intrekken`, { method: 'POST' }),
   verzoekAfwijzen: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/verzoek/afwijzen`, { method: 'POST' }),
+  overdragen: (id: string, aan: string, notitie: string) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/overdragen`, { method: 'POST', body: JSON.stringify({ aan, notitie }) }),
   sanitair: (id: string, akkoord: boolean, tekst = '') =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${id}/sanitair`, { method: 'POST', body: JSON.stringify({ akkoord, tekst }) }),
   berichten: (project: string) => vraag<Berichtenstand>(`/api/sak/berichten?project=${project}`),

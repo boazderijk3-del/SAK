@@ -27,6 +27,9 @@ const TY: Record<string, [string, string]> = {
 /** Assistentie neemt de kleur van de knop (P1 rood, P2 oranje, P3 groen). */
 const typeIcoon = (m: { type: string; prioriteit: string }): [string, string] =>
   m.type === 'Assistentie' ? [TY.Assistentie[0], PRC[m.prioriteit]] : (TY[m.type] ?? TY.Overig);
+/** Een lijst uit het logboek als tekst. De tijdlijn rekent ALLE soorten uit voor elke
+ *  regel, dus dit mag nooit vallen over een veld dat bij een andere soort iets anders is. */
+const lijst = (v: unknown) => Array.isArray(v) ? v.join(', ') : String(v ?? '');
 const KNOPNAAM: Record<string, string> = { rood: 'rood (spoed)', oranje: 'oranje (assistentie)', groen: 'groen (hulp)', sanitair: 'sanitair', ehbo: 'EHBO' };
 // Kleuren besloten door Boaz (08-12-2026), in plaats van prototype en 02-ontwerp:
 // P1 rood, P2 oranje, P3 groen, medisch blauw, taken grijs. Blauw is dus
@@ -224,6 +227,12 @@ export function Meldkamer() {
             <span style={{ flex: 1 }}>Berichten</span>
             {ongelezen > 0 && <span style={{ minWidth: 20, padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{ongelezen}</span>}
           </button>
+          {projectId && (
+            <Link to={`/sak/rapport?project=${projectId}`}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+              <Icoon n="summarize" s={19} /><span>Rapport</span>
+            </Link>
+          )}
           <Link to={'/sak/beheer' + (isProject ? `?project=${keuze}` : '')}
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
             <Icoon n="badge" s={19} /><span>Beheer</span>
@@ -347,6 +356,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
   const tl = r.logboek.map(l => {
     const map: Record<string, [string, string, string, string]> = {
       binnengekomen: ['campaign', '#f2d64b', l.details.knop ? `Hulpknop ${KNOPNAAM[String(l.details.knop)] ?? String(l.details.knop)}` : 'Melding gedaan', r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')],
+      overgedragen: ['handshake', '#c792ea', `Overgedragen aan ${String(l.details.aan ?? '')}`, `${l.door ?? ''}${l.details.notitie ? ': ' + String(l.details.notitie) : ''}`],
       'sanitair.akkoord': ['check_circle', '#4fd18b', 'Akkoord gegeven', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       'sanitair.wachten': ['hourglass_top', '#ff9f43', 'Even wachten', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
@@ -354,7 +364,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
       notitie: ['sticky_note_2', '#e6e9ec', 'Notitie', `${l.door ?? ''}: ${String(l.details.tekst ?? '')}`],
       'opdracht.uitgezet': ['campaign', '#f2d64b', `Uitgezet: ${String(l.details.titel ?? '')}`,
-        `${l.door ?? ''} → ${((l.details.aan as string[] | undefined) ?? []).join(', ')}`],
+        `${l.door ?? ''} → ${lijst(l.details.aan)}`],
       'opdracht.status': [l.details.status === 'Ontvangen' ? 'mark_chat_read' : 'arrow_forward',
         TSC[l.details.status as OpdrachtStatus] ?? '#8a949e', `${String(l.details.status ?? '')}: ${String(l.details.titel ?? '')}`,
         `${l.door ?? ''}${l.details.via && l.details.via !== 'app' ? ' · via ' + String(l.details.via) : ''}`],
@@ -363,7 +373,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       'opdracht.teruggezet': ['undo', '#e6e9ec', `Teruggezet naar ${String(l.details.naar ?? '')}: ${String(l.details.titel ?? '')}`,
         `${l.door ?? ''} · was ${String(l.details.van ?? '')}${l.details.verzoek ? ' · op verzoek van ' + String(l.details.verzoek) : ''}`],
       'opdracht.herverdeeld': ['swap_horiz', '#f2d64b', `Herverdeeld: ${String(l.details.titel ?? '')}`,
-        `${l.door ?? ''} → ${((l.details.aan as string[] | undefined) ?? []).join(', ')}`],
+        `${l.door ?? ''} → ${lijst(l.details.aan)}`],
       'opdracht.ingetrokken': ['cancel', '#5b646d', `Ingetrokken: ${String(l.details.titel ?? '')}`, l.door ?? ''],
       'opdracht.terugzetverzoek': ['help', '#f2b33d', `Verzoek terug naar ${String(l.details.naar ?? '')}: ${String(l.details.titel ?? '')}`,
         `${l.door ?? ''}${l.details.reden ? ': ' + String(l.details.reden) : ''}`],
@@ -477,6 +487,11 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
 
         <NotitieInvoer bezig={bezig} opslaan={t => doe(() => api.notitie(r.id, t))} />
 
+        {r.type === 'Onveilige situatie' && (
+          <Overdragen overdrachten={r.logboek.filter(l => l.actie === 'overgedragen')} bezig={bezig}
+            opslaan={(aan, n) => doe(() => api.overdragen(r.id, aan, n))} />
+        )}
+
         {r.soort === 'hulp-sanitair' && open && <SanitairAntwoord bezig={bezig} antwoord={(ok, t) => doe(() => api.sanitair(r.id, ok, t))} />}
 
         <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} />
@@ -512,6 +527,35 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         )}
       </div>
     </>
+  );
+}
+
+/** Een onveilige situatie overdragen aan iemand van de organisatie: het moment
+ *  en aan wie staan in het beveiligingsrapport. Nog niet overgedragen is goud. */
+function Overdragen({ overdrachten, bezig, opslaan }: {
+  overdrachten: { tijd: string; door: string | null; details: Record<string, unknown> }[]; bezig: boolean;
+  opslaan: (aan: string, notitie: string) => Promise<void>;
+}) {
+  const [aan, setAan] = useState('');
+  const [n, setN] = useState('');
+  const laatst = overdrachten[overdrachten.length - 1];
+  return (
+    <div>
+      <div style={sectiekop}><span style={sectietitel}>Overdragen aan de organisatie</span></div>
+      <div style={{ fontSize: 13, marginBottom: 8, color: laatst ? '#c792ea' : '#f2b33d' }}>
+        {laatst ? `Overgedragen om ${wanneer(laatst.tijd)} aan ${String(laatst.details.aan)} (door ${laatst.door ?? ''})` : 'Nog niet overgedragen. De organisatie moet dit oplossen.'}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <input aria-label="Overgedragen aan" value={aan} onChange={e => setAan(e.target.value)} maxLength={200} placeholder="Aan wie, bv. Piet, bestuur"
+          style={{ flex: '1 1 160px', minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 8px', fontSize: 13 }} />
+        <input aria-label="Toelichting overdracht" value={n} onChange={e => setN(e.target.value)} maxLength={1000} placeholder="Toelichting (optioneel)"
+          style={{ flex: '2 1 200px', minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 8px', fontSize: 13 }} />
+        <button disabled={bezig || !aan.trim()} onClick={async () => { await opslaan(aan.trim(), n.trim()); setAan(''); setN(''); }}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, border: 0, background: aan.trim() ? '#c792ea' : '#5b646d', color: '#0a0c0e', padding: '8px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+          <Icoon n="handshake" s={16} />Overgedragen
+        </button>
+      </div>
+    </div>
   );
 }
 

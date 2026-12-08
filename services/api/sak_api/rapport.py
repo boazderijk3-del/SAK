@@ -1,0 +1,242 @@
+"""Beveiligingsrapport van een evenement (Boaz, 08-12-2026).
+
+"Letterlijk alles": wie hoe laat inlogde en incheckte, wie wanneer van positie
+wisselde, wie welk materiaal kreeg en inleverde, alle meldingen met wat ermee
+gebeurde, door wie en hoe, foto's, notities, EHBO, onveilige situaties met het
+moment van overdracht aan de organisatie, de telling, en de chat.
+
+Alles komt uit de bestaande append-only bronnen (melding_log, audit.log,
+sak.incheck, sak.uitgifte, sak.bericht): het rapport leest, het verzint niets
+(CLAUDE.md, regel 5). Het klantrapport (later) is dit zonder notities en
+persoonsgegevens.
+
+Alleen voor de meldkamer (beheerder, centralist). Elke keer dat het rapport
+wordt opgevraagd, staat in audit.log.
+"""
+import csv
+import io
+import json
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from .auth import _audit, _ip
+from .dashboard import _project
+from .db import pool
+from .meldkamer import LIJST_VELDEN, _detail, _log, _open, _rij, sak_gebruiker
+
+router = APIRouter()
+
+
+def _iso(t):
+    return t.isoformat() if t else None
+
+
+def _is_medisch(m: dict) -> bool:
+    return m["type"] == "Onwel" or m.get("categorie") == "ehbo" or m["soort"] == "hulp-ehbo"
+
+
+def _meldingen(con, pid) -> list[dict]:
+    rijen = con.execute(
+        f"select {LIJST_VELDEN}, m.categorie, m.foto_ids from sak.melding m"
+        " left join auth.gebruiker g on g.id = m.door"
+        " where m.project_id = %s and m.soort <> 'hulp-sanitair' order by m.tijd", (pid,)).fetchall()
+    uit = []
+    for r in rijen:
+        d = _detail(con, r["id"])   # contact, logboek, opdrachten, foto's
+        d["categorie"] = r["categorie"]
+        d["medisch"] = _is_medisch({**r, "categorie": r["categorie"]})
+        over = [l for l in d["logboek"] if l["actie"] == "overgedragen"]
+        d["overdracht"] = over[-1] if over else None
+        d["notities"] = [l for l in d["logboek"] if l["actie"] == "notitie"]
+        uit.append(d)
+    return uit
+
+
+def _namen(con, tabel, ids) -> dict[str, str]:
+    ids = [i for i in ids if i]
+    if not ids:
+        return {}
+    return {str(r["id"]): r["naam"] for r in con.execute(f"select id, naam from {tabel} where id::text = any(%s)", (ids,)).fetchall()}
+
+
+def _personeel(con, pid) -> list[dict]:
+    rijen = con.execute(
+        "select p.gebruiker_id, g.naam, g.soort, p.rol, p.actief, p.aangemeld, g.ingetrokken,"
+        " pos.naam as positie, gr.naam as groep from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
+        " left join sak.positie pos on pos.id = p.positie_id left join sak.groep gr on gr.id = p.groep_id"
+        " where p.project_id = %s order by g.naam", (pid,)).fetchall()
+    ids = [r["gebruiker_id"] for r in rijen]
+    scans = con.execute("select gebruiker_id, tijd, soort from sak.incheck where project_id = %s order by tijd", (pid,)).fetchall()
+    # Plaatsingen (rol, positie, groep) uit audit.log: elke wissel met tijd en wie hem deed.
+    plaats = con.execute(
+        "select a.tijd, a.details, g.naam as door from audit.log a left join auth.gebruiker g on g.id = a.gebruiker_id"
+        " where a.actie = 'beheer.plaatsing' and a.details->>'project' = %s order by a.tijd, a.id", (str(pid),)).fetchall()
+    posnamen = _namen(con, "sak.positie", [x["details"].get("positie") for x in plaats])
+    grnamen = _namen(con, "sak.groep", [x["details"].get("groep") for x in plaats])
+    # Inloggen: vaste accounts (inloggen.gelukt) en projectaccounts (inchecken.gelukt).
+    logins = con.execute(
+        "select gebruiker_id, tijd, actie from audit.log where gebruiker_id = any(%s)"
+        " and actie in ('inloggen.gelukt', 'inchecken.gelukt', 'uitloggen') order by tijd", (ids,)).fetchall() if ids else []
+    intrek = con.execute(
+        "select a.tijd, a.actie, a.details, g.naam as door from audit.log a left join auth.gebruiker g on g.id = a.gebruiker_id"
+        " where a.actie in ('beheer.ingetrokken', 'beheer.hersteld') and a.details->>'project' = %s order by a.tijd",
+        (str(pid),)).fetchall()
+    uit = []
+    for r in rijen:
+        gid = str(r["gebruiker_id"])
+        wissels = [{"tijd": _iso(x["tijd"]), "door": x["door"], "rol": x["details"].get("rol"),
+                    "positie": posnamen.get(x["details"].get("positie") or "", None),
+                    "groep": grnamen.get(x["details"].get("groep") or "", None)}
+                   for x in plaats if x["details"].get("wie") == gid]
+        uit.append({
+            "id": gid, "naam": r["naam"], "soort": r["soort"], "rol": r["rol"], "positie": r["positie"], "groep": r["groep"],
+            "ingetrokken": r["ingetrokken"],
+            "scans": [{"tijd": _iso(s["tijd"]), "soort": s["soort"]} for s in scans if s["gebruiker_id"] == r["gebruiker_id"]],
+            "inloggen": [{"tijd": _iso(l["tijd"]), "actie": l["actie"]} for l in logins if l["gebruiker_id"] == r["gebruiker_id"]],
+            "wissels": wissels,
+            "intrekkingen": [{"tijd": _iso(x["tijd"]), "actie": x["actie"], "door": x["door"], "reden": x["details"].get("reden")}
+                             for x in intrek if x["details"].get("wie") == gid],
+        })
+    return uit
+
+
+def _materiaal(con, pid) -> list[dict]:
+    rijen = con.execute(
+        "select u.uitgegeven_op, u.ingenomen_op, u.staat_bij_inname, m.soort, m.code, g.naam as aan,"
+        " ud.naam as uitgegeven_door, idr.naam as ingenomen_door, m.id as mid"
+        " from sak.uitgifte u join sak.materiaal m on m.id = u.materiaal_id join auth.gebruiker g on g.id = u.gebruiker_id"
+        " join auth.gebruiker ud on ud.id = u.uitgegeven_door left join auth.gebruiker idr on idr.id = u.ingenomen_door"
+        " where u.project_id = %s order by u.uitgegeven_op", (pid,)).fetchall()
+    defecten = con.execute(
+        "select d.tijd, d.omschrijving, d.afhandeling, d.afgehandeld_op, m.soort, m.code, g.naam as door, me.nummer"
+        " from sak.defect d join sak.materiaal m on m.id = d.materiaal_id join auth.gebruiker g on g.id = d.gemeld_door"
+        " left join sak.melding me on me.id = d.melding_id"
+        " where d.materiaal_id in (select materiaal_id from sak.uitgifte where project_id = %s)"
+        "    or me.project_id = %s order by d.tijd", (pid, pid)).fetchall()
+    return {
+        "uitgiftes": [{"soort": r["soort"], "code": r["code"], "aan": r["aan"], "uitgegeven": _iso(r["uitgegeven_op"]),
+                       "uitgegevenDoor": r["uitgegeven_door"], "ingenomen": _iso(r["ingenomen_op"]),
+                       "ingenomenDoor": r["ingenomen_door"], "staatBijInname": r["staat_bij_inname"]} for r in rijen],
+        "defecten": [{"tijd": _iso(r["tijd"]), "soort": r["soort"], "code": r["code"], "omschrijving": r["omschrijving"],
+                      "door": r["door"], "melding": f"M-{r['nummer']:04d}" if r["nummer"] else None,
+                      "afhandeling": r["afhandeling"], "afgehandeld": _iso(r["afgehandeld_op"])} for r in defecten],
+    }
+
+
+def _berichten(con, pid) -> list[dict]:
+    from .berichten import VELDEN, _uit
+    return [_uit(r) for r in con.execute(f"select {VELDEN} where b.project_id = %s order by b.tijd", (pid,)).fetchall()]
+
+
+def _sanitair(con, pid) -> list[dict]:
+    rijen = con.execute(
+        f"select {LIJST_VELDEN} from sak.melding m left join auth.gebruiker g on g.id = m.door"
+        " where m.project_id = %s and m.soort = 'hulp-sanitair' order by m.tijd", (pid,)).fetchall()
+    return [_rij(r) for r in rijen]
+
+
+def _tellingen(con, pid) -> list[dict]:
+    return [{"tijd": _iso(r["tijd"]), "in": r["totaal_in"], "uit": r["totaal_uit"], "binnen": r["totaal_in"] - r["totaal_uit"],
+             "door": r["naam"]} for r in con.execute(
+        "select t.tijd, t.totaal_in, t.totaal_uit, g.naam from sak.telling t left join auth.gebruiker g on g.id = t.door"
+        " where t.project_id = %s order by t.tijd, t.id", (pid,)).fetchall()]
+
+
+def _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen) -> list[dict]:
+    """Alles op één tijdlijn: wie deed wat, hoe laat."""
+    t = []
+    for m in meldingen:
+        for l in m["logboek"]:
+            t.append({"tijd": l["tijd"], "wie": l["door"] or ("Publiek" if l["actie"] == "binnengekomen" else "Systeem"),
+                      "wat": f"{m['nummer']} {m['type']}: {l['actie']}", "details": l["details"]})
+    for p in personeel:
+        for s in p["scans"]:
+            t.append({"tijd": s["tijd"], "wie": p["naam"], "wat": "Aangemeld via QR/dienstcode" if s["soort"] == "aangemeld" else "Ingecheckt", "details": {}})
+        for l in p["inloggen"]:
+            t.append({"tijd": l["tijd"], "wie": p["naam"], "wat": {"inloggen.gelukt": "Ingelogd", "inchecken.gelukt": "Ingelogd met pincode",
+                                                                  "uitloggen": "Uitgelogd"}[l["actie"]], "details": {}})
+        for w in p["wissels"]:
+            t.append({"tijd": w["tijd"], "wie": w["door"], "wat": f"{p['naam']}: rol {w['rol'] or '-'}, positie {w['positie'] or '-'}, groep {w['groep'] or '-'}", "details": {}})
+        for x in p["intrekkingen"]:
+            t.append({"tijd": x["tijd"], "wie": x["door"], "wat": f"{p['naam']} {'ingetrokken' if x['actie'] == 'beheer.ingetrokken' else 'hersteld'}",
+                      "details": {"reden": x["reden"]} if x.get("reden") else {}})
+    for u in materiaal["uitgiftes"]:
+        t.append({"tijd": u["uitgegeven"], "wie": u["uitgegevenDoor"], "wat": f"{u['soort']} {u['code']} uitgegeven aan {u['aan']}", "details": {}})
+        if u["ingenomen"]:
+            t.append({"tijd": u["ingenomen"], "wie": u["ingenomenDoor"], "wat": f"{u['soort']} {u['code']} ingenomen van {u['aan']} ({u['staatBijInname']})", "details": {}})
+    for b in berichten:
+        t.append({"tijd": b["tijd"], "wie": b["van"], "wat": f"Bericht aan {b['aanNaam']}: {b['tekst']}", "details": {}})
+    for s in sanitair:
+        t.append({"tijd": s["tijd"], "wie": s["door"], "wat": f"Sanitair: {s['tekst']} ({s['status']})", "details": {}})
+    for x in tellingen:
+        t.append({"tijd": x["tijd"], "wie": x["door"], "wat": f"Telling: in {x['in']}, uit {x['uit']}, binnen {x['binnen']}", "details": {}})
+    return sorted(t, key=lambda x: x["tijd"] or "")
+
+
+@router.get("/api/sak/rapport/{pid}")
+def rapport(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        p = _project(con, pid)
+        bev = con.execute("select waarden->>'beveiliging' as b from sak.thema where opdrachtgever_id = %s",
+                          (p["opdrachtgever_id"],)).fetchone()
+        meldingen = _meldingen(con, pid)
+        personeel = _personeel(con, pid)
+        materiaal = _materiaal(con, pid)
+        berichten = _berichten(con, pid)
+        sanitair = _sanitair(con, pid)
+        tellingen = _tellingen(con, pid)
+        _audit(con, g["id"], "rapport.bekeken", _ip(request), project=str(pid))
+        nu = con.execute("select now() as t").fetchone()["t"]
+    return {
+        "project": {"id": str(p["id"]), "naam": p["naam"], "opdrachtgever": p["onaam"], "info": p["info"],
+                    "beveiliging": (bev or {}).get("b")},
+        "gemaakt": {"tijd": nu.isoformat(), "door": g["naam"]},
+        "meldingen": meldingen,
+        "personeel": personeel,
+        "materiaal": materiaal,
+        "berichten": berichten,
+        "sanitair": sanitair,
+        "tellingen": tellingen,
+        "tijdlijn": _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen),
+    }
+
+
+@router.get("/api/sak/rapport/{pid}/berichten.csv")
+def berichten_csv(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
+    """De chat als bestand, voor wie hem apart wil bewaren of doorzoeken."""
+    with pool().connection() as con:
+        p = _project(con, pid)
+        rijen = _berichten(con, pid)
+        _audit(con, g["id"], "rapport.chat_export", _ip(request), project=str(pid))
+    uit = io.StringIO()
+    w = csv.writer(uit, delimiter=";")
+    w.writerow(["tijd", "van", "van meldkamer", "aan", "prioriteit", "tekst"])
+    for b in rijen:
+        w.writerow([b["tijd"], b["van"], "ja" if b["vanMeldkamer"] else "nee", b["aanNaam"], b["prioriteit"] or "", b["tekst"]])
+    naam = f"chat-{p['naam'].lower().replace(' ', '-')}.csv"
+    # BOM: Excel opent het dan als UTF-8 (é, ë).
+    return Response("﻿" + uit.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{naam}"'})
+
+
+class Overdracht(BaseModel):
+    aan: str = Field(min_length=1, max_length=200)      # naam en functie bij de organisatie
+    notitie: str = Field(default="", max_length=1000)
+
+
+@router.post("/api/sak/meldingen/{mid}/overdragen")
+def overdragen(mid: uuid.UUID, body: Overdracht, g: dict = Depends(sak_gebruiker)):
+    """Een onveilige situatie overdragen aan iemand van de organisatie (Boaz,
+    08-12-2026): het moment en aan wie staan in het rapport, zodat de klant weet
+    wat hij moet oplossen en sinds wanneer hij het weet."""
+    aan = body.aan.strip()
+    if not aan:
+        raise HTTPException(422, {"fout": "Aan wie is het overgedragen?"})
+    with pool().connection() as con:
+        _open(con, mid)
+        _log(con, mid, g, "overgedragen", aan=aan, notitie=body.notitie.strip())
+        con.execute("select pg_notify('melding', json_build_object('id', %s::text)::text)", (str(mid),))
+        return _detail(con, mid)
