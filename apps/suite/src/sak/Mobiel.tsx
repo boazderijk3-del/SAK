@@ -15,17 +15,22 @@ import { TSC, VOLGORDE } from './Uitzetten';
 import { uuid7 } from './uuid7';
 import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielExtra';
 import { mobielInc, type Uitvraag } from './incident-api';
+import { useWachtrij } from './wachtrij';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
 const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e' };
 const STAPPEN: OpdrachtStatus[] = ['Onderweg', 'Ter plaatse', 'Afgerond'];
+// Laatst bekende stand per toestel: zonder bereik opent de app dan met wat je
+// had (de balk zegt dat het verouderd kan zijn), niet met een leeg scherm.
+const bewaard = <T,>(k: string): T | null => { try { return JSON.parse(localStorage.getItem('sak-mobiel-' + k) ?? 'null'); } catch { return null; } };
+const bewaar = <T,>(k: string) => (v: T) => { try { localStorage.setItem('sak-mobiel-' + k, JSON.stringify(v)); } catch { /* vol */ } return v; };
 const TEAMKLEUR = (s: string) => s === 'Vrij' ? '#4fd18b' : s === 'Niet bevestigd' ? '#ff5f57' : (TSC[s as OpdrachtStatus] ?? '#8a949e');
 
 export function Mobiel() {
   const { gebruiker } = useSessie();
-  const [ik, setIk] = useState<Ik | null>(null);
-  const [stand, setStand] = useState<MijnStand | null>(null);
+  const [ik, setIk] = useState<Ik | null>(() => bewaard<Ik>('ik'));
+  const [stand, setStand] = useState<MijnStand | null>(() => bewaard<MijnStand>('stand'));
   const [fout, setFout] = useState<string | null>(null);
   const [geenToegang, setGeenToegang] = useState(false);
   const [spullen, setSpullen] = useState<MijnDing[] | null>(null);
@@ -39,7 +44,7 @@ export function Mobiel() {
   const [uitvragen, setUitvragen] = useState<Uitvraag[] | null>(null);
   const [ververs, setVervers] = useState(0);
   const [hulp, setHulp] = useState<Hulpvraag[] | null>(null);
-  const [berichten, setBerichten] = useState<Bericht[] | null>(null);
+  const [berichten, setBerichten] = useState<Bericht[] | null>(() => bewaard<Bericht[]>('berichten'));
   // Tot wanneer de berichten gelezen zijn: per toestel, niet op de server.
   const [gezien, setGezien] = useState(() => localStorage.getItem('sak-berichten-gezien') ?? '');
 
@@ -53,8 +58,13 @@ export function Mobiel() {
     setVervers(n => n + 1);
     laadBerichten();
   }, [laadBerichten]);
+  // Elke stand die op het scherm komt (ook een tik zonder bereik) is de laatst bekende.
+  useEffect(() => { if (stand) bewaar<MijnStand>('stand')(stand); }, [stand]);
+  useEffect(() => { if (berichten) bewaar<Bericht[]>('berichten')(berichten); }, [berichten]);
+  const wacht = useWachtrij(laad);
   const verbonden = useStroom(soort => soort === 'bericht' ? laadBerichten() : laad(), '/api/mobiel/stroom', ['opdracht', 'bericht']);
-  const laadIk = useCallback(() => { mobiel.ik().then(setIk).catch(weg); }, []);
+  useEffect(() => { if (verbonden) void wacht.leeg(); }, [verbonden]); // eslint-disable-line react-hooks/exhaustive-deps
+  const laadIk = useCallback(() => { mobiel.ik().then(bewaar('ik')).then(setIk).catch(weg); }, []);
   useEffect(laadIk, [laadIk]);
   // Aangemeld maar nog geen rol: kijk elke 10 s of beheer hem al geplaatst heeft.
   const wachtOpRol = ik !== null && ik.plekken.length > 0 && ik.plekken.every(p => p.rol === null);
@@ -97,9 +107,24 @@ export function Mobiel() {
     if (laatst > gezien) { setGezien(laatst); localStorage.setItem('sak-berichten-gezien', laatst); }
   }, [tab, berichten, gezien]);
 
+  // Status van een eigen opdracht: bij geen bereik meteen op het scherm, en in de wachtrij.
+  async function zetStatus(id: string, status: OpdrachtStatus, titel: string) {
+    setBezig(true);
+    try {
+      const u = await wacht.verstuur<MijnStand>(`/api/mobiel/opdrachten/${id}/status`, { status }, `${titel}: ${status}`);
+      if (u.klaar) setStand(u.data);
+      else setStand(s => s && { ...s, opdrachten: s.opdrachten.map(o => o.id === id ? { ...o, status } : o) });
+      setFout(null);
+    } catch (e) { setFout((e as ApiFout).message); }
+    finally { setBezig(false); }
+  }
   async function vraagHulp(knop: Knop, reden: string | null, tekst: string): Promise<boolean> {
     setBezig(true);
-    try { setHulp(await mobiel.vraagHulp({ id: uuid7(), knop, reden, tekst })); setFout(null); return true; }
+    try {
+      const u = await wacht.verstuur<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp', { id: uuid7(), knop, reden, tekst }, `Hulpknop ${knop}`);
+      if (u.klaar) setHulp(u.data.hulp);
+      setFout(null); return true;
+    }
     catch (e) { setFout((e as ApiFout).message); return false; }
     finally { setBezig(false); }
   }
@@ -111,7 +136,13 @@ export function Mobiel() {
   }
   async function stuur(tekst: string, antwoordOp: string | null = null, media: string[] = []): Promise<boolean> {
     setBezig(true);
-    try { setBerichten(await mobiel.stuur(uuid7(), tekst, antwoordOp, media)); setFout(null); return true; }
+    try {
+      // Foto's en filmpjes zijn al geüpload en dus alleen met verbinding; tekst kan wachten.
+      if (media.length) { setBerichten(await mobiel.stuur(uuid7(), tekst, antwoordOp, media)); setFout(null); return true; }
+      const u = await wacht.verstuur<{ berichten: Bericht[] }>('/api/mobiel/berichten', { id: uuid7(), tekst, antwoordOp, media: [] }, `Bericht: ${tekst.slice(0, 40)}`);
+      if (u.klaar) setBerichten(u.data.berichten);
+      setFout(null); return true;
+    }
     catch (e) { setFout((e as ApiFout).message); return false; }
     finally { setBezig(false); }
   }
@@ -171,10 +202,27 @@ export function Mobiel() {
         </header>
 
         {stuk && (
-          // Geen wachtrij in deze versie: zeg dan ook niet dat er een is.
           <div role="alert" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', background: 'rgba(242,179,61,.1)', borderBottom: '1px solid #f2b33d', fontSize: 14, lineHeight: 1.4, flex: 'none' }}>
             {ms('cloud_off', 22, { color: '#f2b33d' })}
-            <span>Geen verbinding. {fout ?? 'Nieuwe opdrachten komen nu niet binnen.'} Wat je ziet kan verouderd zijn; gebruik de portofoon.</span>
+            <span>Geen verbinding. {fout ?? 'Nieuwe opdrachten komen nu niet binnen.'} Wat je ziet kan verouderd zijn; gebruik de portofoon. Wat je nu doet, gaat vanzelf zodra er weer bereik is.</span>
+          </div>
+        )}
+        {wacht.items.length > 0 && (
+          <div role="status" data-wachtrij={wacht.items.length} style={{ padding: '8px 14px', borderBottom: `1px solid ${wacht.items.some(i => i.label.startsWith('Hulpknop rood')) ? '#ff5f57' : '#f2b33d'}`, background: wacht.items.some(i => i.label.startsWith('Hulpknop rood')) ? 'rgba(255,95,87,.14)' : 'rgba(242,179,61,.06)', fontSize: 13, flex: 'none', display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: '#f2b33d' }}>
+              {ms('schedule_send', 18)}{wacht.items.length === 1 ? '1 actie wacht' : `${wacht.items.length} acties wachten`} op verbinding
+            </span>
+            {wacht.items.slice(0, 4).map(i => <span key={i.id} style={{ color: '#c3cad1' }}>· {i.label} <span style={{ color: '#8a949e' }}>({tijd(i.tijd)})</span></span>)}
+            {wacht.items.some(i => i.label.startsWith('Hulpknop rood')) && (
+              <span style={{ color: '#ff5f57', fontWeight: 700, fontSize: 15 }}>Je spoedmelding is nog NIET aangekomen. Roep het om via de portofoon.</span>
+            )}
+          </div>
+        )}
+        {wacht.mislukt.length > 0 && (
+          <div role="alert" style={{ padding: '8px 14px', borderBottom: '1px solid #ff5f57', background: 'rgba(255,95,87,.08)', fontSize: 13, flex: 'none', display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ fontWeight: 700, color: '#ff5f57' }}>Niet doorgekomen (later geweigerd door de server)</span>
+            {wacht.mislukt.slice(0, 4).map(m => <span key={m.id}>· {m.label}: {m.fout}</span>)}
+            <button onClick={wacht.wegMislukt} style={{ alignSelf: 'flex-start', marginTop: 2, minHeight: 36, border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '0 10px', cursor: 'pointer' }}>Gezien</button>
           </div>
         )}
 
@@ -198,7 +246,7 @@ export function Mobiel() {
               </span>
             </button>
           )}
-          <UitvraagKaarten uitvragen={uitvragen} bijgewerkt={() => mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {})} />
+          <UitvraagKaarten verstuur={wacht.verstuur} uitvragen={uitvragen} bijgewerkt={() => mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {})} />
           <HulpKnoppen hulp={hulp} positie={plek?.post ?? ''} bezig={bezig} verstuur={vraagHulp} sluit={sluitHulp} />
           {stand?.team && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -396,7 +444,12 @@ export function Mobiel() {
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button disabled={bezig || !kapot.tekst.trim()} onClick={async () => {
                           setBezig(true);
-                          try { setSpullen((await mobiel.kapot(d.id, kapot.tekst, kapot.opdracht || null)).materiaal); setKapot(null); setFout(null); }
+                          try {
+                            const u = await wacht.verstuur<{ materiaal: MijnDing[] }>(`/api/mobiel/materiaal/${d.id}/kapot`, { omschrijving: kapot.tekst, opdrachtId: kapot.opdracht || null }, `${d.soort} ${d.code} kapot`);
+                            if (u.klaar) setSpullen(u.data.materiaal);
+                            else setSpullen(sp => sp && sp.map(x => x.id === d.id ? { ...x, staat: 'Defect' } : x));
+                            setKapot(null); setFout(null);
+                          }
                           catch (e) { setFout((e as ApiFout).message); }
                           finally { setBezig(false); }
                         }} style={{ flex: 1, minHeight: 48, border: 0, background: kapot.tekst.trim() ? '#ff5f57' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
@@ -432,7 +485,7 @@ export function Mobiel() {
                   {STAPPEN.map(s => {
                     const on = t.status === s, gedaan = STAPPEN.indexOf(s) <= STAPPEN.indexOf(t.status as OpdrachtStatus);
                     return (
-                      <button key={s} disabled={bezig || gedaan} aria-pressed={on} onClick={() => doe(() => mobiel.status(t.id, s))}
+                      <button key={s} disabled={bezig || gedaan} aria-pressed={on} onClick={() => zetStatus(t.id, s, t.titel)}
                         style={{ minHeight: 52, border: `2px solid ${on ? TSC[s] : '#2c343c'}`, background: on ? TSC[s] : 'transparent', color: on ? '#0a0c0e' : (gedaan ? '#5b646d' : '#e6e9ec'), cursor: gedaan ? 'default' : 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
                         {s}
                       </button>
@@ -442,7 +495,7 @@ export function Mobiel() {
               </div>
             );
           })}
-          <GevondenKnop positie={plek?.post ?? ''} />
+          <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />
           </>}
         </main>
 
@@ -495,7 +548,7 @@ export function Mobiel() {
                     {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 14 }}>{fout}</div>}
                   </div>
                   <div style={{ padding: '14px 16px 20px', borderTop: '1px solid #232a31', display: 'flex', flexDirection: 'column', gap: 8, flex: 'none' }}>
-                    <button disabled={bezig} onClick={() => doe(() => mobiel.status(ack.id, 'Ontvangen'))}
+                    <button disabled={bezig} onClick={() => zetStatus(ack.id, 'Ontvangen', ack.titel)}
                       style={{ width: '100%', minHeight: 72, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer', font: "700 24px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>
                       Ontvangen
                     </button>

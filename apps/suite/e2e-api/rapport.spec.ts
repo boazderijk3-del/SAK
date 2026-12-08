@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python } from './helpers';
+import { inloggen, maakAccount, python, eigenAfzender } from './helpers';
 
 // Evenementgegevens aanpassen, groepen samenvoegen in de chat, een onveilige
 // situatie overdragen, en het beveiligingsrapport (Boaz, 08-12-2026).
@@ -74,7 +74,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", ""))`
 
   // ---- onveilige situatie overdragen
   const mid = randomUUID();
-  expect((await request.post('/api/publiek/minerva/sine-regno/melding', { data: {
+  expect((await request.post('/api/publiek/minerva/sine-regno/melding', { headers: eigenAfzender(), data: {
     id: mid, sub: 'Onveilige situatie', plaats: 'club', locatie: 'Trappen', tekst: `nooduitgang geblokkeerd ${k}`, contact: { anon: true } } })).ok()).toBeTruthy();
   await page.goto(`/sak/meldkamer?project=${pid}&m=${mid}`);
   await expect(page.getByText('Nog niet overgedragen. De organisatie moet dit oplossen.')).toBeVisible();

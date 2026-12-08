@@ -18,6 +18,8 @@ import { IncidentRapport } from './sak/IncidentRapport';
 import { Gevonden } from './sak/Gevonden';
 import { Sancties } from './sak/Sancties';
 import { Opdrachten } from './sak/Opdrachten';
+import { Klant } from './sak/Klant';
+import { KlantRapport } from './sak/KlantRapport';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
  *  en na het inloggen terug op DIE url. De bestemming gaat mee in de
@@ -67,6 +69,9 @@ export function App() {
         <Route path="/sak/opdrachten" element={<Opdrachten />} />
         <Route path="/sak/beheer" element={<Beheer />} />
         <Route path="/sak/materiaal" element={<Materiaal />} />
+        <Route path="/sak/klantrapport" element={<KlantRapport />} />
+        <Route path="/klant" element={<Klant />} />
+        <Route path="/klant/rapport" element={<KlantRapport />} />
       </Route>
       {/* Openbaar: hier maakt iemand juist zijn account aan. */}
       <Route path="/inchecken" element={<Inchecken />} />

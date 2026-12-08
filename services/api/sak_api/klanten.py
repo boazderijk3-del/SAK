@@ -17,7 +17,7 @@ from .db import pool
 
 MAP = Path(__file__).resolve().parent.parent / "klanten"
 GERESERVEERD = {"api", "assets", "publiek-assets", "inloggen", "account", "wachtwoord-vergeten",
-                "sak", "phylax", "ophanim", "inchecken"}
+                "sak", "phylax", "ophanim", "inchecken", "klant"}
 SLEUTELS = {"naam", "kleur", "verloop", "kopKleur", "toon112", "plekken", "kaartMidden", "bewaartermijn"}
 CATEGORIE_SLEUTELS = {"sleutel", "naam", "icoon", "type", "prioriteit"}
 KLEUREN = {"primair", "inkt", "tekst2", "hulp", "vlak", "rand", "uit"}

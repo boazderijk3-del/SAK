@@ -34,6 +34,7 @@ export function Opdrachten() {
   const [melding, setMelding] = useState<string | null>(null);
   const [nieuwOg, setNieuwOg] = useState({ naam: '', soort: '', kleur: '#2f5b94', plekken: '', logo: '' });
   const [opdrachtVoor, setOpdrachtVoor] = useState<string | null>(null);
+  const [kijkVoor, setKijkVoor] = useState<string | null>(null);
   const [bezig, setBezig] = useState(false);
 
   useEffect(() => {
@@ -68,6 +69,7 @@ export function Opdrachten() {
                   <div style={{ fontSize: 17, fontWeight: 600 }}>{o.naam}</div>
                   <div style={label}>{o.soort || 'Opdrachtgever'} · /{o.slug}{o.bron === 'bestand' ? ' · huisstijl uit een bestand in de code' : ''}</div>
                 </div>
+                <button onClick={() => setKijkVoor(kijkVoor === o.id ? null : o.id)} aria-pressed={kijkVoor === o.id} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 5 }}>{ms('visibility', 16)}Meekijkers</button>
                 <button onClick={() => setOpdrachtVoor(opdrachtVoor === o.id ? null : o.id)} style={knop()}>+ Opdracht</button>
               </div>
               {o.opdrachten.length === 0 && <div style={label}>Nog geen opdrachten.</div>}
@@ -93,6 +95,7 @@ export function Opdrachten() {
                   </div>
                 );
               })}
+              {kijkVoor === o.id && <Meekijkers og={o} />}
               {opdrachtVoor === o.id && <NieuweOpdracht bezig={bezig} opslaan={b => doe(() => vraag(`/api/sak/opdrachtgevers/${o.id}/opdrachten`, post(b)), `Opdracht ${b.naam} aangemaakt. De meldpagina werkt meteen.`, () => setOpdrachtVoor(null))} />}
             </section>
           ))}
@@ -158,6 +161,64 @@ function NieuweOpdracht({ bezig, opslaan }: { bezig: boolean; opslaan: (b: Opdra
         </div>
       )}
       <button disabled={bezig || b.naam.trim().length < 2} onClick={() => opslaan(b)} style={{ ...knop(true), alignSelf: 'flex-start' }}>Opdracht aanmaken</button>
+    </div>
+  );
+}
+
+type Kijker = { id: string; naam: string; email: string; gegeven: { naam: string; tijd: string }; ingetrokken: { naam: string; tijd: string } | null; laatst: string | null };
+const dt = (iso: string | null) => iso ? new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
+
+/** Klant-meekijkers: alleen lezen (dashboard en klantrapport), zonder namen of notities. */
+function Meekijkers({ og }: { og: Og }) {
+  const [lijst, setLijst] = useState<Kijker[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [nieuw, setNieuw] = useState({ naam: '', email: '' });
+  const [eenmalig, setEenmalig] = useState<{ email: string; wachtwoord: string; qr: string } | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const pad = `/api/sak/opdrachtgevers/${og.id}/meekijkers`;
+  useEffect(() => { vraag<{ meekijkers: Kijker[] }>(pad).then(d => setLijst(d.meekijkers)).catch((e: ApiFout) => setFout(e.message)); }, [pad]);
+  async function doe<T extends { meekijkers: Kijker[] }>(f: () => Promise<T>, na?: (d: T) => void) {
+    setBezig(true);
+    try { const d = await f(); setLijst(d.meekijkers); setFout(null); na?.(d); } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); }
+  }
+  return (
+    <div aria-label={`Meekijkers ${og.naam}`} role="group" style={{ borderTop: '1px solid #232a31', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={kop}>Meekijkers van {og.naam}</div>
+      <div style={label}>Een meekijker ziet het dashboard en het klantrapport van alle opdrachten van {og.naam}: alleen lezen, zonder namen, telefoonnummers, notities, foto's of chat.</div>
+      {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
+      {lijst === null && !fout && <div style={label}>Laden…</div>}
+      {lijst?.length === 0 && <div style={label}>Nog niemand kijkt mee.</div>}
+      {lijst?.map(k => (
+        <div key={k.id} data-meekijker={k.email} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, opacity: k.ingetrokken ? .55 : 1 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 600 }}>{k.naam} <span style={{ ...label, fontWeight: 400 }}>{k.email}</span></div>
+            <div style={label}>{k.ingetrokken ? `Ingetrokken door ${k.ingetrokken.naam}, ${dt(k.ingetrokken.tijd)}` : `Toegang van ${k.gegeven.naam}, ${dt(k.gegeven.tijd)} · laatst ingelogd ${dt(k.laatst)}`}</div>
+          </div>
+          {k.ingetrokken
+            ? <button disabled={bezig} style={knop()} onClick={() => doe(() => vraag<{ meekijkers: Kijker[] }>(pad, post({ naam: k.naam, email: k.email })))}>Weer toegang</button>
+            : <button disabled={bezig} style={{ ...knop(), borderColor: '#ff5f57', color: '#ff5f57' }} onClick={() => doe(() => vraag<{ meekijkers: Kijker[] }>(`${pad}/${k.id}/intrekken`, post({})))}>Intrekken</button>}
+        </div>
+      ))}
+      {eenmalig && (
+        <div role="status" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 10, border: '1px solid #f2b33d', background: 'rgba(242,179,61,.06)' }}>
+          <div style={{ background: '#fff', padding: 4, lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: eenmalig.qr }} />
+          <div style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div>Account voor <b>{eenmalig.email}</b></div>
+            <div>Tijdelijk wachtwoord: <code data-wachtwoord style={{ fontFamily: "'JetBrains Mono',monospace", color: '#f2b33d' }}>{eenmalig.wachtwoord}</code></div>
+            <div style={label}>Je ziet dit één keer. Geef het wachtwoord en de QR (voor de tweestaps-app) persoonlijk door, niet in één mail.</div>
+            <button onClick={() => setEenmalig(null)} style={{ ...knop(), alignSelf: 'flex-start' }}>Ik heb het doorgegeven</button>
+          </div>
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <input aria-label="Naam meekijker" value={nieuw.naam} onChange={e => setNieuw({ ...nieuw, naam: e.target.value })} placeholder="Naam, bijv. Piet (bestuur)" style={{ ...invoer, flex: 1 }} />
+        <input aria-label="E-mail meekijker" type="email" value={nieuw.email} onChange={e => setNieuw({ ...nieuw, email: e.target.value })} placeholder="E-mailadres" style={{ ...invoer, flex: 1 }} />
+        <button disabled={bezig || nieuw.naam.trim().length < 2 || !nieuw.email.includes('@')} style={knop(true)}
+          onClick={() => doe(() => vraag<{ meekijkers: Kijker[]; nieuw: { wachtwoord: string; qr: string } | null }>(pad, post(nieuw)), d => {
+            if (d.nieuw) setEenmalig({ email: nieuw.email, ...d.nieuw });
+            setNieuw({ naam: '', email: '' });
+          })}>Toegang geven</button>
+      </div>
     </div>
   );
 }

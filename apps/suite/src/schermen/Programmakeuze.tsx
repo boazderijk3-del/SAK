@@ -13,6 +13,8 @@ export function Programmakeuze() {
 
   // 08-…: na het inloggen gaat SAK Mobiel direct open, zonder programmakeuze.
   if (gebruiker?.rollen.sak === 'personeel' && !gebruiker.rollen.phylax) return <Navigate to="/sak/mobiel" replace />;
+  // Een meekijker van de opdrachtgever heeft maar één plek: meekijken.
+  if (gebruiker?.rollen.sak === 'klant' && !gebruiker.rollen.phylax) return <Navigate to="/klant" replace />;
 
   const magPhylax = !!gebruiker?.rollen.phylax;
   const magSak = !!gebruiker?.rollen.sak;

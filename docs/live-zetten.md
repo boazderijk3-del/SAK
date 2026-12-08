@@ -131,3 +131,27 @@ niet de server. De server heeft zijn eigen tests in `services/api/tests`.
   wie dat bericht kreeg. Foto's (tot 3 MB, verkleind op het toestel) en
   filmpjes (mp4/mov/webm tot 20 MB) staan voorlopig in Postgres
   (`opslag`-interface; opslag is OPEN in `beslissingen.md`).
+- Klant-meekijkers: Beheer → Opdrachten → "Meekijkers" per opdrachtgever (alleen
+  de beheerder). Een meekijker logt in met wachtwoord en tweestaps en komt op
+  `/klant`: aantallen per categorie en de laatste meldingen, zonder tekst,
+  namen of telefoonnummers. Het klantrapport (`/klant/rapport`, voor de
+  meldkamer `/sak/klantrapport?project=…`) is het beveiligingsrapport zonder
+  notities en persoonsgegevens, plus terugkerende knelpunten: dezelfde plek en
+  soort twee keer of vaker binnen een evenement, of bij twee of meer
+  evenementen van dezelfde opdrachtgever. Alleen bij onveilige situaties staat
+  de omschrijving erin, geschoond. Intrekken sluit de sessies meteen.
+- Slecht bereik op de telefoon: statuswissels, hulpknoppen, tekstberichten,
+  verslagen bij een uitvraag, gevonden voorwerpen en kapot materiaal gaan
+  zonder verbinding in een wachtrij op het toestel en worden alsnog verstuurd
+  (op volgorde, met hetzelfde id, dus nooit dubbel). Een rode knop in de
+  wachtrij geeft een rode waarschuwing: "roep het om via de portofoon".
+  Berichten met foto of film vragen nog wel verbinding. Een service worker
+  (`sw.js`) bewaart de app zelf, zodat hij ook zonder bereik opent met de
+  laatst bekende taken; de API wordt nooit uit de cache gehaald.
+- Beheer toont per persoon of de telefoon verbonden is (online als de app in
+  de laatste 45 s contact had).
+- Generale repetitie: Beheer → "Generale repetitie" start een oefening van
+  15 tot 90 minuten. Zeven nepmeldingen (onwel, onveilige situatie, ruzie, …)
+  komen verspreid binnen via de gewone meldpagina-route, met "OEFENING" in de
+  tekst. Doe dit in een aparte oefenopdracht, dan blijven ze uit het echte
+  rapport. Stoppen kan altijd; wat al binnen is, blijft staan.

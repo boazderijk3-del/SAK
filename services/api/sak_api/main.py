@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import anonimiseren, auth, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek
+from . import anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek
 
 
 @asynccontextmanager
@@ -26,10 +26,13 @@ async def levensduur(app: FastAPI):
     lus = asyncio.create_task(opdrachten.doorzet_lus(stop))
     # Bewaartermijnen: dagelijks anonimiseren (11-…).
     anon = asyncio.create_task(anonimiseren.lus(stop))
+    # Generale repetitie: oefenmeldingen op hun tijd.
+    oefen = asyncio.create_task(oefening.lus(stop))
     yield
     stop.set()
     await lus
     await anon
+    await oefen
     db.sluit()
 
 
@@ -48,6 +51,8 @@ app.include_router(incidenten.router)
 app.include_router(gevonden.router)
 app.include_router(sancties.router)
 app.include_router(opdrachtgevers.router)
+app.include_router(klant.router)
+app.include_router(oefening.router)
 
 
 @app.get("/api/gezond")

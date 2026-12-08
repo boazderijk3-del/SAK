@@ -106,6 +106,7 @@ export function Rapport() {
       <div className="geenprint" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '10px 24px', borderBottom: '1px solid #d5dbe2', background: '#f3f5f8', position: 'sticky', top: 0 }}>
         <Link to={`/sak/meldkamer?project=${r.project.id}`} style={{ color: '#1b2430', fontSize: 14 }}>← Meldkamer</Link>
         <span style={{ flex: 1 }} />
+        <Link to={`/sak/klantrapport?project=${r.project.id}`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Klantrapport</Link>
         <a href={`/api/sak/rapport/${r.project.id}/berichten.csv`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Chat exporteren (CSV)</a>
         <button onClick={() => window.print()} style={{ border: 0, background: '#1b2430', color: '#fff', padding: '7px 14px', cursor: 'pointer', fontSize: 14 }}>Afdrukken of PDF</button>
       </div>
