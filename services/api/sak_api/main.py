@@ -3,6 +3,7 @@
 Eén dienst die zowel /api als de gebouwde frontend serveert: één adres, dus
 geen CORS en het sessiekoekje kan `SameSite=Strict`. Splitsen kan later.
 """
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db, klanten, meldkamer, publiek
+from . import auth, db, klanten, meldkamer, opdrachten, publiek
 
 
 @asynccontextmanager
@@ -20,7 +21,12 @@ async def levensduur(app: FastAPI):
     if gedraaid:
         print("migraties gedraaid:", ", ".join(gedraaid), flush=True)
     print("klanten:", ", ".join(klanten.synchroniseer()) or "geen", flush=True)
+    # Doorzetten naar de teamleider na de termijn: de server bepaalt het (08-…).
+    stop = asyncio.Event()
+    lus = asyncio.create_task(opdrachten.doorzet_lus(stop))
     yield
+    stop.set()
+    await lus
     db.sluit()
 
 
@@ -28,6 +34,7 @@ app = FastAPI(title="SAK API", lifespan=levensduur, docs_url="/api/docs", openap
 app.include_router(auth.router)
 app.include_router(publiek.router)
 app.include_router(meldkamer.router)
+app.include_router(opdrachten.router)
 
 
 @app.get("/api/gezond")

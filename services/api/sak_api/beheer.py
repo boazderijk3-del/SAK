@@ -5,6 +5,12 @@ Er is nog geen beheerscherm voor accounts (dat is SAK M1). Tot die tijd:
   python -m sak_api.beheer nieuw-account --naam "Boaz de Rijk" --email boaz@... \
       --rol sak=meldkamer --rol phylax=onderzoeker
 
+Personeel (beveiligers, EHBO, teamleider) maak je als account met
+`--rol sak=personeel` en zet je daarna in een project:
+
+  python -m sak_api.beheer personeel --email jan@... --project minerva/sine-regno \
+      --rol Beveiliger --post "Hoofdingang"
+
 Het wachtwoord wordt gevraagd (niet als argument, dan staat het in je
 shellgeschiedenis). Je krijgt een otpauth-link terug: open die als QR in een
 authenticator-app.
@@ -23,6 +29,12 @@ def main(argv=None) -> int:
     n.add_argument("--naam", required=True)
     n.add_argument("--email", required=True)
     n.add_argument("--rol", action="append", default=[], help="programma=rol, bv. sak=meldkamer")
+    q = sub.add_parser("personeel", help="zet een account in een project (of pas rol/post aan)")
+    q.add_argument("--email", required=True)
+    q.add_argument("--project", required=True, help="opdrachtgever/project, bv. minerva/sine-regno")
+    q.add_argument("--rol", required=True, choices=["Beveiliger", "Portier", "EHBO'er", "Interventie", "Teamleider"])
+    q.add_argument("--post", default="")
+    q.add_argument("--uit", action="store_true", help="niet meer actief in dit project")
     a = p.parse_args(argv)
 
     db.migreer()
@@ -44,6 +56,24 @@ def main(argv=None) -> int:
         _, uri = auth.nieuw_account(a.naam, a.email, w1, rollen)
         print("Account aangemaakt. Zet deze link als QR in je authenticator-app:")
         print(uri)
+    elif a.cmd == "personeel":
+        return personeel(a.email, a.project, a.rol, a.post, not a.uit)
+    return 0
+
+
+def personeel(email: str, project: str, rol: str, post: str, actief: bool = True) -> int:
+    org, _, proj = project.partition("/")
+    with db.pool().connection() as con:
+        g = con.execute("select id, naam from auth.gebruiker where lower(email) = lower(%s)", (email,)).fetchone()
+        p = con.execute("select p.id from ssot.project p join ssot.opdrachtgever o on o.id = p.opdrachtgever_id"
+                        " where o.slug = %s and p.slug = %s", (org, proj)).fetchone()
+        if not g or not p:
+            print("account of project bestaat niet", file=sys.stderr)
+            return 2
+        con.execute("insert into sak.personeel (gebruiker_id, project_id, rol, post, actief) values (%s, %s, %s, %s, %s)"
+                    " on conflict (gebruiker_id, project_id) do update set rol = excluded.rol, post = excluded.post,"
+                    " actief = excluded.actief", (g["id"], p["id"], rol, post, actief))
+    print(f"{g['naam']}: {rol} in {project}" + (f", post {post}" if post else "") + ("" if actief else " (uit)"))
     return 0
 
 
