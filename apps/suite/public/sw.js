@@ -11,8 +11,17 @@
 const SCHIL = 'sak-schil-v1';
 const APP = /^\/($|sak(\/|$)|klant(\/|$)|account$|inchecken(\/|$))/;
 
+// De app en haar bestanden meteen bewaren: de pagina die de schil registreerde,
+// laadde die bestanden nog buiten de schil om.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SCHIL).then(c => c.add('/')).then(() => self.skipWaiting()).catch(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(SCHIL);
+    const r = await fetch('/', { cache: 'no-cache' });
+    const html = await r.clone().text();
+    await c.put('/', r);
+    const bestanden = [...new Set(html.match(/\/assets\/[^"'\s)]+/g) || [])];
+    await c.addAll(bestanden);
+  })().catch(() => {}).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -40,7 +49,15 @@ self.addEventListener('fetch', e => {
 
   if (r.mode === 'navigate' && APP.test(url.pathname)) {
     e.respondWith(fetch(r).then(n => {
-      if (n.ok) { const k = n.clone(); caches.open(SCHIL).then(c => c.put('/', k)); }
+      if (n.ok) {
+        const k = n.clone();
+        caches.open(SCHIL).then(async c => {
+          const html = await k.clone().text();
+          await c.put('/', k);
+          // Een nieuwe versie van de app: haar bestanden ook bewaren.
+          for (const a of new Set(html.match(/\/assets\/[^"'\s)]+/g) || [])) if (!(await c.match(a))) c.add(a).catch(() => {});
+        });
+      }
       return n;
     }).catch(() => caches.open(SCHIL).then(c => c.match('/')).then(x => x || Response.error())));
   }

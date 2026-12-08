@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount } from './helpers';
+import { inloggen, maakAccount, eigenAfzender } from './helpers';
 
 // Evenementendashboard: telling doorgeven, registreren met categorie, en een
 // publieke melding die live bij "Laatste meldingen" en "via de website" verschijnt.
@@ -43,7 +43,7 @@ test('dashboard · telling, registreren, live melding', async ({ page, request }
 
   // Publieke melding: live, zonder verversen
   const kenmerk = 'e2e ' + randomUUID().slice(0, 6);
-  const r = await request.post('/api/publiek/minerva/sine-regno/melding', { data: {
+  const r = await request.post('/api/publiek/minerva/sine-regno/melding', { headers: eigenAfzender(), data: {
     id: randomUUID(), sub: 'Ruzie of agressie', plaats: 'club', locatie: 'Foyer', tekst: kenmerk, contact: { anon: true } } });
   expect(r.ok(), await r.text()).toBe(true);
   await expect(page.getByLabel('Laatste meldingen').getByText(new RegExp(kenmerk))).toBeVisible({ timeout: 4000 });

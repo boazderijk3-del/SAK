@@ -55,7 +55,7 @@ export type BeheerPersoon = {
   id: string; naam: string; email: string | null; soort: 'vast' | 'project'; rol: string | null;
   positieId: string | null; positie: string; groepId: string | null; groep: string | null;
   stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
-  ingetrokken: { naam: string; tijd: string; reden: string } | null; aangemeld: string; laatstGescand: string | null;
+  ingetrokken: { naam: string; tijd: string; reden: string } | null; aangemeld: string; laatstGescand: string | null; laatstVerbonden: string | null; online: boolean;
 };
 export type Positie = { id: string; naam: string; soort: 'Post' | 'Ruimte' };
 export type Groep = { id: string; naam: string; leden: number; teamleiders: string[] };

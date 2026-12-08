@@ -50,3 +50,9 @@ export async function sineRegno(page: Page): Promise<string> {
   return d.opdrachtgevers.flatMap((o: { projecten: { id: string; naam: string }[] }) => o.projecten)
     .find((p: { naam: string }) => p.naam === 'Sine Regno').id;
 }
+
+/** Elke test een eigen afzender, zodat de meldlimiet van de meldpagina
+ *  (een handvol per adres per paar minuten) niet over tests heen telt. */
+export function eigenAfzender(): Record<string, string> {
+  return { 'x-forwarded-for': `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` };
+}

@@ -135,7 +135,7 @@ export function Beheer() {
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: '#8a949e' }}>
-                      {['Naam', 'Stand', 'Rol', 'Groep', 'Positie', 'Gescand', ''].map(h => <th key={h} style={{ padding: '6px 6px', borderBottom: '1px solid #232a31', fontWeight: 500 }}>{h}</th>)}
+                      {['Naam', 'Stand', 'Rol', 'Groep', 'Positie', 'Gescand', 'Telefoon', ''].map(h => <th key={h} style={{ padding: '6px 6px', borderBottom: '1px solid #232a31', fontWeight: 500 }}>{h}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -181,6 +181,10 @@ export function Beheer() {
                           </td>
                           <td style={{ padding: '7px 6px', color: '#8a949e', whiteSpace: 'nowrap' }} title={p.laatstGescand ? wanneer(p.laatstGescand) : undefined}>
                             {p.laatstGescand ? geleden(p.laatstGescand) : '—'}
+                          </td>
+                          <td data-telefoon={p.online ? 'online' : 'offline'} style={{ padding: '7px 6px', whiteSpace: 'nowrap', color: p.online ? '#4fd18b' : uit ? '#5b646d' : p.laatstVerbonden ? '#f2b33d' : '#8a949e' }}
+                            title={p.laatstVerbonden ? `Laatst verbonden ${wanneer(p.laatstVerbonden)}` : 'Nog nooit ingelogd'}>
+                            {p.online ? '● online' : p.laatstVerbonden ? `○ ${geleden(p.laatstVerbonden)}` : '—'}
                           </td>
                           <td style={{ padding: '7px 6px', textAlign: 'right' }}>
                             {uit ? (
@@ -364,6 +368,8 @@ export function Beheer() {
               </button>
             </section>
 
+            <Oefening pid={d.project.id} />
+
             {/* Scanlog */}
             <section style={paneel} aria-label="Scanlog">
               <div style={kop}>Wie scande wanneer</div>
@@ -385,5 +391,70 @@ export function Beheer() {
         </main>
       )}
     </div>
+  );
+}
+
+type OefenStand = {
+  id: string; gestart: string; door: string; duurMin: number; gestopt: { naam: string; tijd: string } | null; loopt: boolean;
+  stappen: { tijd: string; soort: string; locatie: string; verstuurd: string | null; melding: string | null }[];
+};
+
+/** Generale repetitie: de server stuurt over de gekozen tijd zeven oefenmeldingen
+ *  naar de meldkamer, alsof ze via de meldpagina binnenkomen ("OEFENING ·"). */
+function Oefening({ pid }: { pid: string }) {
+  const [o, setO] = useState<OefenStand | null | undefined>(undefined);
+  const [duur, setDuur] = useState(30);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const pad = `/api/sak/beheer/${pid}/oefening`;
+  const haal = useCallback(async (init?: RequestInit) => {
+    try {
+      const r = await fetch(pad, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...init });
+      const x = await r.json().catch(() => null);
+      if (!r.ok) throw new ApiFout(r.status, x?.detail?.fout ?? `Fout ${r.status}`);
+      setO(x.oefening); setFout(null);
+    } catch (e) { setFout(e instanceof ApiFout ? e.message : 'Geen verbinding met de server.'); }
+  }, [pad]);
+  useEffect(() => { void haal(); }, [haal]);
+  useEffect(() => { if (!o?.loopt) return; const t = setInterval(() => void haal(), 10_000); return () => clearInterval(t); }, [o?.loopt, haal]);
+  return (
+    <section style={paneel} aria-label="Generale repetitie">
+      <div style={kop}>Generale repetitie</div>
+      <div style={{ fontSize: 13, color: '#c3cad1', lineHeight: 1.45 }}>
+        Zeven oefenmeldingen komen verspreid binnen alsof een bezoeker ze via de meldpagina stuurt: onwel, ruzie, iets in een drankje, twee keer dezelfde
+        geblokkeerde nooduitgang. Ze beginnen met <b>OEFENING</b>. Draai het het liefst in een aparte oefenopdracht, dan blijven de cijfers van het echte feest schoon.
+      </div>
+      {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
+      {o === undefined && !fout && <div style={{ fontSize: 13, color: '#8a949e' }}>Laden…</div>}
+      {o && (
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ fontSize: 12, color: '#8a949e', marginBottom: 4 }}>
+            {o.loopt ? 'Loopt' : o.gestopt ? `Gestopt door ${o.gestopt.naam}` : 'Klaar'} · gestart {tijd(o.gestart)} door {o.door} · {o.duurMin} min
+          </div>
+          {o.stappen.map((x, i) => (
+            <div key={i} data-oefenstap={i} style={{ display: 'flex', gap: 10, padding: '4px 0', borderBottom: '1px solid #1a2026', fontSize: 13, color: x.verstuurd ? '#e6e9ec' : '#8a949e' }}>
+              <span style={{ font: "500 12px 'JetBrains Mono',monospace", width: 44 }}>{tijd(x.tijd)}</span>
+              <span style={{ flex: 1 }}>{x.soort} · {x.locatie}</span>
+              <span style={{ color: x.melding ? '#4fd18b' : '#8a949e' }}>{x.melding ?? (o.loopt ? 'komt nog' : '—')}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {o?.loopt ? (
+        <button disabled={bezig} style={{ ...knop(), alignSelf: 'flex-start', borderColor: '#ff5f57', color: '#ff5f57' }}
+          onClick={async () => { setBezig(true); await fetch(`${pad}/stoppen`, { method: 'POST', credentials: 'same-origin' }).catch(() => {}); await haal(); setBezig(false); }}>
+          Oefening stoppen
+        </button>
+      ) : (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <select aria-label="Duur van de oefening" value={duur} onChange={e => setDuur(Number(e.target.value))} style={invoer}>
+            {[15, 30, 45, 60, 90].map(m => <option key={m} value={m}>{m} minuten</option>)}
+          </select>
+          <button disabled={bezig} style={knop(true)} onClick={async () => { setBezig(true); await haal({ method: 'POST', body: JSON.stringify({ duur }) }); setBezig(false); }}>
+            Oefening starten
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

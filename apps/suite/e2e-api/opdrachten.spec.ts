@@ -1,6 +1,6 @@
 import { test, expect, type Browser } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python } from './helpers';
+import { inloggen, maakAccount, python, eigenAfzender } from './helpers';
 
 // Opdracht uitzetten (08-…, PC1–PC5): de meldkamer zet uit, de EHBO'er krijgt
 // het scherm Nieuwe opdracht en bevestigt; zonder bevestiging zet de SERVER
@@ -30,7 +30,7 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   const tl = maakAccount('Sanne de Vries', 'personeel'); inProject(tl.email, 'Teamleider', 'Centrale Hal');
 
   const kenmerk = 'e2e ' + randomUUID().slice(0, 6);
-  const r = await request.post('/api/publiek/minerva/sine-regno/melding', { data: {
+  const r = await request.post('/api/publiek/minerva/sine-regno/melding', { headers: eigenAfzender(), data: {
     id: randomUUID(), sub: 'Onwel', plaats: 'club', locatie: 'Biljartzaal', tekst: kenmerk, contact: { anon: true } } });
   expect(r.ok(), await r.text()).toBe(true);
 

@@ -166,7 +166,9 @@ def _personeel(con, pid) -> list[dict]:
         select g.id, g.naam, g.email, g.soort, g.rollen->>'sak' as sakrol, g.ingetrokken,
                p.rol, p.positie_id, coalesce(pos.naam, p.post) as positie, p.actief, p.aangemeld,
                gr.id as groep_id, gr.naam as groep,
-               (select max(tijd) from sak.incheck i where i.gebruiker_id = g.id and i.project_id = p.project_id) as gescand
+               (select max(tijd) from sak.incheck i where i.gebruiker_id = g.id and i.project_id = p.project_id) as gescand,
+               (select max(laatst_actief) from auth.sessie s where s.gebruiker_id = g.id and s.stap = 'klaar') as verbinding,
+               now() as nu
         from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id
         left join sak.positie pos on pos.id = p.positie_id
         left join sak.groep gr on gr.id = p.groep_id and gr.actief
@@ -181,7 +183,11 @@ def _personeel(con, pid) -> list[dict]:
                     "positie": r["positie"] or "", "stand": stand,
                     "groepId": str(r["groep_id"]) if r["groep_id"] else None, "groep": r["groep"], "ingetrokken": r["ingetrokken"],
                     "aangemeld": r["aangemeld"].isoformat(),
-                    "laatstGescand": r["gescand"].isoformat() if r["gescand"] else None})
+                    "laatstGescand": r["gescand"].isoformat() if r["gescand"] else None,
+                    # De telefoon houdt een stroom open met elke 10 s een hartslag: wie langer
+                    # dan 45 s niets liet horen, heeft nu geen bereik (of de app dicht).
+                    "laatstVerbonden": r["verbinding"].isoformat() if r["verbinding"] else None,
+                    "online": bool(r["verbinding"] and (r["nu"] - r["verbinding"]).total_seconds() < 45)})
     return uit
 
 

@@ -49,15 +49,18 @@ export function Mobiel() {
   const [gezien, setGezien] = useState(() => localStorage.getItem('sak-berichten-gezien') ?? '');
 
   const weg = (e: ApiFout) => { if (e.status === 401 || e.status === 403) setGeenToegang(true); setFout(e.message); };
-  const laadBerichten = useCallback(() => { mobiel.berichten().then(bewaar('berichten')).then(setBerichten).catch(weg); }, []);
+  const laadBerichten = useCallback(() => { mobiel.berichten().then(setBerichten).catch(weg); }, []);
   const laad = useCallback(() => {
-    mobiel.stand().then(bewaar('stand')).then(s => { setStand(s); setFout(null); }).catch(weg);
+    mobiel.stand().then(s => { setStand(s); setFout(null); }).catch(weg);
     mobiel.materiaal().then(m => setSpullen(m.materiaal)).catch(() => {});
     mobiel.hulp().then(setHulp).catch(weg);
     mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {});
     setVervers(n => n + 1);
     laadBerichten();
   }, [laadBerichten]);
+  // Elke stand die op het scherm komt (ook een tik zonder bereik) is de laatst bekende.
+  useEffect(() => { if (stand) bewaar<MijnStand>('stand')(stand); }, [stand]);
+  useEffect(() => { if (berichten) bewaar<Bericht[]>('berichten')(berichten); }, [berichten]);
   const wacht = useWachtrij(laad);
   const verbonden = useStroom(soort => soort === 'bericht' ? laadBerichten() : laad(), '/api/mobiel/stroom', ['opdracht', 'bericht']);
   useEffect(() => { if (verbonden) void wacht.leeg(); }, [verbonden]); // eslint-disable-line react-hooks/exhaustive-deps
