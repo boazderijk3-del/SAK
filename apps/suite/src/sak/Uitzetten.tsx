@@ -48,10 +48,14 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
 
   const [titel, setTitel] = useState('');
   const [aan, setAan] = useState<string[]>([]);
+  // Snelkeuze: eerst de groepen uit Beheer, dan per rol.
   const groepen = useMemo(() => {
-    const g = new Map<string, string[]>();
-    for (const p of team ?? []) g.set(p.rol, [...(g.get(p.rol) ?? []), p.id]);
-    return [...g.entries()];
+    const per = (sleutel: (p: Personeelslid) => string | null) => {
+      const g = new Map<string, string[]>();
+      for (const p of team ?? []) { const k = sleutel(p); if (k) g.set(k, [...(g.get(k) ?? []), p.id]); }
+      return [...g.entries()];
+    };
+    return [...per(p => p.groep).map(([k, v]) => [k, v, 'groep'] as const), ...per(p => p.rol).map(([k, v]) => [k, v, 'rol'] as const)];
   }, [team]);
 
   async function zetUit() {
@@ -172,10 +176,10 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
             {groepen.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                 <span style={{ fontSize: 12, color: '#8a949e', alignSelf: 'center', marginRight: 4 }}>Groep:</span>
-                {groepen.map(([rol, ids]) => {
+                {groepen.map(([rol, ids, soort]) => {
                   const alle = ids.every(x => aan.includes(x));
                   return (
-                    <button key={rol} aria-pressed={alle} style={chip(alle, ROLKLEUR[rol] ?? '#e6e9ec')}
+                    <button key={soort + rol} aria-pressed={alle} style={{ ...chip(alle, ROLKLEUR[rol] ?? '#e6e9ec'), ...(soort === 'groep' ? { fontWeight: 700 } : {}) }}
                       onClick={() => setAan(alle ? aan.filter(x => !ids.includes(x)) : [...new Set([...aan, ...ids])])}>
                       {rol} ({ids.length})
                     </button>
@@ -188,7 +192,7 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
                 {team.map(p => {
                   const on = aan.includes(p.id);
                   return (
-                    <button key={p.id} aria-pressed={on} title={`${p.rol}${p.post ? ' · ' + p.post : ''} · ${p.status}`}
+                    <button key={p.id} aria-pressed={on} title={`${p.rol}${p.groep ? ' · ' + p.groep : ''}${p.post ? ' · ' + p.post : ''} · ${p.status}`}
                       onClick={() => setAan(on ? aan.filter(x => x !== p.id) : [...aan, p.id])} style={chip(on, ROLKLEUR[p.rol] ?? '#e6e9ec')}>
                       {p.naam}{p.status !== 'Vrij' && <span style={{ opacity: .75 }}> · {p.status.toLowerCase()}</span>}
                     </button>

@@ -88,3 +88,15 @@ niet de server. De server heeft zijn eigen tests in `services/api/tests`.
   geo-opzoeking op het ip-adres. Die is er niet; er staat nu het ip-adres.
 - Een TOTP-instelscherm bestaat niet in het ontwerp. Accounts krijgen hun
   geheim via de opdrachtregel tot er een beheerscherm is (SAK M1).
+- Hulpknoppen in SAK Mobiel (Boaz, 08-12-2026, geen ontwerp): rood (P1, rennen),
+  oranje (P2, lopen), groen (P3, geen haast), Sanitair (pauze/wc/eten, de
+  centralist geeft akkoord of laat wachten) en EHBO (telt als categorie EHBO).
+  Elk wordt een melding op de positie van de medewerker. Rood en EHBO die nog
+  niemand oppakte staan als balk boven in de meldkamer. Sanitair telt niet mee
+  in de statistiek van het dashboard.
+- Berichten (P2000-stijl): de meldkamer stuurt aan iedereen, een groep of één
+  persoon, eventueel met P1/P2/P3; personeel schrijft alleen terug naar de
+  meldkamer. De tabbalk van SAK Mobiel heeft daarom nu Taken en Berichten (de
+  spec heeft ook Kaart, Registers en de knop Melden; die zijn er nog niet). De
+  snelle berichten zijn "Op post", "Rustig", "Begrepen" en "Druk hier": de spec
+  noemt ook "Assistentie nodig" en "Pauze", maar dat zijn nu de hulpknoppen.

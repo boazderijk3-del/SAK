@@ -44,20 +44,25 @@ export type Dashboard = {
   };
   categorieen: Categorie[]; plekken: string[]; serverTijd: string;
 };
-export type Personeelslid = { id: string; naam: string; rol: string; post: string; status: string; opdracht: string | null };
+export type Personeelslid = {
+  id: string; naam: string; rol: string; post: string; groepId: string | null; groep: string | null;
+  status: string; opdracht: string | null;
+};
 export type Opdrachtgever = { id: string; naam: string; projecten: { id: string; naam: string; pad: string }[] };
 
 export type BeheerPersoon = {
   id: string; naam: string; email: string | null; soort: 'vast' | 'project'; rol: string | null;
-  positieId: string | null; positie: string; stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
+  positieId: string | null; positie: string; groepId: string | null; groep: string | null;
+  stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
   ingetrokken: { naam: string; tijd: string; reden: string } | null; aangemeld: string; laatstGescand: string | null;
 };
 export type Positie = { id: string; naam: string; soort: 'Post' | 'Ruimte' };
+export type Groep = { id: string; naam: string; leden: number; teamleiders: string[] };
 export type Beheer = {
   project: { id: string; naam: string; opdrachtgever: string };
   ik: { id: string; rol: 'beheerder' | 'centralist' };
   toegang: { code: string; open: boolean } | null;
-  rollen: string[]; personeel: BeheerPersoon[]; posities: Positie[];
+  rollen: string[]; personeel: BeheerPersoon[]; posities: Positie[]; groepen: Groep[];
   scans: { tijd: string; soort: 'aangemeld' | 'ingecheckt'; naam: string }[];
 };
 export type NieuwAccount = { wachtwoord: string; otpauth: string; qr: string };
@@ -108,6 +113,19 @@ export const api = {
     vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/toewijzen`, { method: 'POST', body: JSON.stringify({ toegewezen }) }),
   opdrachtIntrekken: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/intrekken`, { method: 'POST' }),
   verzoekAfwijzen: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/verzoek/afwijzen`, { method: 'POST' }),
+  sanitair: (id: string, akkoord: boolean, tekst = '') =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/sanitair`, { method: 'POST', body: JSON.stringify({ akkoord, tekst }) }),
+  berichten: (project: string) => vraag<{ berichten: Bericht[] }>(`/api/sak/berichten?project=${project}`).then(d => d.berichten),
+  stuurBericht: (b: { id: string; project: string; aan: 'iedereen' | 'groep' | 'persoon'; aanId: string | null; tekst: string; prioriteit: Prio | null }) =>
+    vraag<{ berichten: Bericht[] }>('/api/sak/berichten', { method: 'POST', body: JSON.stringify(b) }).then(d => d.berichten),
+};
+
+export type Prio = 'P1' | 'P2' | 'P3';
+/** Een bericht in de P2000-lijst. `aan`: iedereen, een groep, een persoon, of (van personeel) de meldkamer. */
+export type Bericht = {
+  id: string; tijd: string; van: string; vanId: string; vanMeldkamer: boolean;
+  aan: 'iedereen' | 'groep' | 'persoon' | 'meldkamer'; aanId: string | null; aanNaam: string;
+  tekst: string; prioriteit: Prio | null;
 };
 
 const B = (pid: string) => `/api/sak/beheer/${pid}`;
@@ -116,8 +134,10 @@ export const beheer = {
   overzicht: (pid: string) => vraag<Beheer>(B(pid)),
   toegang: (pid: string, b: { open?: boolean; nieuweCode?: boolean }) => vraag<{ code: string; open: boolean }>(`${B(pid)}/toegang`, post(b)),
   qrAdres: (pid: string, code: string) => `${B(pid)}/qr.svg?c=${code}`,
-  plaatsen: (pid: string, gid: string, rol: string | null, positieId: string | null) =>
-    vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}`, { method: 'PUT', body: JSON.stringify({ rol, positieId }) }),
+  plaatsen: (pid: string, gid: string, p: { rol: string | null; positieId: string | null; groepId: string | null }) =>
+    vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}`, { method: 'PUT', body: JSON.stringify(p) }),
+  groep: (pid: string, naam: string) => vraag<Beheer>(`${B(pid)}/groepen`, post({ naam })),
+  groepWeg: (pid: string, id: string) => vraag<Beheer>(`${B(pid)}/groepen/${id}`, { method: 'DELETE' }),
   intrekken: (pid: string, gid: string, reden: string) =>
     vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/intrekken`, post({ reden })),
   herstellen: (pid: string, gid: string) => vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/herstellen`, post()),
@@ -128,6 +148,23 @@ export const beheer = {
   positie: (pid: string, naam: string, soort: string) => vraag<Beheer>(`${B(pid)}/posities`, post({ naam, soort })),
   positiesVanMeldpagina: (pid: string) => vraag<Beheer>(`${B(pid)}/posities/van-meldpagina`, post()),
   positieWeg: (pid: string, id: string) => vraag<Beheer>(`${B(pid)}/posities/${id}`, { method: 'DELETE' }),
+};
+
+export type Defect = { id: string; tijd: string; omschrijving: string; door: string; meldingId: string | null; opdrachtId: string | null; melding: string | null };
+export type Ding = {
+  id: string; soort: string; code: string; omschrijving: string; staat: 'Werkend' | 'Defect' | 'Weg'; defecten: Defect[];
+  uitgifte: { id: string; gebruikerId: string; naam: string; sinds: string; projectId: string; ditProject: boolean } | null;
+};
+export type Voorraad = { soorten: string[]; materiaal: Ding[] };
+const M = (id: string) => `/api/sak/materiaal/${id}`;
+export const materiaal = {
+  overzicht: (project: string | null) => vraag<Voorraad>(`/api/sak/materiaal${project ? `?project=${project}` : ''}`),
+  toevoegen: (soort: string, codes: string) =>
+    vraag<Voorraad & { toegevoegd: number; bestondAl: string[] }>('/api/sak/materiaal', post({ soort, codes })),
+  uitgeven: (id: string, project: string, gebruiker: string) => vraag<Voorraad>(`${M(id)}/uitgeven`, post({ project, gebruiker })),
+  innemen: (id: string, werkend: boolean, omschrijving = '') => vraag<Voorraad>(`${M(id)}/innemen`, post({ werkend, omschrijving })),
+  kapot: (id: string, omschrijving: string, melding: string) => vraag<Voorraad>(`${M(id)}/kapot`, post({ omschrijving, melding: melding || null })),
+  afhandelen: (id: string, afhandeling: 'Gerepareerd' | 'Vervangen' | 'Afgeschreven') => vraag<Voorraad>(`${M(id)}/afhandelen`, post({ afhandeling })),
 };
 
 export const inchecken = {
@@ -148,7 +185,9 @@ export function mmss(ms: number): string {
  *  wordt false als er STIL_MS lang niets kwam (de server stuurt elke 10 s een
  *  hartslag). Een dode verbinding moet zichtbaar zijn, niet stil. */
 const STIL_MS = 25_000;
-export function useStroom(opMelding: () => void, adres = '/api/sak/stroom', soort = 'melding'): boolean {
+/** `soort`: één of meer soorten gebeurtenissen; de callback krijgt mee welke ('hallo' na (her)verbinden). */
+export function useStroom(opMelding: (soort: string) => void, adres = '/api/sak/stroom', soort: string | string[] = 'melding'): boolean {
+  const soorten = (Array.isArray(soort) ? soort : [soort]).join(',');
   const [verbonden, setVerbonden] = useState(false);
   const cb = useRef(opMelding);
   cb.current = opMelding;
@@ -161,11 +200,11 @@ export function useStroom(opMelding: () => void, adres = '/api/sak/stroom', soor
       es = new EventSource(adres);
       // Na (her)verbinden alles opnieuw ophalen: wat er in het gat gebeurde,
       // kwam niet via de stroom.
-      es.addEventListener('hallo', () => { levend(); cb.current(); });
+      es.addEventListener('hallo', () => { levend(); cb.current('hallo'); });
       es.addEventListener('hartslag', levend);
-      es.addEventListener(soort, () => { levend(); cb.current(); });
+      for (const s of soorten.split(',')) es.addEventListener(s, () => { levend(); cb.current(s); });
       // De server sluit de stroom als de toegang is ingetrokken: haal op, dan ziet het scherm dat.
-      es.addEventListener('uitgelogd', () => cb.current());
+      es.addEventListener('uitgelogd', () => cb.current('uitgelogd'));
       es.onerror = () => setVerbonden(false);
     };
     open();
@@ -173,7 +212,7 @@ export function useStroom(opMelding: () => void, adres = '/api/sak/stroom', soor
       if (Date.now() - laatst > STIL_MS) { setVerbonden(false); open(); }
     }, 5_000);
     return () => { clearInterval(wacht); es?.close(); };
-  }, [adres, soort]);
+  }, [adres, soorten]);
   return verbonden;
 }
 

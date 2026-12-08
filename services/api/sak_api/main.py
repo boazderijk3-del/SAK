@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, dashboard, db, klanten, meldkamer, opdrachten, personeelsbeheer, publiek
+from . import auth, berichten, dashboard, hulp, db, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek
 
 
 @asynccontextmanager
@@ -37,6 +37,9 @@ app.include_router(meldkamer.router)
 app.include_router(opdrachten.router)
 app.include_router(dashboard.router)
 app.include_router(personeelsbeheer.router)
+app.include_router(materiaal.router)
+app.include_router(berichten.router)
+app.include_router(hulp.router)
 
 
 @app.get("/api/gezond")

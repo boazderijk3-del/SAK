@@ -1,17 +1,19 @@
 // Gegevenslaag van SAK Mobiel (personeel). Ziet nooit contactgegevens van een melder.
-import type { Opdracht, OpdrachtStatus } from './api';
+import type { Bericht, Opdracht, OpdrachtStatus } from './api';
 import { ApiFout } from './api';
 
 export type MobielOpdracht = Opdracht & {
   melding: { nummer: string; type: string; prioriteit: string; locatie: string; tekst: string };
+  /** Uitgezet door de centralist: dan kan de teamleider hem niet herverdelen. */
+  vanCentralist: boolean;
 };
-export type Teamlid = { id: string; naam: string; rol: string; post: string; status: string; opdracht: string | null };
+export type Teamlid = { id: string; naam: string; rol: string; post: string; groep: string | null; status: string; opdracht: string | null };
 export type MijnStand = {
   opdrachten: MobielOpdracht[]; nietBevestigd: MobielOpdracht[]; team: Teamlid[] | null;
   /** Alleen voor een teamleider: wat zijn team doet, en wat het laatste half uur is afgerond. */
   teamOpdrachten: MobielOpdracht[] | null; serverTijd: string;
 };
-export type Ik = { id: string; naam: string; plekken: { projectId: string; project: string; rol: string | null; post: string; teamleider: string | null }[] };
+export type Ik = { id: string; naam: string; plekken: { projectId: string; project: string; rol: string | null; post: string; groep: string | null; teamleider: string | null }[] };
 
 async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
   let r: Response;
@@ -25,13 +27,40 @@ async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
   return d as T;
 }
 
+export type MijnDing = { id: string; soort: string; code: string; staat: string; sinds: string };
+
+export type Knop = 'rood' | 'oranje' | 'groen' | 'sanitair' | 'ehbo';
+export type Hulpvraag = {
+  id: string; nummer: string; knop: Knop; tijd: string; tekst: string; locatie: string;
+  status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen';
+  /** Wie in de meldkamer hem oppakte. */
+  opgepakt: string | null;
+  /** Alleen sanitair: het laatste antwoord van de centralist. */
+  akkoord: { akkoord: boolean; naam: string; tijd: string; tekst: string } | null;
+  zelfSluiten: boolean;
+};
+
 export const mobiel = {
+  hulp: () => vraag<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp').then(d => d.hulp),
+  vraagHulp: (h: { id: string; knop: Knop; reden: string | null; tekst: string }) =>
+    vraag<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp', { method: 'POST', body: JSON.stringify(h) }).then(d => d.hulp),
+  sluitHulp: (id: string) => vraag<{ hulp: Hulpvraag[] }>(`/api/mobiel/hulp/${id}/sluiten`, { method: 'POST' }).then(d => d.hulp),
+  berichten: () => vraag<{ berichten: Bericht[] }>('/api/mobiel/berichten').then(d => d.berichten),
+  stuur: (id: string, tekst: string) =>
+    vraag<{ berichten: Bericht[] }>('/api/mobiel/berichten', { method: 'POST', body: JSON.stringify({ id, tekst }) }).then(d => d.berichten),
+  materiaal: () => vraag<{ materiaal: MijnDing[] }>('/api/mobiel/materiaal'),
+  kapot: (id: string, omschrijving: string, opdrachtId: string | null) =>
+    vraag<{ materiaal: MijnDing[] }>(`/api/mobiel/materiaal/${id}/kapot`, { method: 'POST', body: JSON.stringify({ omschrijving, opdrachtId }) }),
   ik: () => vraag<Ik>('/api/mobiel/ik'),
   stand: () => vraag<MijnStand>('/api/mobiel/opdrachten'),
   status: (id: string, status: OpdrachtStatus) =>
     vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   bevestigd: (id: string) => vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/bevestigd`, { method: 'POST' }),
   overnemen: (id: string) => vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/overnemen`, { method: 'POST' }),
+  taak: (t: { id: string; meldingId: string; titel: string; locatie: string; toegewezen: string[] }) =>
+    vraag<MijnStand>('/api/mobiel/taken', { method: 'POST', body: JSON.stringify(t) }),
+  herverdelen: (id: string, toegewezen: string[]) =>
+    vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/herverdelen`, { method: 'POST', body: JSON.stringify({ toegewezen }) }),
   terugzetverzoek: (id: string, status: OpdrachtStatus, reden: string) =>
     vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/terugzetverzoek`, { method: 'POST', body: JSON.stringify({ status, reden }) }),
 };

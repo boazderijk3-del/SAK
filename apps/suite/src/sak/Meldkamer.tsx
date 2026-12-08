@@ -2,7 +2,8 @@
 // (bindend); kleuren en teksten uit de logica van prototype/SAK Meldkamer.dc.html.
 //
 // Wat hier (nog) NIET staat, staat er bewust niet: zoeken, incidenten, BOLO,
-// sancties, register, berichten, opdrachten uitzetten, omzetten naar incident.
+// sancties, register, omzetten naar incident. Berichten staan in een eigen
+// paneel (Berichten.tsx), de hulpknoppen van personeel komen als melding binnen.
 // Een knop die niets doet is erger dan een knop die er niet is.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -10,7 +11,9 @@ import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Melding, type Categorie, type MeldingDetail, type Opdrachtgever, type OpdrachtStatus } from './api';
+import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Bericht, type Melding, type Categorie, type MeldingDetail, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
+import { BerichtenPaneel, type Ontvanger } from './Berichten';
+import { uuid7 } from './uuid7';
 
 const MEDISCH = '#5cc8ff';
 // Taken (komen met uitzetten) worden grijs: #8a949e.
@@ -18,14 +21,21 @@ const TY: Record<string, [string, string]> = {
   Vechtpartij: ['sports_mma', '#ff5f57'], Agressie: ['report', '#ff9f43'], Onwel: ['medical_services', MEDISCH],
   'Onveilige situatie': ['warning', '#f2d64b'], 'Verdachte situatie': ['visibility', '#e6e9ec'],
   Diefstal: ['local_mall', '#c792ea'], Overlast: ['campaign', '#9aa4ad'], Overig: ['flag', '#9aa4ad'],
+  // Hulpknoppen van personeel (Boaz, 08-12-2026).
+  Assistentie: ['e911_emergency', '#ff5f57'], Sanitair: ['wc', '#9aa4ad'],
 };
+/** Assistentie neemt de kleur van de knop (P1 rood, P2 oranje, P3 groen). */
+const typeIcoon = (m: { type: string; prioriteit: string }): [string, string] =>
+  m.type === 'Assistentie' ? [TY.Assistentie[0], PRC[m.prioriteit]] : (TY[m.type] ?? TY.Overig);
+const KNOPNAAM: Record<string, string> = { rood: 'rood (spoed)', oranje: 'oranje (assistentie)', groen: 'groen (hulp)', sanitair: 'sanitair', ehbo: 'EHBO' };
 // Kleuren besloten door Boaz (08-12-2026), in plaats van prototype en 02-ontwerp:
 // P1 rood, P2 oranje, P3 groen, medisch blauw, taken grijs. Blauw is dus
 // alleen nog voor medisch; "In behandeling" en "Verdachte situatie" zijn neutraal.
 const PRC: Record<string, string> = { P1: '#ff5f57', P2: '#ff9f43', P3: '#4fd18b' };
 const NEUTRAAL = '#c9d1d9';
 /** De kleur van de rand links: medisch is altijd blauw, anders de prioriteit. */
-const randKleur = (m: { type: string; prioriteit: string }) => m.type === 'Onwel' ? MEDISCH : PRC[m.prioriteit];
+// Blauw blijft medisch, taken zijn grijs (Boaz, 08-12-2026).
+const randKleur = (m: { type: string; prioriteit: string }) => m.type === 'Onwel' ? MEDISCH : m.type === 'Taak' ? '#8a949e' : PRC[m.prioriteit];
 const RST: Record<string, string> = {
   Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d',
 };
@@ -63,7 +73,43 @@ export function Meldkamer() {
     api.meldingen(f).then(l => { setLijst(l); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
   }, [keuze]);
   const [verversDetail, setVerversDetail] = useState(0);
-  const verbonden = useStroom(() => { laad(); setVerversDetail(x => x + 1); });
+
+  // Berichten horen bij één evenement.
+  const projectId = keuze !== 'all' && !keuze.startsWith('o:') ? keuze : null;
+  const [berOpen, setBerOpen] = useState(() => localStorage.getItem('sak-berichten-open') === '1');
+  const [berichten, setBerichten] = useState<Bericht[] | null>(null);
+  const [personeel, setPersoneel] = useState<Personeelslid[]>([]);
+  const [berFout, setBerFout] = useState<string | null>(null);
+  const [berBezig, setBerBezig] = useState(false);
+  const gezienSleutel = 'sak-mk-berichten-gezien:' + (projectId ?? '');
+  const [berGezien, setBerGezien] = useState('');
+  useEffect(() => { setBerGezien(localStorage.getItem(gezienSleutel) ?? ''); }, [gezienSleutel]);
+  const laadBerichten = useCallback(() => {
+    if (!projectId) { setBerichten(null); return; }
+    api.berichten(projectId).then(b => { setBerichten(b); setBerFout(null); }).catch((e: ApiFout) => setBerFout(e.message));
+    api.personeel(projectId).then(setPersoneel).catch(() => {});
+  }, [projectId]);
+  useEffect(laadBerichten, [laadBerichten]);
+  useEffect(() => { localStorage.setItem('sak-berichten-open', berOpen ? '1' : '0'); }, [berOpen]);
+  const ongelezen = (berichten ?? []).filter(b => !b.vanMeldkamer && b.tijd > berGezien).length;
+  useEffect(() => {
+    if (!berOpen || !berichten?.length) return;
+    const laatst = berichten[0].tijd;
+    if (laatst > berGezien) { setBerGezien(laatst); localStorage.setItem(gezienSleutel, laatst); }
+  }, [berOpen, berichten, berGezien, gezienSleutel]);
+  async function stuurBericht(o: Ontvanger, tekst: string, prioriteit: Prio | null): Promise<boolean> {
+    if (!projectId) return false;
+    setBerBezig(true);
+    try { setBerichten(await api.stuurBericht({ id: uuid7(), project: projectId, ...o, tekst, prioriteit })); setBerFout(null); return true; }
+    catch (e) { setBerFout((e as ApiFout).message); return false; }
+    finally { setBerBezig(false); }
+  }
+
+  const verbonden = useStroom(soort => {
+    if (soort === 'bericht') { laadBerichten(); return; }
+    if (soort === 'hallo') laadBerichten();
+    laad(); setVerversDetail(x => x + 1);
+  }, '/api/sak/stroom', ['melding', 'bericht']);
 
   useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); }, []);
   useEffect(laad, [laad]);
@@ -71,7 +117,9 @@ export function Meldkamer() {
 
   const openN = lijst?.filter(isOpen).length ?? 0;
   const pubN = lijst?.filter(m => m.bron === 'publiek' && m.status === 'Nieuw').length ?? 0;
-  useEffect(() => { document.title = (pubN ? `(${pubN}) ` : '') + 'SAK · Meldkamer'; }, [pubN]);
+  // Een hulpknop rood of EHBO die nog niemand heeft opgepakt: bovenaan, niet te missen.
+  const nood = (lijst ?? []).filter(m => m.status === 'Nieuw' && (m.soort === 'hulp-rood' || m.soort === 'hulp-ehbo'));
+  useEffect(() => { document.title = (nood.length ? '(SPOED) ' : '') + (pubN ? `(${pubN}) ` : '') + 'SAK · Meldkamer'; }, [pubN, nood.length]);
 
   const rijen = useMemo(() => (lijst ?? []).filter(MF[filter]?.[1] ?? MF.open[1]), [lijst, filter]);
   const projectPad = useMemo(() => {
@@ -136,7 +184,26 @@ export function Meldkamer() {
         </div>
       )}
 
-      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '210px minmax(300px,1fr) minmax(0,1.6fr)', background: '#0a0c0e' }}>
+      {/* Hooguit drie balken; de rest staat in de lijst (en wordt hier geteld). */}
+      {nood.slice(0, 3).map(m => {
+        const ehbo = m.soort === 'hulp-ehbo', c = ehbo ? MEDISCH : '#ff5f57';
+        return (
+          <button key={m.id} data-nood={m.id} onClick={() => zet('m', m.id)}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', border: 0, borderBottom: `2px solid ${c}`, background: ehbo ? 'rgba(92,200,255,.14)' : 'rgba(255,95,87,.16)', color: '#e6e9ec', cursor: 'pointer', textAlign: 'left', flex: 'none' }}>
+            <Icoon n={ehbo ? 'medical_services' : 'e911_emergency'} s={22} st={{ color: c }} />
+            <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: c }}>{ehbo ? 'EHBO gevraagd' : 'Spoed: hulp nodig'}</span>
+            <span style={{ flex: 1, fontSize: 14 }}>{m.door ?? 'Personeel'} · {waar(m)}{m.tekst && !['Met spoed hulp nodig', 'EHBO nodig'].includes(m.tekst) ? ' · ' + m.tekst : ''}</span>
+            <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#c3cad1' }}>{m.nummer} · {geleden(m.tijd, nu)}</span>
+          </button>
+        );
+      })}
+      {nood.length > 3 && (
+        <div role="alert" style={{ padding: '4px 14px', borderBottom: '2px solid #ff5f57', background: 'rgba(255,95,87,.16)', color: '#ff5f57', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 'none' }}>
+          Nog {nood.length - 3} hulpvragen die niemand heeft opgepakt: zie de lijst
+        </div>
+      )}
+
+      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '210px minmax(300px,1fr) minmax(0,1.6fr)' + (berOpen ? ' minmax(300px,380px)' : ''), background: '#0a0c0e' }}>
         <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '10px 8px', borderRight: '1px solid #232a31', background: '#0d1013', minHeight: 0, overflowY: 'auto' }}>
           <button style={{ display: 'flex', alignItems: 'center', gap: 10, border: 0, borderLeft: '2px solid #f2b33d', background: 'rgba(242,179,61,.08)', color: '#f2b33d', padding: 10, cursor: 'pointer', textAlign: 'left', fontSize: 14 }}>
             <Icoon n="notifications" s={19} />
@@ -147,9 +214,20 @@ export function Meldkamer() {
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
             <Icoon n="dashboard" s={19} /><span>Dashboard</span>
           </Link>
+          <button onClick={() => setBerOpen(!berOpen)} aria-pressed={berOpen} disabled={!projectId}
+            title={projectId ? 'Berichten met het personeel' : 'Kies eerst één evenement bovenaan'}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, border: 0, borderLeft: `2px solid ${berOpen ? '#f2b33d' : 'transparent'}`, background: berOpen ? 'rgba(242,179,61,.08)' : 'transparent', color: !projectId ? '#5b646d' : berOpen ? '#f2b33d' : '#c3cad1', padding: 10, cursor: projectId ? 'pointer' : 'default', textAlign: 'left', fontSize: 14 }}>
+            <Icoon n="forum" s={19} />
+            <span style={{ flex: 1 }}>Berichten</span>
+            {ongelezen > 0 && <span style={{ minWidth: 20, padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{ongelezen}</span>}
+          </button>
           <Link to={'/sak/beheer' + (isProject ? `?project=${keuze}` : '')}
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
             <Icoon n="badge" s={19} /><span>Beheer</span>
+          </Link>
+          <Link to={'/sak/materiaal' + (isProject ? `?project=${keuze}` : '')}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+            <Icoon n="settings_input_antenna" s={19} /><span>Materiaal</span>
           </Link>
           <div style={{ flex: 1 }} />
           {projectPad && (
@@ -187,7 +265,7 @@ export function Meldkamer() {
               <div style={{ padding: '16px 4px', fontSize: 13, color: '#8a949e' }}>Geen meldingen in deze lijst. Nieuwe meldingen verschijnen hier vanzelf.</div>
             )}
             {rijen.map(m => {
-              const [icon, col] = TY[m.type] ?? TY.Overig, on = gekozen === m.id;
+              const [icon, col] = typeIcoon(m), on = gekozen === m.id;
               return (
                 <button key={m.id} onClick={() => zet('m', m.id)}
                   style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%', border: `1px solid ${on ? '#f2b33d' : '#232a31'}`, borderLeft: `3px solid ${randKleur(m)}`, background: on ? 'rgba(242,179,61,.08)' : (m.status === 'Nieuw' ? 'rgba(242,214,75,.05)' : '#12161a'), color: '#e6e9ec', padding: '9px 10px', cursor: 'pointer', textAlign: 'left' }}>
@@ -221,6 +299,10 @@ export function Meldkamer() {
               )}
           </div>
         </section>
+        {berOpen && projectId && (
+          <BerichtenPaneel berichten={berichten} personeel={personeel} fout={berFout} gezien={berGezien} bezig={berBezig}
+            stuur={stuurBericht} sluit={() => setBerOpen(false)} />
+        )}
       </div>
     </div>
   );
@@ -250,12 +332,14 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
     ? <div role="alert" style={{ padding: '16px 18px', color: '#ff5f57', fontSize: 14 }}>{fout}</div>
     : <div style={{ padding: '16px 18px', color: '#8a949e', fontSize: 14 }}>Melding laden…</div>;
 
-  const [icon, col] = TY[r.type] ?? TY.Overig;
+  const [icon, col] = typeIcoon(r);
   const open = r.status === 'Nieuw' || r.status === 'In behandeling';
   const start = new Date(r.tijd).getTime();
   const tl = r.logboek.map(l => {
     const map: Record<string, [string, string, string, string]> = {
-      binnengekomen: ['campaign', '#f2d64b', 'Melding gedaan', r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')],
+      binnengekomen: ['campaign', '#f2d64b', l.details.knop ? `Hulpknop ${KNOPNAAM[String(l.details.knop)] ?? String(l.details.knop)}` : 'Melding gedaan', r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')],
+      'sanitair.akkoord': ['check_circle', '#4fd18b', 'Akkoord gegeven', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
+      'sanitair.wachten': ['hourglass_top', '#ff9f43', 'Even wachten', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
       opgelost: ['task_alt', '#4fd18b', 'Opgelost', `${l.door ?? ''}: ${String(l.details.notitie ?? '')}`],
       afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
@@ -275,6 +359,8 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       'opdracht.terugzetverzoek': ['help', '#f2b33d', `Verzoek terug naar ${String(l.details.naar ?? '')}: ${String(l.details.titel ?? '')}`,
         `${l.door ?? ''}${l.details.reden ? ': ' + String(l.details.reden) : ''}`],
       'opdracht.verzoek_afgewezen': ['block', '#8a949e', `Verzoek afgewezen: ${String(l.details.titel ?? '')}`, l.door ?? ''],
+      'materiaal.defect': ['build', '#ff9f43', `${String(l.details.soort ?? '')} ${String(l.details.code ?? '')} kapot`,
+        `${l.door ?? ''}: ${String(l.details.omschrijving ?? '')}`],
       'opdracht.persoon_ingetrokken': ['person_off', '#ff5f57', `${String(l.details.wie ?? '')} ingetrokken`,
         `Stond op: ${String(l.details.titel ?? '')}. Zet de opdracht opnieuw uit.`],
     };
@@ -382,6 +468,8 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
 
         <NotitieInvoer bezig={bezig} opslaan={t => doe(() => api.notitie(r.id, t))} />
 
+        {r.soort === 'hulp-sanitair' && open && <SanitairAntwoord bezig={bezig} antwoord={(ok, t) => doe(() => api.sanitair(r.id, ok, t))} />}
+
         <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} />
 
         {open && (
@@ -415,6 +503,32 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         )}
       </div>
     </>
+  );
+}
+
+/** Sanitair (pauze, wc, eten): de centralist geeft akkoord of laat wachten.
+ *  Het antwoord staat meteen op de telefoon, ook als bericht. */
+function SanitairAntwoord({ bezig, antwoord }: { bezig: boolean; antwoord: (akkoord: boolean, tekst: string) => Promise<void> }) {
+  const [t, setT] = useState('');
+  const doe = async (ok: boolean) => { await antwoord(ok, t.trim()); setT(''); };
+  return (
+    <div>
+      <div style={sectiekop}><span style={sectietitel}>Sanitair</span></div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+        <input aria-label="Toelichting bij het antwoord" value={t} onChange={e => setT(e.target.value)} maxLength={300}
+          placeholder="Toelichting (optioneel), bv. over 10 min"
+          style={{ flex: '1 1 200px', minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 8px', fontSize: 13 }} />
+        <button disabled={bezig} onClick={() => doe(true)}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, border: 0, background: '#4fd18b', color: '#0a0c0e', padding: '8px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+          <Icoon n="check_circle" s={16} />Akkoord
+        </button>
+        <button disabled={bezig} onClick={() => doe(false)}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, border: '1px solid #ff9f43', background: 'transparent', color: '#ff9f43', padding: '8px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+          <Icoon n="hourglass_top" s={16} />Even wachten
+        </button>
+      </div>
+      <div style={{ fontSize: 12, color: '#8a949e', marginTop: 6 }}>De medewerker ziet het antwoord meteen. Terug van pauze sluit hij zelf af.</div>
+    </div>
   );
 }
 

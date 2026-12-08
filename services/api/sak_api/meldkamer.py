@@ -246,13 +246,14 @@ async def stroom(request: Request, g: dict = Depends(sak_gebruiker)):
         con = await psycopg.AsyncConnection.connect(database_url(), autocommit=True)
         try:
             await con.execute("listen melding")
+            await con.execute("listen bericht")
             yield "event: hallo\ndata: {}\n\n"
             while not await request.is_disconnected():
                 # notifies(timeout=) stopt na HARTSLAG seconden in totaal, ook
                 # als er meldingen kwamen. Daarna altijd een hartslag: zo is
                 # het gat tussen twee berichten nooit langer dan HARTSLAG.
                 async for n in con.notifies(timeout=HARTSLAG):
-                    yield f"event: melding\ndata: {n.payload}\n\n"
+                    yield f"event: {n.channel}\ndata: {n.payload}\n\n"
                 yield "event: hartslag\ndata: {}\n\n"
         finally:
             await con.close()

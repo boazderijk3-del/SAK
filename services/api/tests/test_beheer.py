@@ -220,3 +220,84 @@ def test_ingetrokken_persoon_op_open_opdracht_staat_in_de_tijdlijn(opzet):
     assert d["logboek"][-1]["actie"] == "opdracht.persoon_ingetrokken"
     # Vast account: alleen zijn plek in dit project is weg.
     assert opzet["jan"].get("/api/mobiel/opdrachten").status_code == 403
+
+
+# ------------------------------------------------------------ groepen
+
+def _groep(o, pid, naam):
+    d = o["mk"].post(f"/api/sak/beheer/{pid}/groepen", json={"naam": naam})
+    assert d.status_code == 200, d.text
+    return next(x["id"] for x in d.json()["groepen"] if x["naam"] == naam)
+
+
+def _indelen(o, pid, gid, rol, groep):
+    assert o["mk"].put(f"/api/sak/beheer/{pid}/personeel/{gid}", json={"rol": rol, "groepId": groep}).status_code == 200
+
+
+@pytest.fixture
+def groepen(opzet):
+    """Jan en Sanne (teamleider) in Ingang, Eva in Zaal met een eigen teamleider."""
+    from test_opdrachten import personeelslid
+    pid = _project(opzet)
+    ingang, zaal = _groep(opzet, pid, f"Ingang {uuid.uuid4().hex[:4]}"), _groep(opzet, pid, f"Zaal {uuid.uuid4().hex[:4]}")
+    tl2, tl2_id = personeelslid(opzet["mk"].app, "Zara Zaalleider", "Teamleider")
+    _indelen(opzet, pid, opzet["jan_id"], "Beveiliger", ingang)
+    _indelen(opzet, pid, opzet["tl_id"], "Teamleider", ingang)
+    _indelen(opzet, pid, opzet["eva_id"], "EHBO", zaal)
+    _indelen(opzet, pid, tl2_id, "Teamleider", zaal)
+    return {**opzet, "pid": pid, "ingang": ingang, "zaal": zaal, "tl2": tl2, "tl2_id": tl2_id}
+
+
+def test_een_lege_groep_heeft_een_lege_lijst_teamleiders_geen_null(beheer):
+    naam = f"Leeg {uuid.uuid4().hex[:4]}"
+    o = beheer["c"].post(f"/api/sak/beheer/{beheer['pid']}/groepen", json={"naam": naam}).json()
+    assert next(x for x in o["groepen"] if x["naam"] == naam)["teamleiders"] == []
+
+
+def test_teamleider_ziet_alleen_zijn_groep(groepen):
+    team = groepen["tl"].get("/api/mobiel/opdrachten").json()["team"]
+    assert sorted(t["naam"] for t in team) == ["Jan Beveiliger", "Sanne de Vries"]
+    lijst = groepen["mk"].get("/api/sak/personeel", params={"project": groepen["pid"]}).json()["personeel"]
+    assert next(p for p in lijst if p["naam"] == "Eva EHBO")["groep"].startswith("Zaal")
+
+
+def test_teamleider_zet_taak_uit_binnen_zijn_groep_en_de_meldkamer_ziet_hem(groepen):
+    taak = {"id": str(uuid.uuid4()), "meldingId": str(uuid.uuid4()), "titel": "Rij buiten rechtzetten",
+            "locatie": "Hoofdingang", "toegewezen": [groepen["eva_id"]]}
+    r = groepen["tl"].post("/api/mobiel/taken", json=taak)
+    assert r.status_code == 422 and "eigen groep" in r.json()["detail"]["fout"]
+    taak["toegewezen"] = [groepen["jan_id"]]
+    assert groepen["tl"].post("/api/mobiel/taken", json=taak).status_code == 200
+    assert groepen["tl"].post("/api/mobiel/taken", json=taak).status_code == 200   # opnieuw: geen tweede
+    d = groepen["mk"].get(f"/api/sak/meldingen/{taak['meldingId']}").json()
+    assert d["type"] == "Taak" and d["status"] == "In behandeling" and len(d["opdrachten"]) == 1
+    assert groepen["jan"].get("/api/mobiel/opdrachten").json()["opdrachten"][0]["titel"] == "Rij buiten rechtzetten"
+    assert groepen["jan"].post("/api/mobiel/taken", json={**taak, "id": str(uuid.uuid4())}).status_code == 403
+
+
+def test_teamleider_herverdeelt_eigen_taak_maar_niet_die_van_de_centralist(groepen):
+    oid, _ = uitzetten(groepen, [groepen["jan_id"]])
+    r = groepen["tl"].post(f"/api/mobiel/opdrachten/{oid}/herverdelen", json={"toegewezen": [groepen["tl_id"]]})
+    assert r.status_code == 403 and "centralist" in r.json()["detail"]["fout"]
+    assert next(o for o in groepen["tl"].get("/api/mobiel/opdrachten").json()["teamOpdrachten"] if o["id"] == oid)["vanCentralist"]
+    taak = {"id": str(uuid.uuid4()), "meldingId": str(uuid.uuid4()), "titel": "Nooduitgang vrijhouden",
+            "toegewezen": [groepen["jan_id"]]}
+    groepen["tl"].post("/api/mobiel/taken", json=taak)
+    r = groepen["tl"].post(f"/api/mobiel/opdrachten/{taak['id']}/herverdelen", json={"toegewezen": [groepen["tl_id"]]})
+    assert r.status_code == 200
+    # Een andere groep mag hij niet aanraken.
+    assert groepen["tl2"].post(f"/api/mobiel/opdrachten/{taak['id']}/herverdelen",
+                               json={"toegewezen": [groepen["tl2_id"]]}).status_code == 403
+
+
+def test_doorzetten_gaat_naar_de_teamleider_van_de_eigen_groep(groepen):
+    from sak_api import opdrachten
+    from sak_api.db import pool
+    oid, _ = uitzetten(groepen, [groepen["eva_id"]])
+    with pool().connection() as con:
+        con.execute("update sak.opdracht set uitgezet_op = now() - interval '181 seconds' where id = %s", (oid,))
+    opdrachten.doorzetten()
+    o = groepen["mk"].get(f"/api/sak/meldingen/{groepen['mid']}").json()["opdrachten"][0]
+    assert o["doorgezetNaar"]["naam"] == "Zara Zaalleider"
+    assert [x["id"] for x in groepen["tl2"].get("/api/mobiel/opdrachten").json()["nietBevestigd"]] == [oid]
+    assert groepen["tl"].get("/api/mobiel/opdrachten").json()["nietBevestigd"] == []

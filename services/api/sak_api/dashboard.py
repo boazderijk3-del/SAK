@@ -68,7 +68,8 @@ def dashboard(pid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         vanaf, standaard = _vanaf(p["info"], nu)
         laatste = con.execute(
             f"select {LIJST_VELDEN}, m.categorie from sak.melding m left join auth.gebruiker g on g.id = m.door"
-            " where m.project_id = %s order by m.tijd desc limit 12", (pid,)).fetchall()
+            " where m.project_id = %s and m.soort <> 'hulp-sanitair' order by m.tijd desc limit 12", (pid,)).fetchall()
+        # Sanitair (pauze, wc, eten) is administratie, geen voorval: telt niet mee.
         m = con.execute(
             "select count(*) as binnengekomen,"
             " count(*) filter (where status = 'Opgelost') as opgelost,"
@@ -79,10 +80,10 @@ def dashboard(pid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
             " percentile_cont(0.5) within group (order by extract(epoch from"
             "   coalesce(opgelost->>'tijd', afgewezen->>'tijd')::timestamptz - tijd))"
             "   filter (where status in ('Opgelost', 'Afgewezen')) as mediaan_s"
-            " from sak.melding where project_id = %s and tijd >= %s", (AFHANDEL_GRENS_S, pid, vanaf)).fetchone()
+            " from sak.melding where project_id = %s and tijd >= %s and soort <> 'hulp-sanitair'", (AFHANDEL_GRENS_S, pid, vanaf)).fetchone()
         per = {r["k"]: r["n"] for r in con.execute(
             "select case when bron = 'publiek' then 'website' else categorie end as k, count(*) as n"
-            " from sak.melding where project_id = %s and tijd >= %s group by 1", (pid, vanaf)).fetchall()}
+            " from sak.melding where project_id = %s and tijd >= %s and soort <> 'hulp-sanitair' group by 1", (pid, vanaf)).fetchall()}
         cats = [*p["categorieen"], WEBSITE]
         return {
             "project": {"id": str(p["id"]), "naam": p["naam"], "opdrachtgever": p["onaam"], "info": p["info"]},
