@@ -27,7 +27,12 @@ async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
   return d as T;
 }
 
+export type MijnDing = { id: string; soort: string; code: string; staat: string; sinds: string };
+
 export const mobiel = {
+  materiaal: () => vraag<{ materiaal: MijnDing[] }>('/api/mobiel/materiaal'),
+  kapot: (id: string, omschrijving: string, opdrachtId: string | null) =>
+    vraag<{ materiaal: MijnDing[] }>(`/api/mobiel/materiaal/${id}/kapot`, { method: 'POST', body: JSON.stringify({ omschrijving, opdrachtId }) }),
   ik: () => vraag<Ik>('/api/mobiel/ik'),
   stand: () => vraag<MijnStand>('/api/mobiel/opdrachten'),
   status: (id: string, status: OpdrachtStatus) =>

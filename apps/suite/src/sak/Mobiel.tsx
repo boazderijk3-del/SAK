@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSessie } from '../sessie/sessie';
 import { ApiFout, mmss, tijd, useStroom, type OpdrachtStatus } from './api';
-import { mobiel, type Ik, type MijnStand, type MobielOpdracht } from './mobiel-api';
+import { mobiel, type Ik, type MijnDing, type MijnStand, type MobielOpdracht } from './mobiel-api';
 import { TSC, VOLGORDE } from './Uitzetten';
 import { uuid7 } from './uuid7';
 
@@ -24,6 +24,8 @@ export function Mobiel() {
   const [stand, setStand] = useState<MijnStand | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [geenToegang, setGeenToegang] = useState(false);
+  const [spullen, setSpullen] = useState<MijnDing[] | null>(null);
+  const [kapot, setKapot] = useState<{ id: string; tekst: string; opdracht: string } | null>(null);
   const [taak, setTaak] = useState<{ titel: string; locatie: string; aan: string[] } | null>(null);
   const [verdeel, setVerdeel] = useState<{ id: string; aan: string[] } | null>(null);
   const [vraag, setVraag] = useState<{ id: string; status: OpdrachtStatus | null; reden: string } | null>(null);
@@ -33,6 +35,7 @@ export function Mobiel() {
   const weg = (e: ApiFout) => { if (e.status === 401 || e.status === 403) setGeenToegang(true); setFout(e.message); };
   const laad = useCallback(() => {
     mobiel.stand().then(s => { setStand(s); setFout(null); }).catch(weg);
+    mobiel.materiaal().then(m => setSpullen(m.materiaal)).catch(() => {});
   }, []);
   const verbonden = useStroom(laad, '/api/mobiel/stroom', 'opdracht');
   const laadIk = useCallback(() => { mobiel.ik().then(setIk).catch(weg); }, []);
@@ -279,6 +282,53 @@ export function Mobiel() {
                   })}
                 </>
               )}
+            </div>
+          )}
+
+          {spullen !== null && spullen.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={kop}>Mijn spullen</div>
+              {spullen.map(d => (
+                <div key={d.id} data-mijnding={d.code} style={{ border: '1px solid #232a31', background: '#12161a', padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ flex: 1, fontSize: 15, fontWeight: 600 }}>{d.soort} <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{d.code}</span></span>
+                    {d.staat === 'Defect'
+                      ? <span style={{ fontSize: 13, color: '#ff5f57', fontWeight: 600 }}>Kapot gemeld</span>
+                      : kapot?.id !== d.id && (
+                        <button onClick={() => setKapot({ id: d.id, tekst: '', opdracht: '' })}
+                          style={{ minHeight: 40, border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '0 12px', cursor: 'pointer', fontSize: 14 }}>
+                          Kapot melden
+                        </button>
+                      )}
+                  </div>
+                  {kapot?.id === d.id && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <input aria-label="Wat is er kapot" placeholder="Wat is er kapot?" value={kapot.tekst} maxLength={1000}
+                        onChange={e => setKapot({ ...kapot, tekst: e.target.value })}
+                        style={{ width: '100%', minWidth: 0, minHeight: 44, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '0 10px', fontSize: 15 }} />
+                      {(stand?.opdrachten ?? []).length > 0 && (
+                        <select aria-label="Bij opdracht" value={kapot.opdracht} onChange={e => setKapot({ ...kapot, opdracht: e.target.value })}
+                          style={{ width: '100%', minHeight: 44, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '0 8px', fontSize: 15 }}>
+                          <option value="">Niet bij een opdracht</option>
+                          {stand!.opdrachten.map(o => <option key={o.id} value={o.id}>Bij: {o.titel}</option>)}
+                        </select>
+                      )}
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button disabled={bezig || !kapot.tekst.trim()} onClick={async () => {
+                          setBezig(true);
+                          try { setSpullen((await mobiel.kapot(d.id, kapot.tekst, kapot.opdracht || null)).materiaal); setKapot(null); setFout(null); }
+                          catch (e) { setFout((e as ApiFout).message); }
+                          finally { setBezig(false); }
+                        }} style={{ flex: 1, minHeight: 48, border: 0, background: kapot.tekst.trim() ? '#ff5f57' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                          Meld kapot
+                        </button>
+                        <button onClick={() => setKapot(null)} style={{ minHeight: 48, padding: '0 14px', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer' }}>Annuleer</button>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#8a949e' }}>Lever het daarna in bij beheer. Het gaat niet meer uit tot het gemaakt of vervangen is.</div>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           )}
 

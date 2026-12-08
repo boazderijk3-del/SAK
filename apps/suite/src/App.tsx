@@ -10,6 +10,7 @@ import { Meldkamer } from './sak/Meldkamer';
 import { Mobiel } from './sak/Mobiel';
 import { Dashboard } from './sak/Dashboard';
 import { Beheer } from './sak/Beheer';
+import { Materiaal } from './sak/Materiaal';
 import { Inchecken } from './sak/Inchecken';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
@@ -53,6 +54,7 @@ export function App() {
         <Route path="/sak/mobiel" element={<Mobiel />} />
         <Route path="/sak/dashboard" element={<Dashboard />} />
         <Route path="/sak/beheer" element={<Beheer />} />
+        <Route path="/sak/materiaal" element={<Materiaal />} />
       </Route>
       {/* Openbaar: hier maakt iemand juist zijn account aan. */}
       <Route path="/inchecken" element={<Inchecken />} />

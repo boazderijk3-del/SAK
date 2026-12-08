@@ -137,6 +137,23 @@ export const beheer = {
   positieWeg: (pid: string, id: string) => vraag<Beheer>(`${B(pid)}/posities/${id}`, { method: 'DELETE' }),
 };
 
+export type Defect = { id: string; tijd: string; omschrijving: string; door: string; meldingId: string | null; opdrachtId: string | null; melding: string | null };
+export type Ding = {
+  id: string; soort: string; code: string; omschrijving: string; staat: 'Werkend' | 'Defect' | 'Weg'; defecten: Defect[];
+  uitgifte: { id: string; gebruikerId: string; naam: string; sinds: string; projectId: string; ditProject: boolean } | null;
+};
+export type Voorraad = { soorten: string[]; materiaal: Ding[] };
+const M = (id: string) => `/api/sak/materiaal/${id}`;
+export const materiaal = {
+  overzicht: (project: string | null) => vraag<Voorraad>(`/api/sak/materiaal${project ? `?project=${project}` : ''}`),
+  toevoegen: (soort: string, codes: string) =>
+    vraag<Voorraad & { toegevoegd: number; bestondAl: string[] }>('/api/sak/materiaal', post({ soort, codes })),
+  uitgeven: (id: string, project: string, gebruiker: string) => vraag<Voorraad>(`${M(id)}/uitgeven`, post({ project, gebruiker })),
+  innemen: (id: string, werkend: boolean, omschrijving = '') => vraag<Voorraad>(`${M(id)}/innemen`, post({ werkend, omschrijving })),
+  kapot: (id: string, omschrijving: string, melding: string) => vraag<Voorraad>(`${M(id)}/kapot`, post({ omschrijving, melding: melding || null })),
+  afhandelen: (id: string, afhandeling: 'Gerepareerd' | 'Vervangen' | 'Afgeschreven') => vraag<Voorraad>(`${M(id)}/afhandelen`, post({ afhandeling })),
+};
+
 export const inchecken = {
   info: (code: string) => vraag<{ project: string; opdrachtgever: string; open: boolean }>(`/api/inchecken/${encodeURIComponent(code)}`),
   aanmelden: (code: string, naam: string, pincode: string) =>

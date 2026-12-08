@@ -152,6 +152,10 @@ export function Meldkamer() {
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
             <Icoon n="badge" s={19} /><span>Beheer</span>
           </Link>
+          <Link to={'/sak/materiaal' + (isProject ? `?project=${keuze}` : '')}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+            <Icoon n="settings_input_antenna" s={19} /><span>Materiaal</span>
+          </Link>
           <div style={{ flex: 1 }} />
           {projectPad && (
             <a href={projectPad} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: 12, textDecoration: 'none', color: '#8a949e' }}>
@@ -276,6 +280,8 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       'opdracht.terugzetverzoek': ['help', '#f2b33d', `Verzoek terug naar ${String(l.details.naar ?? '')}: ${String(l.details.titel ?? '')}`,
         `${l.door ?? ''}${l.details.reden ? ': ' + String(l.details.reden) : ''}`],
       'opdracht.verzoek_afgewezen': ['block', '#8a949e', `Verzoek afgewezen: ${String(l.details.titel ?? '')}`, l.door ?? ''],
+      'materiaal.defect': ['build', '#ff9f43', `${String(l.details.soort ?? '')} ${String(l.details.code ?? '')} kapot`,
+        `${l.door ?? ''}: ${String(l.details.omschrijving ?? '')}`],
       'opdracht.persoon_ingetrokken': ['person_off', '#ff5f57', `${String(l.details.wie ?? '')} ingetrokken`,
         `Stond op: ${String(l.details.titel ?? '')}. Zet de opdracht opnieuw uit.`],
     };
