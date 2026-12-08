@@ -90,7 +90,9 @@ export function Dashboard() {
             {bewerk ? (
               <form aria-label="Evenement bewerken" onSubmit={async e => {
                 e.preventDefault();
-                try { setD(await api.info(d.project.id, bewerk)); setBewerk(null); setInfoFout(null); }
+                // Soort en vaste openingstijden gaan ongewijzigd mee (die stel je in bij Opdrachten).
+                const vast = d.project.info as unknown as { soort?: string; openingstijden?: unknown };
+                try { setD(await api.info(d.project.id, { ...bewerk, soort: vast.soort ?? 'eenmalig', openingstijden: vast.openingstijden ?? {} } as unknown as Record<string, string>)); setBewerk(null); setInfoFout(null); }
                 catch (x) { setInfoFout((x as ApiFout).message); }
               }} style={{ display: 'grid', gridTemplateColumns: 'max-content minmax(0,1fr)', gap: '6px 12px', alignItems: 'center', fontSize: 14 }}>
                 {INFO.map(([k, l]) => [
@@ -114,7 +116,13 @@ export function Dashboard() {
                 <dd key={k + 'd'} style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{toon(k, d.project.info[k])}</dd>,
               ])}
             </dl>
-            {VERPLICHT.some(([k]) => !d.project.info[k]) && (
+            {(d.project.info as unknown as { soort?: string }).soort === 'doorlopend' && (
+              <div style={{ fontSize: 13, color: '#c3cad1' }}>
+                Doorlopend, vaste openingstijden: {Object.entries((d.project.info as unknown as { openingstijden?: Record<string, { open: string; dicht: string }> }).openingstijden ?? {})
+                  .map(([dag, t]) => `${dag} ${t.open}–${t.dicht}`).join(' · ') || 'geen'}. De statistiek telt vanaf de laatste opening.
+              </div>
+            )}
+            {(d.project.info as unknown as { soort?: string }).soort !== 'doorlopend' && VERPLICHT.some(([k]) => !d.project.info[k]) && (
               <div style={{ fontSize: 12, color: '#6b757f' }}>
                 Nog niet ingevuld: {VERPLICHT.filter(([k]) => !d.project.info[k]).map(([, l]) => l.toLowerCase()).join(', ')}.
               </div>

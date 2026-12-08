@@ -81,6 +81,7 @@ export function Beheer() {
           {projecten.map(p => <option key={p.id} value={p.id}>{p.og} · {p.naam}</option>)}
         </select>
         <div style={{ flex: 1 }} />
+        <Link to="/sak/opdrachten" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('add_business', 17)}Opdrachten</Link>
         <Link to={pid ? `/sak/materiaal?project=${pid}` : '/sak/materiaal'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>
           {ms('settings_input_antenna', 17)}Materiaal
         </Link>
