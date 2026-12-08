@@ -11,7 +11,7 @@ import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Bericht, type Melding, type Categorie, type MeldingDetail, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
+import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
 import { uuid7 } from './uuid7';
 
@@ -35,7 +35,8 @@ const PRC: Record<string, string> = { P1: '#ff5f57', P2: '#ff9f43', P3: '#4fd18b
 const NEUTRAAL = '#c9d1d9';
 /** De kleur van de rand links: medisch is altijd blauw, anders de prioriteit. */
 // Blauw blijft medisch, taken zijn grijs (Boaz, 08-12-2026).
-const randKleur = (m: { type: string; prioriteit: string }) => m.type === 'Onwel' ? MEDISCH : m.type === 'Taak' ? '#8a949e' : PRC[m.prioriteit];
+const isMedisch = (m: { type: string; soort?: string }) => m.type === 'Onwel' || m.soort === 'hulp-ehbo';
+const randKleur = (m: { type: string; prioriteit: string; soort?: string }) => isMedisch(m) ? MEDISCH : m.type === 'Taak' ? '#8a949e' : PRC[m.prioriteit];
 const RST: Record<string, string> = {
   Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d',
 };
@@ -78,6 +79,7 @@ export function Meldkamer() {
   const projectId = keuze !== 'all' && !keuze.startsWith('o:') ? keuze : null;
   const [berOpen, setBerOpen] = useState(() => localStorage.getItem('sak-berichten-open') === '1');
   const [berichten, setBerichten] = useState<Bericht[] | null>(null);
+  const [samen, setSamen] = useState<Samenvoeging[]>([]);
   const [personeel, setPersoneel] = useState<Personeelslid[]>([]);
   const [berFout, setBerFout] = useState<string | null>(null);
   const [berBezig, setBerBezig] = useState(false);
@@ -86,7 +88,7 @@ export function Meldkamer() {
   useEffect(() => { setBerGezien(localStorage.getItem(gezienSleutel) ?? ''); }, [gezienSleutel]);
   const laadBerichten = useCallback(() => {
     if (!projectId) { setBerichten(null); return; }
-    api.berichten(projectId).then(b => { setBerichten(b); setBerFout(null); }).catch((e: ApiFout) => setBerFout(e.message));
+    api.berichten(projectId).then(b => { setBerichten(b.berichten); setSamen(b.samenvoegingen); setBerFout(null); }).catch((e: ApiFout) => setBerFout(e.message));
     api.personeel(projectId).then(setPersoneel).catch(() => {});
   }, [projectId]);
   useEffect(laadBerichten, [laadBerichten]);
@@ -97,13 +99,14 @@ export function Meldkamer() {
     const laatst = berichten[0].tijd;
     if (laatst > berGezien) { setBerGezien(laatst); localStorage.setItem(gezienSleutel, laatst); }
   }, [berOpen, berichten, berGezien, gezienSleutel]);
-  async function stuurBericht(o: Ontvanger, tekst: string, prioriteit: Prio | null): Promise<boolean> {
-    if (!projectId) return false;
+  async function berDoe(f: () => Promise<Berichtenstand>): Promise<boolean> {
     setBerBezig(true);
-    try { setBerichten(await api.stuurBericht({ id: uuid7(), project: projectId, ...o, tekst, prioriteit })); setBerFout(null); return true; }
+    try { const b = await f(); setBerichten(b.berichten); setSamen(b.samenvoegingen); setBerFout(null); return true; }
     catch (e) { setBerFout((e as ApiFout).message); return false; }
     finally { setBerBezig(false); }
   }
+  const stuurBericht = (o: Ontvanger, tekst: string, prioriteit: Prio | null) =>
+    projectId ? berDoe(() => api.stuurBericht({ id: uuid7(), project: projectId, ...o, tekst, prioriteit })) : Promise.resolve(false);
 
   const verbonden = useStroom(soort => {
     if (soort === 'bericht') { laadBerichten(); return; }
@@ -265,10 +268,14 @@ export function Meldkamer() {
               <div style={{ padding: '16px 4px', fontSize: 13, color: '#8a949e' }}>Geen meldingen in deze lijst. Nieuwe meldingen verschijnen hier vanzelf.</div>
             )}
             {rijen.map(m => {
-              const [icon, col] = typeIcoon(m), on = gekozen === m.id;
+              const [icon, col] = typeIcoon(m), on = gekozen === m.id, med = isMedisch(m);
+              // Medisch heeft een blauw kader, ook als hij nieuw of gekozen is (Boaz, 08-12-2026).
+              const kader = med ? MEDISCH : on ? '#f2b33d' : '#232a31';
+              const vlak = med ? (on ? 'rgba(92,200,255,.14)' : m.status === 'Nieuw' ? 'rgba(92,200,255,.07)' : '#12161a')
+                : on ? 'rgba(242,179,61,.08)' : (m.status === 'Nieuw' ? 'rgba(242,214,75,.05)' : '#12161a');
               return (
-                <button key={m.id} onClick={() => zet('m', m.id)}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%', border: `1px solid ${on ? '#f2b33d' : '#232a31'}`, borderLeft: `3px solid ${randKleur(m)}`, background: on ? 'rgba(242,179,61,.08)' : (m.status === 'Nieuw' ? 'rgba(242,214,75,.05)' : '#12161a'), color: '#e6e9ec', padding: '9px 10px', cursor: 'pointer', textAlign: 'left' }}>
+                <button key={m.id} onClick={() => zet('m', m.id)} data-melding={m.nummer}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%', border: `${on && med ? 2 : 1}px solid ${kader}`, borderLeft: `3px solid ${randKleur(m)}`, background: vlak, color: '#e6e9ec', padding: '9px 10px', cursor: 'pointer', textAlign: 'left' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
                     <Icoon n={icon} s={17} st={{ color: col }} />
                     <span style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.type}</span>
@@ -300,8 +307,10 @@ export function Meldkamer() {
           </div>
         </section>
         {berOpen && projectId && (
-          <BerichtenPaneel berichten={berichten} personeel={personeel} fout={berFout} gezien={berGezien} bezig={berBezig}
-            stuur={stuurBericht} sluit={() => setBerOpen(false)} />
+          <BerichtenPaneel berichten={berichten} personeel={personeel} samen={samen} fout={berFout} gezien={berGezien} bezig={berBezig}
+            stuur={stuurBericht} sluit={() => setBerOpen(false)}
+            samenvoegen={(groepen, naam) => berDoe(() => api.samenvoegen(projectId, groepen, naam))}
+            splitsen={id => berDoe(() => api.splitsen(id))} />
         )}
       </div>
     </div>

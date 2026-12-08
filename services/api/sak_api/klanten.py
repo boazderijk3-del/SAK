@@ -88,7 +88,10 @@ def synchroniseer(map_: Path = MAP) -> list[str]:
                 con.execute("insert into ssot.project (id, opdrachtgever_id, slug, naam, type, status, info)"
                             " values (%s, %s, %s, %s, %s, %s, %s)"
                             " on conflict (id) do update set naam = excluded.naam, type = excluded.type,"
-                            " status = excluded.status, info = excluded.info",
+                            " status = excluded.status,"
+                            # Wat in de meldkamer is ingevuld wint: klant.json vult alleen lege velden.
+                            " info = excluded.info || coalesce((select jsonb_object_agg(e.key, e.value)"
+                            "   from jsonb_each(ssot.project.info) e where e.value <> '\"\"'::jsonb), '{}'::jsonb)",
                             (_id(k["slug"], p["slug"]), oid, p["slug"], p["naam"], p.get("type", ""),
                              p.get("status", "Actief"), json.dumps(p.get("info", {}))))
             con.execute("insert into sak.instelling (opdrachtgever_id, categorieen) values (%s, %s)"

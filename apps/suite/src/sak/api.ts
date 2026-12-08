@@ -103,6 +103,8 @@ export const api = {
   notitie: (id: string, tekst: string) =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${id}/notities`, { method: 'POST', body: JSON.stringify({ tekst }) }),
   dashboard: (project: string) => vraag<Dashboard>(`/api/sak/dashboard/${project}`),
+  info: (project: string, info: Record<string, string>) =>
+    vraag<Dashboard>(`/api/sak/dashboard/${project}/info`, { method: 'PUT', body: JSON.stringify(info) }),
   telling: (project: string, totaalIn: number, totaalUit: number) =>
     vraag<Telling>('/api/sak/telling', { method: 'POST', body: JSON.stringify({ project, totaalIn, totaalUit }) }),
   registreer: (r: { id: string; project: string; categorie: string; locatie: string; tekst: string; afgehandeld: boolean }) =>
@@ -115,18 +117,26 @@ export const api = {
   verzoekAfwijzen: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/verzoek/afwijzen`, { method: 'POST' }),
   sanitair: (id: string, akkoord: boolean, tekst = '') =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${id}/sanitair`, { method: 'POST', body: JSON.stringify({ akkoord, tekst }) }),
-  berichten: (project: string) => vraag<{ berichten: Bericht[] }>(`/api/sak/berichten?project=${project}`).then(d => d.berichten),
-  stuurBericht: (b: { id: string; project: string; aan: 'iedereen' | 'groep' | 'persoon'; aanId: string | null; tekst: string; prioriteit: Prio | null }) =>
-    vraag<{ berichten: Bericht[] }>('/api/sak/berichten', { method: 'POST', body: JSON.stringify(b) }).then(d => d.berichten),
+  berichten: (project: string) => vraag<Berichtenstand>(`/api/sak/berichten?project=${project}`),
+  stuurBericht: (b: { id: string; project: string; aan: 'iedereen' | 'groep' | 'persoon' | 'samen'; aanId: string | null; tekst: string; prioriteit: Prio | null }) =>
+    vraag<Berichtenstand>('/api/sak/berichten', { method: 'POST', body: JSON.stringify(b) }),
+  samenvoegen: (project: string, groepen: string[], naam: string) =>
+    vraag<Berichtenstand>('/api/sak/samenvoegingen', { method: 'POST', body: JSON.stringify({ project, groepen, naam }) }),
+  splitsen: (id: string) => vraag<Berichtenstand>(`/api/sak/samenvoegingen/${id}/splitsen`, { method: 'POST' }),
 };
 
 export type Prio = 'P1' | 'P2' | 'P3';
 /** Een bericht in de P2000-lijst. `aan`: iedereen, een groep, een persoon, of (van personeel) de meldkamer. */
 export type Bericht = {
   id: string; tijd: string; van: string; vanId: string; vanMeldkamer: boolean;
-  aan: 'iedereen' | 'groep' | 'persoon' | 'meldkamer'; aanId: string | null; aanNaam: string;
+  aan: 'iedereen' | 'groep' | 'persoon' | 'meldkamer' | 'samen'; aanId: string | null; aanNaam: string;
   tekst: string; prioriteit: Prio | null;
+  /** Alleen bij een samenvoeging: is die inmiddels weer gesplitst? */
+  gesplitst: boolean | null;
 };
+/** Groepen die samen aan één opdracht werken: een bericht gaat naar allemaal. */
+export type Samenvoeging = { id: string; naam: string; groepIds: string[]; groepen: string[]; titel: string; gemaakt: string };
+export type Berichtenstand = { berichten: Bericht[]; samenvoegingen: Samenvoeging[] };
 
 const B = (pid: string) => `/api/sak/beheer/${pid}`;
 const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });

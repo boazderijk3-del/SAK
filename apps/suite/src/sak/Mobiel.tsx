@@ -445,7 +445,7 @@ export function Mobiel() {
               const el = verstreken(ack), laat = el > ack.termijnS * 1000 || ack.doorgezetOp !== null;
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', background: laat ? '#ff5f57' : '#f2d64b', color: '#0a0c0e', flex: 'none' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', background: laat ? '#ff5f57' : ack.melding.type === 'Onwel' ? '#5cc8ff' : '#f2d64b', color: '#0a0c0e', flex: 'none' }}>
                     {ms('campaign', 26)}
                     <span style={{ flex: 1, font: "700 20px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>Nieuwe opdracht</span>
                     <span style={{ font: "700 18px 'JetBrains Mono',monospace" }}>{laat ? '+' + mmss(el - ack.termijnS * 1000) : mmss(ack.termijnS * 1000 - el)}</span>

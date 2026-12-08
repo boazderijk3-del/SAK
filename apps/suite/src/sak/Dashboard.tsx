@@ -18,7 +18,12 @@ const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d101
 const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: '#8a949e' };
 const getal: CSSProperties = { font: "700 30px 'JetBrains Mono',monospace", lineHeight: 1 };
 const OUD_MS = 15 * 60_000;
-const INFO: [string, string][] = [['datum', 'Datum'], ['open', 'Open'], ['dicht', 'Dicht'], ['adres', 'Adres'], ['bijzonderheden', 'Bijzonderheden']];
+const INFO: [string, string][] = [['datum', 'Datum'], ['einddatum', 'Tot en met'], ['open', 'Open'], ['dicht', 'Dicht'], ['adres', 'Adres'], ['bijzonderheden', 'Bijzonderheden']];
+// Een meerdaags feest hoeft geen einddatum te hebben: niet als "nog niet ingevuld" tellen.
+const VERPLICHT = INFO.filter(([k]) => k !== 'einddatum');
+const toon = (k: string, v: string) => (k === 'datum' || k === 'einddatum') && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  ? new Date(v + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : v;
+const veld: CSSProperties = { width: '100%', minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 14, colorScheme: 'dark' };
 const STATUSKLEUR: Record<string, string> = { Nieuw: '#f2d64b', 'In behandeling': '#c9d1d9', Opgelost: '#4fd18b', Afgewezen: '#5b646d' };
 
 export function Dashboard() {
@@ -29,6 +34,8 @@ export function Dashboard() {
   const [nu, setNu] = useState(Date.now());
   const [melden, setMelden] = useState(false);
   const [bericht, setBericht] = useState<string | null>(null);
+  const [bewerk, setBewerk] = useState<Record<string, string> | null>(null);
+  const [infoFout, setInfoFout] = useState<string | null>(null);
 
   const projecten = useMemo(() => ogs?.flatMap(o => o.projecten.map(p => ({ ...p, og: o.naam }))) ?? [], [ogs]);
   const pid = zoek.get('project') ?? projecten[0]?.id ?? null;
@@ -80,17 +87,43 @@ export function Dashboard() {
           <section style={paneel} aria-label="Evenement">
             <div style={kop}>{d.project.opdrachtgever}</div>
             <h1 style={{ margin: 0, font: "700 40px/1 'Barlow Condensed',sans-serif", letterSpacing: '.02em', textTransform: 'uppercase' }}>{d.project.naam}</h1>
+            {bewerk ? (
+              <form aria-label="Evenement bewerken" onSubmit={async e => {
+                e.preventDefault();
+                try { setD(await api.info(d.project.id, bewerk)); setBewerk(null); setInfoFout(null); }
+                catch (x) { setInfoFout((x as ApiFout).message); }
+              }} style={{ display: 'grid', gridTemplateColumns: 'max-content minmax(0,1fr)', gap: '6px 12px', alignItems: 'center', fontSize: 14 }}>
+                {INFO.map(([k, l]) => [
+                  <label key={k + 'l'} htmlFor={'info-' + k} style={{ color: '#8a949e' }}>{l}</label>,
+                  k === 'bijzonderheden'
+                    ? <textarea key={k} id={'info-' + k} rows={3} value={bewerk[k] ?? ''} maxLength={2000} onChange={e => setBewerk({ ...bewerk, [k]: e.target.value })} style={{ ...veld, fontFamily: 'inherit', resize: 'vertical' }} />
+                    : <input key={k} id={'info-' + k} value={bewerk[k] ?? ''} maxLength={200} onChange={e => setBewerk({ ...bewerk, [k]: e.target.value })} style={veld}
+                        type={k === 'datum' || k === 'einddatum' ? 'date' : k === 'open' || k === 'dicht' ? 'time' : 'text'} />,
+                ])}
+                <span />
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button type="submit" style={{ border: 0, background: '#f2b33d', color: '#0a0c0e', padding: '7px 14px', cursor: 'pointer', font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>Opslaan</button>
+                  <button type="button" onClick={() => { setBewerk(null); setInfoFout(null); }} style={{ border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '6px 12px', cursor: 'pointer', fontSize: 13 }}>Annuleer</button>
+                  {infoFout && <span role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{infoFout}</span>}
+                </div>
+              </form>
+            ) : <>
             <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content minmax(0,1fr)', gap: '4px 14px', fontSize: 14 }}>
               {INFO.filter(([k]) => d.project.info[k]).map(([k, l]) => [
                 <dt key={k + 't'} style={{ color: '#8a949e' }}>{l}</dt>,
-                <dd key={k + 'd'} style={{ margin: 0 }}>{d.project.info[k]}</dd>,
+                <dd key={k + 'd'} style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{toon(k, d.project.info[k])}</dd>,
               ])}
             </dl>
-            {INFO.some(([k]) => !d.project.info[k]) && (
+            {VERPLICHT.some(([k]) => !d.project.info[k]) && (
               <div style={{ fontSize: 12, color: '#6b757f' }}>
-                Nog niet ingevuld: {INFO.filter(([k]) => !d.project.info[k]).map(([, l]) => l.toLowerCase()).join(', ')}.
+                Nog niet ingevuld: {VERPLICHT.filter(([k]) => !d.project.info[k]).map(([, l]) => l.toLowerCase()).join(', ')}.
               </div>
             )}
+            <button onClick={() => setBewerk(Object.fromEntries(INFO.map(([k]) => [k, d.project.info[k] ?? ''])))}
+              style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 5, border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: '5px 10px', cursor: 'pointer', fontSize: 12 }}>
+              {ms('edit', 15)}Gegevens aanpassen
+            </button>
+            </>}
           </section>
 
           {/* Binnen */}

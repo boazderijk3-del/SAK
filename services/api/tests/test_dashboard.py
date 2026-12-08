@@ -82,3 +82,25 @@ def test_dubbele_categoriesleutel_in_klantbestand_geweigerd():
     k["categorieen"].append(dict(k["categorieen"][0]))
     with pytest.raises(ValueError, match="uniek"):
         klanten.controleer(k)
+
+
+def test_evenementgegevens_aanpassen_en_de_synchronisatie_laat_ze_staan(mk, sine_regno):
+    """Datum en tijden van Sine Regno komen later en veranderen (Boaz, 08-12-2026)."""
+    from sak_api import klanten
+    leeg = {"datum": "", "einddatum": "", "open": "", "dicht": "", "adres": "Breestraat 50, Leiden", "bijzonderheden": ""}
+    try:
+        r = mk.put(f"/api/sak/dashboard/{sine_regno}/info", json={**leeg, "datum": "2026-02-05", "einddatum": "2026-02-08",
+                                                                   "open": "22:00", "dicht": "04:00", "bijzonderheden": "dresscode"})
+        assert r.status_code == 200, r.text
+        info = r.json()["project"]["info"]
+        assert info["datum"] == "2026-02-05" and info["start"] == "2026-02-05T22:00:00+01:00"
+        # Het begin telt voor de statistiek.
+        assert r.json()["statistiek"]["vanaf"] == "2026-02-05T22:00:00+01:00"
+        klanten.synchroniseer()
+        info = mk.get(f"/api/sak/dashboard/{sine_regno}").json()["project"]["info"]
+        assert (info["open"], info["bijzonderheden"], info["adres"]) == ("22:00", "dresscode", "Breestraat 50, Leiden")
+        assert mk.put(f"/api/sak/dashboard/{sine_regno}/info", json={**leeg, "datum": "5 feb"}).status_code == 422
+        assert mk.put(f"/api/sak/dashboard/{sine_regno}/info", json={**leeg, "datum": "2026-02-05", "einddatum": "2026-02-01"}).status_code == 422
+        assert mk.put(f"/api/sak/dashboard/{sine_regno}/info", json={**leeg, "open": "25:00"}).status_code == 422
+    finally:
+        mk.put(f"/api/sak/dashboard/{sine_regno}/info", json=leeg)

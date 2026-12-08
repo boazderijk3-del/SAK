@@ -4,3 +4,4 @@ psycopg[binary,pool]==3.3.9
 argon2-cffi==25.1.0
 pyotp==2.12.4
 segno==1.6.6
+tzdata==2026.6

@@ -136,3 +136,38 @@ def test_bericht_aan_iemand_buiten_het_evenement_wordt_geweigerd(opzet):
     assert _stuur(opzet, pid, "persoon", str(uuid.uuid4())).status_code == 422
     assert _stuur(opzet, pid, "groep", str(uuid.uuid4())).status_code == 422
     assert _stuur(opzet, pid, "groep", None).status_code == 422
+
+
+def test_groepen_samenvoegen_voor_een_opdracht_en_weer_splitsen(opzet):
+    pid = _project(opzet)
+    k = uuid.uuid4().hex[:6]
+    deur, zaal = _groep(opzet, pid, f"Deur {k}"), _groep(opzet, pid, f"Zaal {k}")
+    _indelen(opzet, pid, opzet["jan_id"], "Beveiliger", deur)
+    _indelen(opzet, pid, opzet["eva_id"], "EHBO", zaal)
+    r = opzet["mk"].post("/api/sak/samenvoegingen", json={"project": pid, "groepen": [deur, zaal], "naam": "Vechtpartij foyer"})
+    assert r.status_code == 200, r.text
+    sv = next(s for s in r.json()["samenvoegingen"] if deur in s["groepIds"])
+    assert sv["titel"] == f"Deur {k} + Zaal {k} (Vechtpartij foyer)"
+    # Een groep zit in hooguit één samenvoeging.
+    assert opzet["mk"].post("/api/sak/samenvoegingen", json={"project": pid, "groepen": [deur, _groep(opzet, pid, f"X {k}")]}).status_code == 409
+    assert _stuur(opzet, pid, "samen", sv["id"], tekst=f"samen {k}").status_code == 200
+    assert f"samen {k}" in _teksten(opzet, "jan") and f"samen {k}" in _teksten(opzet, "eva")
+    # De teamleider staat in geen van beide groepen.
+    assert f"samen {k}" not in _teksten(opzet, "tl")
+
+    r = opzet["mk"].post(f"/api/sak/samenvoegingen/{sv['id']}/splitsen")
+    assert all(s["id"] != sv["id"] for s in r.json()["samenvoegingen"])
+    assert _stuur(opzet, pid, "samen", sv["id"], tekst="te laat").status_code == 409
+    assert _stuur(opzet, pid, "groep", deur, tekst=f"alleen deur {k}").status_code == 200
+    jan, eva = _teksten(opzet, "jan"), _teksten(opzet, "eva")
+    assert jan[0] == f"alleen deur {k}" and f"alleen deur {k}" not in eva
+    assert "Weer gesplitst. Berichten gaan weer per groep." in eva and f"samen {k}" in eva   # na te lezen
+    # Na het splitsen kunnen ze opnieuw samen.
+    assert opzet["mk"].post("/api/sak/samenvoegingen", json={"project": pid, "groepen": [deur, zaal]}).status_code == 200
+
+
+def test_samenvoegen_vraagt_twee_bestaande_groepen(opzet):
+    pid = _project(opzet)
+    g1 = _groep(opzet, pid, f"Een {uuid.uuid4().hex[:6]}")
+    assert opzet["mk"].post("/api/sak/samenvoegingen", json={"project": pid, "groepen": [g1, g1]}).status_code == 422
+    assert opzet["mk"].post("/api/sak/samenvoegingen", json={"project": pid, "groepen": [g1, str(uuid.uuid4())]}).status_code == 422
