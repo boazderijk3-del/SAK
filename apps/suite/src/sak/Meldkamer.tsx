@@ -1,0 +1,360 @@
+// SAK Meldkamer: meldingen. Opmaak letterlijk uit docs/handoff/sak/specs/SAK Meldkamer.md
+// (bindend); kleuren en teksten uit de logica van prototype/SAK Meldkamer.dc.html.
+//
+// Wat hier (nog) NIET staat, staat er bewust niet: zoeken, incidenten, BOLO,
+// sancties, register, berichten, opdrachten uitzetten, omzetten naar incident.
+// Een knop die niets doet is erger dan een knop die er niet is.
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useSessie } from '../sessie/sessie';
+import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Melding, type MeldingDetail, type Opdrachtgever } from './api';
+
+const TY: Record<string, [string, string]> = {
+  Vechtpartij: ['sports_mma', '#ff5f57'], Agressie: ['report', '#ff9f43'], Onwel: ['medical_services', '#4fd18b'],
+  'Onveilige situatie': ['warning', '#f2d64b'], 'Verdachte situatie': ['visibility', '#5cc8ff'],
+  Diefstal: ['local_mall', '#c792ea'], Overlast: ['campaign', '#9aa4ad'], Overig: ['flag', '#9aa4ad'],
+};
+// P3 is #5cc8ff in de prototype-logica die de pixelspec voedt; 02-ontwerp.md zegt
+// "P3 grijs". Tegenstrijdig: de spec volgt het prototype, en dit staat als vraag uit.
+const PRC: Record<string, string> = { P1: '#ff5f57', P2: '#f2b33d', P3: '#5cc8ff' };
+const RST: Record<string, string> = {
+  Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': '#5cc8ff', Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d',
+};
+const isOpen = (m: Melding) => m.status === 'Nieuw' || m.status === 'In behandeling';
+const MF: Record<string, [string, (m: Melding) => boolean]> = {
+  open: ['Open', isOpen],
+  publiek: ['Publiek', m => m.bron === 'publiek' && isOpen(m)],
+  onveilig: ['Onveilig', m => m.type === 'Onveilige situatie'],
+  alle: ['Alle', () => true],
+};
+
+const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
+  ({ fontFamily: "'Material Symbols Sharp'", fontSize: size, lineHeight: 1, fontFeatureSettings: "'liga'", ...extra });
+const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
+  <span aria-hidden="true" style={ms(s, st)}>{n}</span>;
+
+const waar = (m: Melding) => m.locatie || 'Locatie onbekend';
+const doorTekst = (m: Melding) => m.bron === 'publiek' ? (m.melder ? 'Publiek · ' + m.melder : 'Publiek · anoniem') : (m.door ?? 'Meldkamer');
+
+export function Meldkamer() {
+  const { gebruiker } = useSessie();
+  const [zoek, setZoek] = useSearchParams();
+  const keuze = zoek.get('project') ?? 'all';           // 'all' | 'o:<id>' | <project-id>
+  const gekozen = zoek.get('m');
+  const filter = zoek.get('filter') ?? 'open';
+  const zet = (k: string, v: string | null) => setZoek(z => { const n = new URLSearchParams(z); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
+
+  const [ogs, setOgs] = useState<Opdrachtgever[] | null>(null);
+  const [lijst, setLijst] = useState<Melding[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [nu, setNu] = useState(Date.now());
+
+  const laad = useCallback(() => {
+    const f = keuze === 'all' ? {} : keuze.startsWith('o:') ? { opdrachtgever: keuze.slice(2) } : { project: keuze };
+    api.meldingen(f).then(l => { setLijst(l); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+  }, [keuze]);
+  const [verversDetail, setVerversDetail] = useState(0);
+  const verbonden = useStroom(() => { laad(); setVerversDetail(x => x + 1); });
+
+  useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); }, []);
+  useEffect(laad, [laad]);
+  useEffect(() => { const t = setInterval(() => setNu(Date.now()), 30_000); return () => clearInterval(t); }, []);
+
+  const openN = lijst?.filter(isOpen).length ?? 0;
+  const pubN = lijst?.filter(m => m.bron === 'publiek' && m.status === 'Nieuw').length ?? 0;
+  useEffect(() => { document.title = (pubN ? `(${pubN}) ` : '') + 'SAK · Meldkamer'; }, [pubN]);
+
+  const rijen = useMemo(() => (lijst ?? []).filter(MF[filter]?.[1] ?? MF.open[1]), [lijst, filter]);
+  const projectPad = useMemo(() => {
+    const p = ogs?.flatMap(o => o.projecten).find(p => p.id === keuze);
+    return p?.pad ?? ogs?.[0]?.projecten[0]?.pad ?? null;
+  }, [ogs, keuze]);
+
+  // Een storing ziet er nooit uit als een lege lijst (CLAUDE.md, regel 2).
+  const stuk = fout !== null || (lijst !== null && !verbonden);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif' }}>
+      <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', minHeight: 52, flex: 'none', padding: '8px 14px', borderBottom: '1px solid #232a31', background: '#0d1013', position: 'relative', zIndex: 5 }}>
+        <a href="/" title="Wissel van programma" style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 6px', margin: '-4px -6px', color: 'inherit', textDecoration: 'none' }}>
+          <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: '#f2b33d', letterSpacing: '.06em' }}>SAK</span>
+          <span style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: '#8a949e' }}>Meldkamer</span>
+          <Icoon n="expand_more" s={18} st={{ color: '#8a949e', alignSelf: 'center' }} />
+        </a>
+        <select value={keuze} onChange={e => zet('project', e.target.value === 'all' ? null : e.target.value)} aria-label="Project"
+          style={{ background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13, maxWidth: 260 }}>
+          <option value="all">Alle opdrachtgevers</option>
+          {ogs?.map(o => [
+            <option key={o.id} value={'o:' + o.id}>{o.naam + ' · alles'}</option>,
+            ...o.projecten.map(p => <option key={p.id} value={p.id}>{'— ' + p.naam}</option>),
+          ])}
+        </select>
+        {/* Spec: operatorkeuze. Met eigen accounts IS de ingelogde gebruiker de operator. */}
+        <select value="ik" disabled title="Wie bedient de meldkamer: wordt bij elke handeling vastgelegd"
+          style={{ background: '#0a0c0e', border: '1px solid #2c343c', color: '#c3cad1', padding: '6px 8px', fontSize: 13, maxWidth: 200 }}>
+          <option value="ik">{'Dienst: ' + (gebruiker?.naam ?? '')}</option>
+        </select>
+        <div style={{ flex: '1 1 220px' }} />
+        {([[openN, 'open meldingen', '#f2d64b', '#2c343c', 'open'],
+           [pubN, 'publiek nieuw', pubN ? '#c792ea' : '#8a949e', pubN ? '#c792ea' : '#2c343c', 'publiek']] as const).map(([n, label, col, bd, f]) => (
+          <button key={label} onClick={() => zet('filter', f)} title={label}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${bd}`, background: 'transparent', color: col, padding: '5px 9px', cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap' }}>
+            <span style={{ font: "700 14px 'JetBrains Mono',monospace" }}>{lijst ? n : '–'}</span>
+            {label}
+          </button>
+        ))}
+        <button onClick={() => window.open(location.pathname + location.search, 'sak-scherm-2', 'width=1920,height=1080')}
+          title="Open een tweede venster (blijft gesynchroniseerd)"
+          style={{ border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: 6, cursor: 'pointer' }}>
+          <Icoon n="open_in_new" s={18} />
+        </button>
+      </header>
+
+      {stuk && (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: '1px solid #ff5f57', color: '#ff5f57', fontSize: 13, flex: 'none' }}>
+          <Icoon n="wifi_off" s={18} />
+          <span style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>Verbinding kwijt</span>
+          <span style={{ color: '#e6e9ec' }}>
+            {fout ?? 'Nieuwe meldingen komen nu niet binnen.'} Dit is geen lege lijst: wat je ziet kan verouderd zijn. Opnieuw verbinden gaat vanzelf.
+          </span>
+        </div>
+      )}
+
+      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '210px minmax(300px,1fr) minmax(0,1.6fr)', background: '#0a0c0e' }}>
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '10px 8px', borderRight: '1px solid #232a31', background: '#0d1013', minHeight: 0, overflowY: 'auto' }}>
+          <button style={{ display: 'flex', alignItems: 'center', gap: 10, border: 0, borderLeft: '2px solid #f2b33d', background: 'rgba(242,179,61,.08)', color: '#f2b33d', padding: 10, cursor: 'pointer', textAlign: 'left', fontSize: 14 }}>
+            <Icoon n="notifications" s={19} />
+            <span style={{ flex: 1 }}>Meldingen</span>
+            {openN > 0 && <span style={{ minWidth: 20, padding: '1px 5px', background: '#f2d64b', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{openN}</span>}
+          </button>
+          <div style={{ flex: 1 }} />
+          {projectPad && (
+            <a href={projectPad} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: 12, textDecoration: 'none', color: '#8a949e' }}>
+              <Icoon n="qr_code_2" s={16} />Publieke meldpagina
+            </a>
+          )}
+        </nav>
+
+        <section style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid #232a31', background: '#0d1013' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
+            <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Meldingen</span>
+          </div>
+          <div style={{ display: 'flex', gap: 2, padding: '6px 12px', borderBottom: '1px solid #232a31' }}>
+            {Object.entries(MF).map(([k, [label, f]]) => (
+              <button key={k} onClick={() => zet('filter', k)}
+                style={{ border: 0, background: filter === k ? '#232a31' : 'transparent', color: filter === k ? '#f2b33d' : '#8a949e', padding: '4px 8px', cursor: 'pointer', fontSize: 12 }}>
+                {label} <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e' }}>{lijst ? lijst.filter(f).length : '–'}</span>
+              </button>
+            ))}
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {lijst === null && !fout && <div style={{ padding: '16px 4px', fontSize: 13, color: '#8a949e' }}>Meldingen laden…</div>}
+            {lijst !== null && rijen.length === 0 && (
+              <div style={{ padding: '16px 4px', fontSize: 13, color: '#8a949e' }}>Geen meldingen in deze lijst. Nieuwe meldingen verschijnen hier vanzelf.</div>
+            )}
+            {rijen.map(m => {
+              const [icon, col] = TY[m.type] ?? TY.Overig, on = gekozen === m.id;
+              return (
+                <button key={m.id} onClick={() => zet('m', m.id)}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%', border: `1px solid ${on ? '#f2b33d' : '#232a31'}`, borderLeft: `3px solid ${PRC[m.prioriteit]}`, background: on ? 'rgba(242,179,61,.08)' : (m.status === 'Nieuw' ? 'rgba(242,214,75,.05)' : '#12161a'), color: '#e6e9ec', padding: '9px 10px', cursor: 'pointer', textAlign: 'left' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
+                    <Icoon n={icon} s={17} st={{ color: col }} />
+                    <span style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.type}</span>
+                    {m.bron === 'publiek' && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', padding: '1px 5px', background: '#c792ea', color: '#0a0c0e' }}>PUBLIEK</span>}
+                    <span style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e' }}>{geleden(m.tijd, nu)}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#8a949e' }}>{m.nummer} · {waar(m)}</div>
+                  <div style={{ fontSize: 13, color: '#c3cad1', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{m.tekst}</div>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <span style={{ font: "600 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: RST[m.status] }}>{m.status}</span>
+                    <span style={{ fontSize: 11, color: '#6b757f' }}>{doorTekst(m)}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid #232a31', background: '#0a0c0e', position: 'relative' }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            {gekozen
+              ? <Detail key={gekozen} id={gekozen} ververs={verversDetail} naam={gebruiker?.naam ?? ''} opGewijzigd={laad} />
+              : (
+                <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#6b757f', padding: 40, textAlign: 'center' }}>
+                  <Icoon n="touch_app" s={40} />
+                  <span style={{ fontSize: 14 }}>Kies een melding, incident of persoon.</span>
+                </div>
+              )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const sectiekop: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #232a31', paddingBottom: 6, marginBottom: 8 };
+const sectietitel: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 };
+
+function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: number; naam: string; opGewijzigd: () => void }) {
+  const [r, setR] = useState<MeldingDetail | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [notitie, setNotitie] = useState('');
+  const [bezig, setBezig] = useState(false);
+
+  useEffect(() => {
+    api.melding(id).then(d => { setR(d); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+  }, [id, ververs]);
+
+  async function doe(f: () => Promise<MeldingDetail>) {
+    setBezig(true);
+    try { setR(await f()); setFout(null); opGewijzigd(); }
+    catch (e) { setFout((e as ApiFout).message); }
+    finally { setBezig(false); }
+  }
+
+  if (!r) return fout
+    ? <div role="alert" style={{ padding: '16px 18px', color: '#ff5f57', fontSize: 14 }}>{fout}</div>
+    : <div style={{ padding: '16px 18px', color: '#8a949e', fontSize: 14 }}>Melding laden…</div>;
+
+  const [icon, col] = TY[r.type] ?? TY.Overig;
+  const open = r.status === 'Nieuw' || r.status === 'In behandeling';
+  const start = new Date(r.tijd).getTime();
+  const tl = r.logboek.map(l => {
+    const map: Record<string, [string, string, string, string]> = {
+      binnengekomen: ['campaign', '#f2d64b', 'Melding gedaan', r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')],
+      in_behandeling: ['pan_tool', '#5cc8ff', 'In behandeling genomen', l.door ?? ''],
+      opgelost: ['task_alt', '#4fd18b', 'Opgelost', `${l.door ?? ''}: ${String(l.details.notitie ?? '')}`],
+      afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
+    };
+    const [ic, c, label, sub] = map[l.actie] ?? ['info', '#8a949e', l.actie, l.door ?? ''];
+    const ts = new Date(l.tijd).getTime();
+    return { ic, c, label, sub, time: tijd(l.tijd), rel: ts - start < 1000 ? '' : '+' + duur(ts - start) };
+  });
+  const eind = r.opgelost?.tijd ?? r.afgewezen?.tijd ?? null;
+  const metrics: [string, string | null][] = [
+    ['In behandeling', r.inBehandeling?.tijd ?? null], ['Uitgezet', null], ['Ter plaatse', null], ['Afgehandeld', eind],
+  ];
+  const c = r.contact;
+  const contact = 'naam' in c
+    ? { icon: 'call', text: `Melder: ${c.naam || 'onbekend'} · ${c.telefoon} (terugbellen mogelijk)` }
+    : { icon: 'visibility_off', text: 'Anonieme melding: melder is niet te bereiken' };
+
+  return (
+    <>
+      <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+          <span aria-hidden="true" style={{ width: 38, height: 38, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', background: col, color: '#0a0c0e', ...ms(22) }}>{icon}</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ font: "700 22px 'Barlow Condensed',sans-serif", letterSpacing: '.03em', textTransform: 'uppercase' }}>{r.type}</div>
+            <div style={{ font: "500 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>{r.nummer} · {wanneer(r.tijd)} · {doorTekst(r)}</div>
+          </div>
+          <span style={{ font: "700 12px 'JetBrains Mono',monospace", padding: '3px 7px', background: PRC[r.prioriteit], color: '#0a0c0e' }}>{r.prioriteit}</span>
+          <span style={{ font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', padding: '3px 7px', border: `1px solid ${RST[r.status]}`, color: RST[r.status] }}>{r.status}</span>
+        </div>
+        {r.bron === 'publiek' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: '1px solid #c792ea', background: 'rgba(199,146,234,.07)', fontSize: 13 }}>
+            <Icoon n={contact.icon} s={18} st={{ color: '#c792ea' }} />
+            <span style={{ flex: 1 }}>{contact.text}</span>
+          </div>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#c3cad1' }}>
+          <Icoon n="location_on" s={18} st={{ color: '#8a949e' }} />
+          {r.locatie || 'Locatie onbekend'}
+          {r.geo && (
+            <a href={`https://www.openstreetmap.org/?mlat=${r.geo.lat}&mlon=${r.geo.lng}#map=18/${r.geo.lat}/${r.geo.lng}`} target="_blank" rel="noreferrer"
+              style={{ font: "500 12px 'JetBrains Mono',monospace", color: '#f2b33d', textDecoration: 'none', marginLeft: 6 }}>
+              {r.geo.lat.toFixed(5)}, {r.geo.lng.toFixed(5)}
+            </a>
+          )}
+        </div>
+        {r.bron === 'publiek' && r.voorvalTijd && Math.abs(new Date(r.voorvalTijd).getTime() - start) > 5 * 60_000 && (
+          <div style={{ fontSize: 13, color: '#f2d64b' }}>Gebeurd: {wanneer(r.voorvalTijd)} (gemeld {wanneer(r.tijd)})</div>
+        )}
+        <div style={{ fontSize: 16, lineHeight: 1.45, textWrap: 'pretty' } as CSSProperties}>{r.tekst}</div>
+        {r.fotoIds.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            {r.fotoIds.map(f => (
+              <a key={f} href={`/api/sak/meldingen/${r.id}/fotos/${f}`} target="_blank" rel="noreferrer">
+                <img src={`/api/sak/meldingen/${r.id}/fotos/${f}`} alt="Foto bij de melding" style={{ width: 72, height: 72, objectFit: 'cover', border: '1px solid #2c343c', display: 'block' }} />
+              </a>
+            ))}
+          </div>
+        )}
+        {r.status === 'Opgelost' && r.opgelost && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', border: '1px solid #4fd18b', background: 'rgba(79,209,139,.07)', fontSize: 13 }}>
+            <Icoon n="task_alt" s={20} st={{ color: '#4fd18b' }} />
+            <span>{`Opgelost door ${r.opgelost.naam} om ${wanneer(r.opgelost.tijd)}${r.opgelost.notitie ? ': ' + r.opgelost.notitie : ''}`}</span>
+          </div>
+        )}
+        {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
+      </div>
+
+      <div style={{ padding: '0 18px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div>
+          <div style={sectiekop}>
+            <span style={sectietitel}>Tijdlijn</span>
+            {open && !r.inBehandeling && (
+              <button disabled={bezig} onClick={() => doe(() => api.behandelen(r.id))}
+                style={{ display: 'flex', alignItems: 'center', gap: 5, border: '1px solid #5cc8ff', background: 'transparent', color: '#5cc8ff', padding: '5px 10px', cursor: 'pointer', fontSize: 12 }}>
+                <Icoon n="pan_tool" s={15} />In behandeling nemen
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 1, background: '#232a31', border: '1px solid #232a31', marginBottom: 8 }}>
+            {metrics.map(([l, ts]) => (
+              <div key={l} style={{ background: '#0d1013', padding: '7px 9px', minWidth: 0 }}>
+                <div style={{ font: "700 15px 'JetBrains Mono',monospace", color: ts ? '#e6e9ec' : '#5b646d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {ts ? duur(new Date(ts).getTime() - start) : '—'}
+                </div>
+                <div style={{ fontSize: 11, color: '#8a949e' }}>{l} na</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {tl.map((e, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '44px 20px minmax(0,1fr) auto', gap: 8, alignItems: 'start', padding: '6px 0', borderBottom: '1px solid #161b20' }}>
+                <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#e6e9ec' }}>{e.time}</span>
+                <Icoon n={e.ic} s={17} st={{ color: e.c }} />
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 13 }}>{e.label}</span>
+                  <span style={{ display: 'block', fontSize: 12, color: '#8a949e', textWrap: 'pretty' } as CSSProperties}>{e.sub}</span>
+                </span>
+                <span style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#6b757f' }}>{e.rel}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {open && (
+          <div>
+            <div style={sectiekop}><span style={sectietitel}>Afhandeling</span></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, border: '1px solid #4fd18b', background: 'rgba(79,209,139,.04)' }}>
+              <textarea aria-label="Afhandeling" value={notitie} onChange={e => setNotitie(e.target.value)} rows={3} placeholder="Wat is er gedaan om de melding op te lossen?"
+                style={{ background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '8px 10px', fontSize: 14, lineHeight: 1.45, resize: 'vertical', fontFamily: 'inherit' }} />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                <span style={{ fontSize: 12, color: '#8a949e' }}>Opgelost door</span>
+                {/* Spec: keuze uit personeel. Personeel komt met Beheer; tot dan de ingelogde gebruiker. */}
+                <select value="ik" disabled style={{ background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '5px 8px', fontSize: 13, maxWidth: '100%' }}>
+                  <option value="ik">{naam}</option>
+                </select>
+                <span style={{ flex: 1 }} />
+                <button disabled={bezig || !notitie.trim()} onClick={() => doe(() => api.oplossen(r.id, notitie.trim())).then(() => setNotitie(''))}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, border: 0, background: notitie.trim() ? '#4fd18b' : '#5b646d', color: '#0a0c0e', padding: '8px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+                  <Icoon n="check_box" s={17} />Afsluiten: opgelost
+                </button>
+              </div>
+            </div>
+            {r.bron === 'publiek' && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                <button disabled={bezig} onClick={() => doe(() => api.afwijzen(r.id))}
+                  style={{ border: '1px solid #2c343c', background: 'transparent', color: '#8a949e', padding: '9px 12px', cursor: 'pointer', fontSize: 13 }}>
+                  Afwijzen
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

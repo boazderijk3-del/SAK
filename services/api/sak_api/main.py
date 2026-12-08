@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, db, klanten, publiek
+from . import auth, db, klanten, meldkamer, publiek
 
 
 @asynccontextmanager
@@ -27,6 +27,7 @@ async def levensduur(app: FastAPI):
 app = FastAPI(title="SAK API", lifespan=levensduur, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(auth.router)
 app.include_router(publiek.router)
+app.include_router(meldkamer.router)
 
 
 @app.get("/api/gezond")
