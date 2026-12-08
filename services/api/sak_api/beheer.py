@@ -35,6 +35,8 @@ def main(argv=None) -> int:
     q.add_argument("--rol", required=True, choices=["Beveiliger", "Portier", "EHBO'er", "Interventie", "Teamleider"])
     q.add_argument("--post", default="")
     q.add_argument("--uit", action="store_true", help="niet meer actief in dit project")
+    t = sub.add_parser("testploeg", help="maak testmedewerkers in een project (alleen om te testen)")
+    t.add_argument("--project", required=True, help="bv. minerva/sine-regno")
     a = p.parse_args(argv)
 
     db.migreer()
@@ -56,6 +58,8 @@ def main(argv=None) -> int:
         _, uri = auth.nieuw_account(a.naam, a.email, w1, rollen)
         print("Account aangemaakt. Zet deze link als QR in je authenticator-app:")
         print(uri)
+    elif a.cmd == "testploeg":
+        return testploeg(a.project)
     elif a.cmd == "personeel":
         return personeel(a.email, a.project, a.rol, a.post, not a.uit)
     return 0
@@ -79,3 +83,27 @@ def personeel(email: str, project: str, rol: str, post: str, actief: bool = True
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+TESTPLOEG = [("Test Teamleider", "Teamleider", "Centrale Hal"), ("Test Beveiliger 1", "Beveiliger", "Hoofdingang / De Luifel"),
+             ("Test Beveiliger 2", "Beveiliger", "Grotezaal"), ("Test EHBO", "EHBO'er", "Garderobe")]
+
+
+def testploeg(project: str) -> int:
+    """Vier testmedewerkers met een willekeurig wachtwoord, om uitzetten te
+    proberen voordat beheer er is. Adressen op .test: die bestaan nergens."""
+    import secrets
+    org = project.split("/")[0]
+    for naam, rol, post in TESTPLOEG:
+        email = f"{naam.lower().replace(' ', '-')}.{org}@sak.test"
+        with db.pool().connection() as con:
+            bestaat = con.execute("select 1 from auth.gebruiker where lower(email) = lower(%s)", (email,)).fetchone()
+        if bestaat:
+            print(f"{naam}: bestaat al ({email})")
+        else:
+            w = secrets.token_urlsafe(12)
+            _, uri = auth.nieuw_account(naam, email, w, {"sak": "personeel"})
+            print(f"{naam} · {rol} · {email} · wachtwoord {w}\n  {uri}")
+        if personeel(email, project, rol, post) != 0:
+            return 2
+    return 0

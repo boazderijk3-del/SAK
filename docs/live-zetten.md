@@ -34,6 +34,13 @@ webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
    krijgt een opdracht die na 180 s niet bevestigd is. Personeel komt na het
    inloggen direct op `/sak/mobiel` en kan niet in de meldkamer.
 
+   Alleen om te testen, vier testmedewerkers in één keer (wachtwoorden en
+   tweestapslinks worden getoond):
+
+   ```bash
+   python -m sak_api.beheer testploeg --project minerva/sine-regno
+   ```
+
 `/api/gezond` raakt de database echt; Render gebruikt hem als gezondheidscheck.
 
 ## Een meldpagina voor een klant

@@ -187,6 +187,25 @@ def afwijzen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         return _detail(con, mid)
 
 
+class Notitie(BaseModel):
+    tekst: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/meldingen/{mid}/notities")
+def notitie(mid: uuid.UUID, body: Notitie, g: dict = Depends(sak_gebruiker)):
+    """Extra informatie bij een melding. Alleen toevoegen, nooit wijzigen: het
+    logboek is append-only, dus een correctie is een nieuwe notitie."""
+    tekst = body.tekst.strip()
+    if not tekst:
+        raise HTTPException(422, {"fout": "Schrijf eerst iets op."})
+    with pool().connection() as con:
+        _open(con, mid)
+        _log(con, mid, g, "notitie", tekst=tekst)
+        # Ook een seintje voor andere schermen (tweede monitor, andere centralist).
+        con.execute("select pg_notify('melding', json_build_object('id', %s::text)::text)", (str(mid),))
+        return _detail(con, mid)
+
+
 @router.get("/meldingen/{mid}/fotos/{fid}")
 def foto(mid: uuid.UUID, fid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
