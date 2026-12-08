@@ -1,0 +1,347 @@
+// Beheer: personeel, inchecken en posities per evenement (voorstel beheer,
+// besloten met Boaz op 08-12-2026). Geen ontwerp in het pakket: opgebouwd uit
+// de bouwstenen van de meldkamer en het dashboard.
+//
+// Regels die hier zichtbaar zijn:
+// - "Wacht op rol" is goud: hier moet een mens (beheer of centralist) naar kijken.
+// - Een lege lijst zegt wat leeg betekent; een fout is een rode balk, geen leegte.
+// - Intrekken vraagt één extra klik, geen browservenster.
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever } from './api';
+
+const ms = (n: string, s: number, st: CSSProperties = {}) =>
+  <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
+const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
+const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: '#8a949e' };
+const invoer: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13, minWidth: 0 };
+const knop = (sterk = false, kleur = '#f2b33d'): CSSProperties => ({
+  border: sterk ? 0 : '1px solid #2c343c', background: sterk ? kleur : 'transparent', color: sterk ? '#0a0c0e' : '#c3cad1',
+  padding: '6px 10px', cursor: 'pointer', fontSize: 13, fontWeight: sterk ? 700 : 400, whiteSpace: 'nowrap',
+});
+const STANDKLEUR: Record<BeheerPersoon['stand'], string> = { 'Wacht op rol': '#f2b33d', Actief: '#4fd18b', Ingetrokken: '#5b646d' };
+type Filter = 'Wacht op rol' | 'Actief' | 'Ingetrokken' | 'Alles';
+
+export function Beheer() {
+  const [zoek, setZoek] = useSearchParams();
+  const [ogs, setOgs] = useState<Opdrachtgever[] | null>(null);
+  const [d, setD] = useState<B | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [melding, setMelding] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [filter, setFilter] = useState<Filter>('Alles');
+  const [intrekken, setIntrekken] = useState<{ id: string; reden: string } | null>(null);
+  const [einde, setEinde] = useState(false);
+  const [nieuw, setNieuw] = useState<{ naam: string; email: string; soort: string; rol: string }>({ naam: '', email: '', soort: 'personeel', rol: '' });
+  const [account, setAccount] = useState<(NieuwAccount & { naam: string }) | null>(null);
+  const [positie, setPositie] = useState<{ naam: string; soort: 'Post' | 'Ruimte' }>({ naam: '', soort: 'Post' });
+
+  const projecten = useMemo(() => ogs?.flatMap(o => o.projecten.map(p => ({ ...p, og: o.naam }))) ?? [], [ogs]);
+  const pid = zoek.get('project') ?? projecten[0]?.id ?? null;
+
+  useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); }, []);
+  const laad = useCallback(() => {
+    if (!pid) return;
+    beheer.overzicht(pid).then(x => { setD(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+  }, [pid]);
+  useEffect(laad, [laad]);
+  // Nieuwe aanmeldingen komen zonder seintje binnen: elke 10 s opnieuw ophalen.
+  useEffect(() => { const t = setInterval(laad, 10_000); return () => clearInterval(t); }, [laad]);
+  useEffect(() => { document.title = (d ? d.project.naam + ' · ' : '') + 'SAK · Beheer'; }, [d]);
+
+  async function doe<T>(f: () => Promise<T>, na?: (x: T) => void) {
+    setBezig(true); setMelding(null);
+    try {
+      const x = await f();
+      if (na) na(x);
+      laad();
+      setFout(null);
+      return true;
+    } catch (e) { setMelding((e as ApiFout).message); return false; }
+    finally { setBezig(false); }
+  }
+  const zetPersoneel = (x: { personeel: BeheerPersoon[] }) => setD(o => o && { ...o, personeel: x.personeel });
+
+  const wachten = d?.personeel.filter(p => p.stand === 'Wacht op rol').length ?? 0;
+  const lijst = (d?.personeel ?? []).filter(p => filter === 'Alles' || p.stand === filter);
+  const posities = d?.posities ?? [];
+  const inchecklink = d?.toegang ? `${window.location.origin}/inchecken/${d.toegang.code}` : '';
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif', display: 'flex', flexDirection: 'column' }}>
+      <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', minHeight: 52, padding: '8px 14px', borderBottom: '1px solid #232a31', background: '#0d1013' }}>
+        <a href="/" title="Wissel van programma" style={{ display: 'flex', alignItems: 'baseline', gap: 8, color: 'inherit', textDecoration: 'none' }}>
+          <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: '#f2b33d', letterSpacing: '.06em' }}>SAK</span>
+          <span style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: '#8a949e' }}>Beheer</span>
+        </a>
+        <select aria-label="Evenement" value={pid ?? ''} onChange={e => setZoek({ project: e.target.value }, { replace: true })}
+          style={{ ...invoer, maxWidth: 300 }}>
+          {projecten.map(p => <option key={p.id} value={p.id}>{p.og} · {p.naam}</option>)}
+        </select>
+        <div style={{ flex: 1 }} />
+        <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>
+          {ms('notifications', 17)}Meldkamer
+        </Link>
+      </header>
+
+      {fout && (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: '1px solid #ff5f57', color: '#ff5f57', fontSize: 13 }}>
+          {ms('error', 18)}<span style={{ color: '#e6e9ec' }}>{fout} Wat je ziet kan verouderd zijn.</span>
+        </div>
+      )}
+      {melding && (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: 'rgba(242,179,61,.1)', borderBottom: '1px solid #f2b33d', fontSize: 13 }}>
+          {ms('info', 18, { color: '#f2b33d' })}<span style={{ flex: 1 }}>{melding}</span>
+          <button onClick={() => setMelding(null)} style={knop()} aria-label="Sluit melding">Sluit</button>
+        </div>
+      )}
+
+      {!d ? (
+        <div style={{ padding: 24, color: '#8a949e' }}>{fout ? '' : projecten.length || !ogs ? 'Beheer laden…' : 'Er is nog geen actief evenement.'}</div>
+      ) : (
+        <main style={{ padding: 16, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(300px,1fr)', gap: 16, alignItems: 'start' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+            {/* Personeel */}
+            <section style={paneel} aria-label="Personeel">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ ...kop, flex: 1 }}>Personeel · {d.project.naam}</span>
+                {(['Wacht op rol', 'Actief', 'Ingetrokken', 'Alles'] as Filter[]).map(f => {
+                  const n = f === 'Alles' ? d.personeel.length : d.personeel.filter(p => p.stand === f).length;
+                  const kleur = f === 'Wacht op rol' && n > 0 ? '#f2b33d' : '#e6e9ec';
+                  return (
+                    <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}
+                      style={{ ...knop(filter === f, kleur), color: filter === f ? '#0a0c0e' : (f === 'Wacht op rol' && n > 0 ? '#f2b33d' : '#c3cad1') }}>
+                      {f} ({n})
+                    </button>
+                  );
+                })}
+              </div>
+              {wachten > 0 && filter !== 'Wacht op rol' && (
+                <div style={{ fontSize: 13, color: '#f2b33d' }}>{wachten} {wachten === 1 ? 'persoon wacht' : 'mensen wachten'} op een rol. Zonder rol krijgen ze geen opdrachten.</div>
+              )}
+              {d.personeel.length === 0 ? (
+                <div style={{ padding: 14, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 14 }}>
+                  Nog niemand in dit evenement. Laat mensen de QR-code rechts scannen, of voeg hieronder een vast account toe.
+                </div>
+              ) : lijst.length === 0 ? (
+                <div style={{ padding: 14, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 14 }}>Niemand met de stand {filter.toLowerCase()}.</div>
+              ) : (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: '#8a949e' }}>
+                      {['Naam', 'Stand', 'Rol', 'Positie', 'Gescand', ''].map(h => <th key={h} style={{ padding: '6px 6px', borderBottom: '1px solid #232a31', fontWeight: 500 }}>{h}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lijst.map(p => {
+                      const uit = p.stand === 'Ingetrokken';
+                      return (
+                        <tr key={p.id} data-persoon={p.naam} style={{ borderBottom: '1px solid #1a2026', opacity: uit ? 0.6 : 1 }}>
+                          <td style={{ padding: '7px 6px' }}>
+                            <div style={{ fontWeight: 600, fontSize: 14 }}>{p.naam}</div>
+                            <div style={{ color: '#8a949e', fontSize: 12 }}>{p.soort === 'project' ? 'Projectaccount' : p.email}</div>
+                          </td>
+                          <td style={{ padding: '7px 6px', color: STANDKLEUR[p.stand], fontWeight: 600 }}>
+                            {p.stand}
+                            {p.ingetrokken && <div style={{ color: '#8a949e', fontWeight: 400, fontSize: 12 }}>door {p.ingetrokken.naam}{p.ingetrokken.reden ? ': ' + p.ingetrokken.reden : ''}</div>}
+                          </td>
+                          <td style={{ padding: '7px 6px' }}>
+                            <select aria-label={`Rol van ${p.naam}`} disabled={bezig || uit} value={p.rol ?? ''}
+                              onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, e.target.value || null, p.positieId), zetPersoneel)}
+                              style={{ ...invoer, borderColor: p.stand === 'Wacht op rol' ? '#f2b33d' : '#2c343c', width: '100%' }}>
+                              <option value="">Kies een rol…</option>
+                              {d.rollen.map(r => <option key={r} value={r}>{r}</option>)}
+                            </select>
+                          </td>
+                          <td style={{ padding: '7px 6px' }}>
+                            <select aria-label={`Positie van ${p.naam}`} disabled={bezig || uit} value={p.positieId ?? ''}
+                              onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, p.rol, e.target.value || null), zetPersoneel)}
+                              style={{ ...invoer, width: '100%' }}>
+                              <option value="">{p.positie && !p.positieId ? p.positie : 'Geen positie'}</option>
+                              {(['Post', 'Ruimte'] as const).map(s => posities.some(x => x.soort === s) && (
+                                <optgroup key={s} label={s === 'Post' ? 'Posten' : 'Ruimtes'}>
+                                  {posities.filter(x => x.soort === s).map(x => <option key={x.id} value={x.id}>{x.naam}</option>)}
+                                </optgroup>
+                              ))}
+                            </select>
+                          </td>
+                          <td style={{ padding: '7px 6px', color: '#8a949e', whiteSpace: 'nowrap' }} title={p.laatstGescand ? wanneer(p.laatstGescand) : undefined}>
+                            {p.laatstGescand ? geleden(p.laatstGescand) : '—'}
+                          </td>
+                          <td style={{ padding: '7px 6px', textAlign: 'right' }}>
+                            {uit ? (
+                              <button disabled={bezig} onClick={() => doe(() => beheer.herstellen(d.project.id, p.id), zetPersoneel)} style={knop()}>Herstellen</button>
+                            ) : p.id === d.ik.id ? null : intrekken?.id === p.id ? (
+                              <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                                <input aria-label="Reden" placeholder="Reden (optioneel)" value={intrekken.reden} maxLength={300}
+                                  onChange={e => setIntrekken({ ...intrekken, reden: e.target.value })} style={{ ...invoer, width: 140 }} />
+                                <button disabled={bezig} style={knop(true, '#ff5f57')}
+                                  onClick={async () => { if (await doe(() => beheer.intrekken(d.project.id, p.id, intrekken.reden), zetPersoneel)) setIntrekken(null); }}>
+                                  Nu intrekken
+                                </button>
+                                <button onClick={() => setIntrekken(null)} style={knop()}>Nee</button>
+                              </div>
+                            ) : (
+                              <button disabled={bezig} onClick={() => setIntrekken({ id: p.id, reden: '' })} style={knop()}>Intrekken</button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              <div style={{ fontSize: 12, color: '#6b757f', lineHeight: 1.45 }}>
+                Intrekken werkt meteen: een projectaccount is direct uitgelogd, ook op een telefoon die al ingelogd is. Een vast account verliest alleen zijn plek in dit evenement.
+              </div>
+            </section>
+
+            {/* Vast account */}
+            <section style={paneel} aria-label="Vast account toevoegen">
+              <div style={kop}>Vast account toevoegen</div>
+              <div style={{ fontSize: 13, color: '#8a949e', lineHeight: 1.45 }}>
+                Voor vaste medewerkers, centralisten en beheerders: e-mail, wachtwoord en tweestaps. Bestaat het adres al, dan komt dat account in dit evenement.
+              </div>
+              <form onSubmit={async e => {
+                e.preventDefault();
+                const naam = nieuw.naam;
+                await doe(() => beheer.vast(d.project.id, { ...nieuw, rol: nieuw.rol || null }), x => {
+                  zetPersoneel(x);
+                  setAccount(x.nieuw ? { ...x.nieuw, naam } : null);
+                  setMelding(x.bestond ? `${naam} had al een account en staat nu in dit evenement.` : null);
+                  setNieuw({ naam: '', email: '', soort: 'personeel', rol: '' });
+                });
+              }} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.3fr) auto minmax(0,1fr) auto', gap: 6 }}>
+                <input aria-label="Naam" placeholder="Naam" value={nieuw.naam} onChange={e => setNieuw({ ...nieuw, naam: e.target.value })} style={invoer} />
+                <input aria-label="E-mail" placeholder="E-mail" type="email" value={nieuw.email} onChange={e => setNieuw({ ...nieuw, email: e.target.value })} style={invoer} />
+                <select aria-label="Soort account" value={nieuw.soort} onChange={e => setNieuw({ ...nieuw, soort: e.target.value })} style={invoer}>
+                  <option value="personeel">Personeel</option>
+                  {d.ik.rol === 'beheerder' && <option value="centralist">Centralist</option>}
+                  {d.ik.rol === 'beheerder' && <option value="beheerder">Beheerder</option>}
+                </select>
+                <select aria-label="Rol in het evenement" value={nieuw.rol} onChange={e => setNieuw({ ...nieuw, rol: e.target.value })} style={invoer}>
+                  <option value="">{nieuw.soort === 'personeel' ? 'Rol later' : 'Geen rol op de vloer'}</option>
+                  {d.rollen.map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+                <button type="submit" disabled={bezig || nieuw.naam.trim().length < 2 || !nieuw.email.includes('@')} style={knop(true)}>Toevoegen</button>
+              </form>
+              {account && (
+                <div role="status" style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: 12, border: '1px solid #f2b33d' }}>
+                  <div style={{ background: '#fff', padding: 4, flex: 'none' }} dangerouslySetInnerHTML={{ __html: account.qr }} />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, lineHeight: 1.45 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>Account voor {account.naam} staat klaar</div>
+                    <div>Tijdelijk wachtwoord: <code style={{ font: "600 14px 'JetBrains Mono',monospace", color: '#f2b33d' }}>{account.wachtwoord}</code></div>
+                    <div style={{ color: '#c3cad1' }}>Laat {account.naam} de QR scannen met een authenticator-app (tweestaps). Je ziet dit maar één keer: geef het nu door, niet via e-mail.</div>
+                    <button onClick={() => setAccount(null)} style={{ ...knop(), alignSelf: 'flex-start' }}>Doorgegeven, sluiten</button>
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+            {/* Inchecken */}
+            <section style={paneel} aria-label="Inchecken">
+              <div style={kop}>Inchecken</div>
+              {!d.toegang ? (
+                <>
+                  <div style={{ fontSize: 13, color: '#8a949e', lineHeight: 1.45 }}>Nog geen dienstcode. Maak er een, dan kunnen mensen zich met hun telefoon aanmelden.</div>
+                  <button disabled={bezig} onClick={() => doe(() => beheer.toegang(d.project.id, { open: true }))} style={{ ...knop(true), alignSelf: 'flex-start' }}>Dienstcode maken</button>
+                </>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span data-dienstcode style={{ font: "700 26px 'JetBrains Mono',monospace", letterSpacing: '.12em', color: '#f2b33d' }}>{d.toegang.code}</span>
+                    <span style={{ flex: 1 }} />
+                    <span style={{ fontSize: 13, fontWeight: 600, color: d.toegang.open ? '#4fd18b' : '#ff5f57' }}>{d.toegang.open ? 'Aanmelden open' : 'Aanmelden dicht'}</span>
+                  </div>
+                  <img src={beheer.qrAdres(d.project.id, d.toegang.code)} alt={`QR-code voor ${inchecklink}`}
+                    style={{ width: 200, height: 200, background: '#fff', alignSelf: 'center', opacity: d.toegang.open ? 1 : 0.4 }} />
+                  <div style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e', wordBreak: 'break-all', textAlign: 'center' }}>{inchecklink}</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <button disabled={bezig} onClick={() => doe(() => beheer.toegang(d.project.id, { open: !d.toegang!.open }))} style={knop()}>
+                      {d.toegang.open ? 'Aanmelden dicht' : 'Aanmelden open'}
+                    </button>
+                    <button disabled={bezig} onClick={() => doe(() => beheer.toegang(d.project.id, { nieuweCode: true }))} style={knop()}>Nieuwe code</button>
+                    <a href={beheer.qrAdres(d.project.id, d.toegang.code)} target="_blank" rel="noreferrer" style={{ ...knop(), textDecoration: 'none' }}>QR los openen</a>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#6b757f', lineHeight: 1.45 }}>
+                    Nieuwe code: de oude QR werkt niet meer. Wie al is aangemeld komt met de nieuwe code en zijn eigen pincode weer binnen.
+                  </div>
+                  <div style={{ borderTop: '1px solid #232a31', paddingTop: 10 }}>
+                    {einde ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ fontSize: 13, color: '#ff5f57' }}>Alle projectaccounts van dit evenement intrekken en aanmelden dichtzetten?</div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button disabled={bezig} style={knop(true, '#ff5f57')}
+                            onClick={() => doe(() => beheer.allesIntrekken(d.project.id), x => { setEinde(false); setMelding(`${x.ingetrokken} projectaccounts ingetrokken.`); })}>
+                            Ja, alles intrekken
+                          </button>
+                          <button onClick={() => setEinde(false)} style={knop()}>Nee</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button onClick={() => setEinde(true)} style={knop()}>Einde project: alle projectaccounts intrekken</button>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+
+            {/* Posities */}
+            <section style={paneel} aria-label="Posities">
+              <div style={kop}>Posities en ruimtes</div>
+              {posities.length === 0 && (
+                <div style={{ fontSize: 13, color: '#8a949e' }}>Nog geen posities. Voeg ze toe, of neem de plekken van de meldpagina over.</div>
+              )}
+              {(['Post', 'Ruimte'] as const).map(s => posities.some(x => x.soort === s) && (
+                <div key={s} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ fontSize: 12, color: '#8a949e' }}>{s === 'Post' ? 'Posten' : 'Ruimtes'}</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {posities.filter(x => x.soort === s).map(x => (
+                      <span key={x.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid #2c343c', padding: '2px 4px 2px 8px', fontSize: 12 }}>
+                        {x.naam}
+                        <button aria-label={`${x.naam} verwijderen`} disabled={bezig} onClick={() => doe(() => beheer.positieWeg(d.project.id, x.id), setD)}
+                          style={{ border: 0, background: 'transparent', color: '#8a949e', cursor: 'pointer', padding: 0, display: 'flex' }}>{ms('close', 14)}</button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <form onSubmit={async e => { e.preventDefault(); if (await doe(() => beheer.positie(d.project.id, positie.naam, positie.soort), setD)) setPositie({ ...positie, naam: '' }); }}
+                style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 6 }}>
+                <input aria-label="Nieuwe positie" placeholder="Bijv. Hoofdingang" value={positie.naam} maxLength={80}
+                  onChange={e => setPositie({ ...positie, naam: e.target.value })} style={invoer} />
+                <select aria-label="Soort positie" value={positie.soort} onChange={e => setPositie({ ...positie, soort: e.target.value as 'Post' | 'Ruimte' })} style={invoer}>
+                  <option value="Post">Post</option><option value="Ruimte">Ruimte</option>
+                </select>
+                <button type="submit" disabled={bezig || !positie.naam.trim()} style={knop(true)}>Toevoegen</button>
+              </form>
+              <button disabled={bezig} onClick={() => doe(() => beheer.positiesVanMeldpagina(d.project.id), setD)} style={{ ...knop(), alignSelf: 'flex-start' }}>
+                Plekken van de meldpagina overnemen
+              </button>
+            </section>
+
+            {/* Scanlog */}
+            <section style={paneel} aria-label="Scanlog">
+              <div style={kop}>Wie scande wanneer</div>
+              {d.scans.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#8a949e' }}>Nog niemand gescand.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', maxHeight: 320, overflowY: 'auto' }}>
+                  {d.scans.map((s, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 10, padding: '4px 0', borderBottom: '1px solid #1a2026', fontSize: 13 }}>
+                      <span style={{ font: "500 12px 'JetBrains Mono',monospace", color: '#8a949e', width: 44 }}>{tijd(s.tijd)}</span>
+                      <span style={{ flex: 1 }}>{s.naam}</span>
+                      <span style={{ color: s.soort === 'aangemeld' ? '#f2b33d' : '#8a949e' }}>{s.soort === 'aangemeld' ? 'Aangemeld' : 'Ingecheckt'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </main>
+      )}
+    </div>
+  );
+}

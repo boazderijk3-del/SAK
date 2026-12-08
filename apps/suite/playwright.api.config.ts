@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
 const py = process.env.SAK_PYTHON ?? '.venv/bin/python';
 export default defineConfig({
   testDir: './e2e-api',
+  // Eén database voor alle bestanden, en sommige tests zetten gedeelde stand terug: na elkaar.
+  workers: 1,
   use: {
     ...devices['Desktop Chrome'],
     ...(process.env.CHROMIUM_PAD ? { launchOptions: { executablePath: process.env.CHROMIUM_PAD } } : { channel: 'chrome' }),

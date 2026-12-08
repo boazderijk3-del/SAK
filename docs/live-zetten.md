@@ -21,16 +21,25 @@ webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
    voer het `secret=` deel handmatig in je authenticator-app in, of zet de link
    om naar een QR-code.
 
-4. Personeel (beveiligers, EHBO, teamleider) krijgt een eigen account met
-   `--rol sak=personeel`, en wordt daarna in het project gezet:
+4. Personeel regel je in **Beheer** (`/sak/beheer`, voor beheerder en
+   centralist): maak een dienstcode, laat mensen de QR scannen (naam + pincode
+   van 5 cijfers), en geef ze een rol en een positie. Vaste medewerkers voeg je
+   daar toe met hun e-mail. Intrekken werkt direct.
+
+   Rollen op het account: `beheerder`, `centralist`, `personeel`. Een account
+   met de oude rol `meldkamer` is bij migratie 008 `beheerder` geworden.
+
+   Vanaf de opdrachtregel kan het ook nog:
 
    ```bash
    python -m sak_api.beheer nieuw-account --naam "Eva Jansen" --email eva@... --rol sak=personeel
    python -m sak_api.beheer personeel --email eva@... --project minerva/sine-regno \
-       --rol "EHBO'er" --post Garderobe
+       --rol EHBO --post Garderobe
    ```
 
-   Rollen: Beveiliger, Portier, EHBO'er, Interventie, Teamleider. De teamleider
+   Rollen in een project: Teamleider, Beveiliger, Evenementen Beveiliger,
+   Horeca Portier, Support, EHBO, Hondengeleider Surveillance Hond,
+   Hondengeleider Speurhond. De teamleider
    krijgt een opdracht die na 180 s niet bevestigd is. Personeel komt na het
    inloggen direct op `/sak/mobiel` en kan niet in de meldkamer.
 

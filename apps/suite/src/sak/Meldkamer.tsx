@@ -147,6 +147,10 @@ export function Meldkamer() {
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
             <Icoon n="dashboard" s={19} /><span>Dashboard</span>
           </Link>
+          <Link to={'/sak/beheer' + (isProject ? `?project=${keuze}` : '')}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+            <Icoon n="badge" s={19} /><span>Beheer</span>
+          </Link>
           <div style={{ flex: 1 }} />
           {projectPad && (
             <a href={projectPad} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: 12, textDecoration: 'none', color: '#8a949e' }}>
@@ -263,6 +267,16 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         `${l.door ?? ''}${l.details.via && l.details.via !== 'app' ? ' · via ' + String(l.details.via) : ''}`],
       'opdracht.doorgezet': ['priority_high', '#ff5f57', `Niet bevestigd: ${String(l.details.titel ?? '')}`,
         l.details.teamleider ? `Doorgezet naar teamleider ${String(l.details.teamleider)}` : 'Geen teamleider in dit project'],
+      'opdracht.teruggezet': ['undo', '#e6e9ec', `Teruggezet naar ${String(l.details.naar ?? '')}: ${String(l.details.titel ?? '')}`,
+        `${l.door ?? ''} · was ${String(l.details.van ?? '')}${l.details.verzoek ? ' · op verzoek van ' + String(l.details.verzoek) : ''}`],
+      'opdracht.herverdeeld': ['swap_horiz', '#f2d64b', `Herverdeeld: ${String(l.details.titel ?? '')}`,
+        `${l.door ?? ''} → ${((l.details.aan as string[] | undefined) ?? []).join(', ')}`],
+      'opdracht.ingetrokken': ['cancel', '#5b646d', `Ingetrokken: ${String(l.details.titel ?? '')}`, l.door ?? ''],
+      'opdracht.terugzetverzoek': ['help', '#f2b33d', `Verzoek terug naar ${String(l.details.naar ?? '')}: ${String(l.details.titel ?? '')}`,
+        `${l.door ?? ''}${l.details.reden ? ': ' + String(l.details.reden) : ''}`],
+      'opdracht.verzoek_afgewezen': ['block', '#8a949e', `Verzoek afgewezen: ${String(l.details.titel ?? '')}`, l.door ?? ''],
+      'opdracht.persoon_ingetrokken': ['person_off', '#ff5f57', `${String(l.details.wie ?? '')} ingetrokken`,
+        `Stond op: ${String(l.details.titel ?? '')}. Zet de opdracht opnieuw uit.`],
     };
     const [ic, c, label, sub] = map[l.actie] ?? ['info', '#8a949e', l.actie, l.door ?? ''];
     const ts = new Date(l.tijd).getTime();

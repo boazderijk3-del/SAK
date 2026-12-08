@@ -60,7 +60,7 @@ def _zet_koekje(response: Response, request: Request, token: str, duur: timedelt
 
 
 def gebruiker_publiek(r: dict) -> dict:
-    return {"naam": r["naam"], "email": r["email"], "rollen": r["rollen"],
+    return {"naam": r["naam"], "email": r["email"], "rollen": r["rollen"], "soort": r.get("soort", "vast"),
             "wachtwoordGewijzigd": r["wachtwoord_gewijzigd"].isoformat() if r.get("wachtwoord_gewijzigd") else None}
 
 
@@ -113,7 +113,7 @@ def inloggen(body: Inlog, request: Request, response: Response):
                 pass
             _audit(con, None, "inloggen.onbekend", ip)
             _weiger(con, 401, FOUT)
-        if g["geblokkeerd_tot"] and g["geblokkeerd_tot"] > nu():
+        if g["ingetrokken"] or (g["geblokkeerd_tot"] and g["geblokkeerd_tot"] > nu()):
             # Zelfde melding als een fout wachtwoord: een blokkade verraadt
             # anders dat het adres bestaat.
             _audit(con, g["id"], "inloggen.geblokkeerd", ip)
@@ -184,8 +184,8 @@ def huidige_gebruiker(sak_sessie: str | None) -> dict | None:
         r = con.execute("update auth.sessie s set laatst_actief = now()"
                         " from auth.gebruiker g"
                         " where s.token_hash = %s and s.stap = 'klaar' and s.verloopt > now()"
-                        "   and g.id = s.gebruiker_id"
-                        " returning g.id, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd",
+                        "   and g.id = s.gebruiker_id and g.ingetrokken is null"
+                        " returning g.id, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd, g.soort, g.project_id",
                         (_hash_token(sak_sessie),)).fetchone()
     return r
 

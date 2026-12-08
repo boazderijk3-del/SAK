@@ -25,8 +25,8 @@ test('PC · uitzetten, ontvangen, onderweg; na de termijn naar de teamleider', a
   test.setTimeout(90_000);
   python(`from sak_api.db import pool
 with pool().connection() as c: c.execute("update sak.personeel set actief = false")`);
-  const mk = maakAccount('Sam Centralist', 'Centralist');
-  const eva = maakAccount('Eva Jansen', 'personeel'); inProject(eva.email, "EHBO'er", 'Garderobe');
+  const mk = maakAccount('Sam Centralist', 'centralist');
+  const eva = maakAccount('Eva Jansen', 'personeel'); inProject(eva.email, 'EHBO', 'Garderobe');
   const tl = maakAccount('Sanne de Vries', 'personeel'); inProject(tl.email, 'Teamleider', 'Centrale Hal');
 
   const kenmerk = 'e2e ' + randomUUID().slice(0, 6);
@@ -85,4 +85,23 @@ with pool().connection() as c: c.execute("update sak.opdracht set uitgezet_op = 
   await kaart.getByRole('button', { name: 'Bevestigd via portofoon' }).click();
   await expect(page.getByText('Ontvangen door Sanne de Vries via portofoon (teamleider)')).toBeVisible({ timeout: 5000 });
   await expect(evaP.getByRole('alertdialog')).toBeHidden({ timeout: 5000 });
+
+  // 5 · de teamleider vraagt terugzetten; alleen de centralist doet het (Boaz, 08-12-2026)
+  const evaKaart = evaP.locator('div').filter({ has: evaP.getByText('EHBO naar de biljartzaal', { exact: true }) })
+    .filter({ has: evaP.getByRole('button', { name: 'Afgerond' }) }).last();
+  await evaKaart.getByRole('button', { name: 'Afgerond' }).click();
+  const teamkaart = tlP.locator('[data-teamopdracht]').filter({ hasText: 'EHBO naar de biljartzaal' }).first();
+  await expect(teamkaart).toContainText('Afgerond', { timeout: 5000 });
+  await teamkaart.getByRole('button', { name: 'Terugzetten vragen' }).click();
+  await teamkaart.getByRole('button', { name: 'Onderweg' }).click();
+  await teamkaart.getByLabel('Reden').fill('patiënt nog niet overgedragen');
+  await teamkaart.getByRole('button', { name: 'Vraag de centralist' }).click();
+  await expect(teamkaart).toContainText('ligt bij de centralist');
+  const verzoek = page.getByRole('alert').filter({ hasText: 'Sanne de Vries vraagt terug te zetten naar Onderweg' });
+  await expect(verzoek).toBeVisible({ timeout: 5000 });
+  if (process.env.SCHERMAFDRUK_MAP) await page.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/meldkamer-verzoek.png' });
+  await verzoek.getByRole('button', { name: 'Terugzetten naar Onderweg' }).click();
+  await expect(verzoek).toBeHidden();
+  await expect(page.getByText(/Teruggezet naar Onderweg/)).toBeVisible();
+  await expect(evaKaart.getByRole('button', { name: 'Onderweg' })).toHaveAttribute('aria-pressed', 'true', { timeout: 5000 });
 });

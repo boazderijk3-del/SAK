@@ -3,7 +3,7 @@
 Er is nog geen beheerscherm voor accounts (dat is SAK M1). Tot die tijd:
 
   python -m sak_api.beheer nieuw-account --naam "Boaz de Rijk" --email boaz@... \
-      --rol sak=meldkamer --rol phylax=onderzoeker
+      --rol sak=beheerder --rol phylax=onderzoeker
 
 Personeel (beveiligers, EHBO, teamleider) maak je als account met
 `--rol sak=personeel` en zet je daarna in een project:
@@ -32,7 +32,7 @@ def main(argv=None) -> int:
     q = sub.add_parser("personeel", help="zet een account in een project (of pas rol/post aan)")
     q.add_argument("--email", required=True)
     q.add_argument("--project", required=True, help="opdrachtgever/project, bv. minerva/sine-regno")
-    q.add_argument("--rol", required=True, choices=["Beveiliger", "Portier", "EHBO'er", "Interventie", "Teamleider"])
+    q.add_argument("--rol", required=True, choices=["Beveiliger", "EHBO", "Teamleider", "Evenementen Beveiliger", "Horeca Portier", "Support", "Hondengeleider Surveillance Hond", "Hondengeleider Speurhond"])
     q.add_argument("--post", default="")
     q.add_argument("--uit", action="store_true", help="niet meer actief in dit project")
     t = sub.add_parser("testploeg", help="maak testmedewerkers in een project (alleen om te testen)")
@@ -86,7 +86,7 @@ if __name__ == "__main__":
 
 
 TESTPLOEG = [("Test Teamleider", "Teamleider", "Centrale Hal"), ("Test Beveiliger 1", "Beveiliger", "Hoofdingang / De Luifel"),
-             ("Test Beveiliger 2", "Beveiliger", "Grotezaal"), ("Test EHBO", "EHBO'er", "Garderobe")]
+             ("Test Beveiliger 2", "Beveiliger", "Grotezaal"), ("Test EHBO", "EHBO", "Garderobe")]
 
 
 def testploeg(project: str) -> int:

@@ -20,7 +20,7 @@ export type MeldingDetail = Melding & {
   opdrachten: Opdracht[];
   serverTijd: string;
 };
-export type OpdrachtStatus = 'Uitgezet' | 'Ontvangen' | 'Onderweg' | 'Ter plaatse' | 'Afgerond';
+export type OpdrachtStatus = 'Uitgezet' | 'Ontvangen' | 'Onderweg' | 'Ter plaatse' | 'Afgerond' | 'Ingetrokken';
 export type Opdracht = {
   id: string; meldingId: string; projectId: string; titel: string; status: OpdrachtStatus;
   tijden: Partial<Record<OpdrachtStatus, string>>;
@@ -28,6 +28,8 @@ export type Opdracht = {
   ontvangen: { naam: string; tijd: string; via: string } | null;
   uitgezetDoor: string; uitgezetOp: string; termijnS: number;
   doorgezetOp: string | null; doorgezetNaar: { id: string; naam: string } | null;
+  /** Een teamleider vraagt de centralist om terug te zetten. */
+  verzoek: { id: string; naam: string; tijd: string; status: OpdrachtStatus; reden: string } | null;
 };
 export type Categorie = { sleutel: string; naam: string; icoon: string; type: string; prioriteit: string };
 export type Telling = { tijd: string; in: number; uit: number; binnen: number; door: string | null };
@@ -44,6 +46,21 @@ export type Dashboard = {
 };
 export type Personeelslid = { id: string; naam: string; rol: string; post: string; status: string; opdracht: string | null };
 export type Opdrachtgever = { id: string; naam: string; projecten: { id: string; naam: string; pad: string }[] };
+
+export type BeheerPersoon = {
+  id: string; naam: string; email: string | null; soort: 'vast' | 'project'; rol: string | null;
+  positieId: string | null; positie: string; stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
+  ingetrokken: { naam: string; tijd: string; reden: string } | null; aangemeld: string; laatstGescand: string | null;
+};
+export type Positie = { id: string; naam: string; soort: 'Post' | 'Ruimte' };
+export type Beheer = {
+  project: { id: string; naam: string; opdrachtgever: string };
+  ik: { id: string; rol: 'beheerder' | 'centralist' };
+  toegang: { code: string; open: boolean } | null;
+  rollen: string[]; personeel: BeheerPersoon[]; posities: Positie[];
+  scans: { tijd: string; soort: 'aangemeld' | 'ingecheckt'; naam: string }[];
+};
+export type NieuwAccount = { wachtwoord: string; otpauth: string; qr: string };
 
 export class ApiFout extends Error {
   status: number;
@@ -87,6 +104,38 @@ export const api = {
     vraag<{ id: string }>('/api/sak/registraties', { method: 'POST', body: JSON.stringify(r) }),
   opdrachtStatus: (opdracht: string, status: OpdrachtStatus) =>
     vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+  herverdelen: (opdracht: string, toegewezen: string[]) =>
+    vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/toewijzen`, { method: 'POST', body: JSON.stringify({ toegewezen }) }),
+  opdrachtIntrekken: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/intrekken`, { method: 'POST' }),
+  verzoekAfwijzen: (opdracht: string) => vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/verzoek/afwijzen`, { method: 'POST' }),
+};
+
+const B = (pid: string) => `/api/sak/beheer/${pid}`;
+const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+export const beheer = {
+  overzicht: (pid: string) => vraag<Beheer>(B(pid)),
+  toegang: (pid: string, b: { open?: boolean; nieuweCode?: boolean }) => vraag<{ code: string; open: boolean }>(`${B(pid)}/toegang`, post(b)),
+  qrAdres: (pid: string, code: string) => `${B(pid)}/qr.svg?c=${code}`,
+  plaatsen: (pid: string, gid: string, rol: string | null, positieId: string | null) =>
+    vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}`, { method: 'PUT', body: JSON.stringify({ rol, positieId }) }),
+  intrekken: (pid: string, gid: string, reden: string) =>
+    vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/intrekken`, post({ reden })),
+  herstellen: (pid: string, gid: string) => vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/herstellen`, post()),
+  allesIntrekken: (pid: string) =>
+    vraag<{ ingetrokken: number; personeel: BeheerPersoon[] }>(`${B(pid)}/projectaccounts/intrekken`, post()),
+  vast: (pid: string, b: { naam: string; email: string; soort: string; rol: string | null }) =>
+    vraag<{ bestond: boolean; nieuw: NieuwAccount | null; personeel: BeheerPersoon[] }>(`${B(pid)}/vast`, post(b)),
+  positie: (pid: string, naam: string, soort: string) => vraag<Beheer>(`${B(pid)}/posities`, post({ naam, soort })),
+  positiesVanMeldpagina: (pid: string) => vraag<Beheer>(`${B(pid)}/posities/van-meldpagina`, post()),
+  positieWeg: (pid: string, id: string) => vraag<Beheer>(`${B(pid)}/posities/${id}`, { method: 'DELETE' }),
+};
+
+export const inchecken = {
+  info: (code: string) => vraag<{ project: string; opdrachtgever: string; open: boolean }>(`/api/inchecken/${encodeURIComponent(code)}`),
+  aanmelden: (code: string, naam: string, pincode: string) =>
+    vraag<{ ok: true }>(`/api/inchecken/${encodeURIComponent(code)}/aanmelden`, post({ naam, pincode })),
+  inloggen: (code: string, naam: string, pincode: string) =>
+    vraag<{ ok: true }>(`/api/inchecken/${encodeURIComponent(code)}/inloggen`, post({ naam, pincode })),
 };
 
 /** m:ss, zoals de klok op het toestel (08-…). */
@@ -115,6 +164,8 @@ export function useStroom(opMelding: () => void, adres = '/api/sak/stroom', soor
       es.addEventListener('hallo', () => { levend(); cb.current(); });
       es.addEventListener('hartslag', levend);
       es.addEventListener(soort, () => { levend(); cb.current(); });
+      // De server sluit de stroom als de toegang is ingetrokken: haal op, dan ziet het scherm dat.
+      es.addEventListener('uitgelogd', () => cb.current());
       es.onerror = () => setVerbonden(false);
     };
     open();

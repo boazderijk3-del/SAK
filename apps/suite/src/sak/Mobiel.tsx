@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { useSessie } from '../sessie/sessie';
 import { ApiFout, mmss, tijd, useStroom, type OpdrachtStatus } from './api';
 import { mobiel, type Ik, type MijnStand, type MobielOpdracht } from './mobiel-api';
-import { TSC } from './Uitzetten';
+import { TSC, VOLGORDE } from './Uitzetten';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -22,14 +22,25 @@ export function Mobiel() {
   const [ik, setIk] = useState<Ik | null>(null);
   const [stand, setStand] = useState<MijnStand | null>(null);
   const [fout, setFout] = useState<string | null>(null);
+  const [geenToegang, setGeenToegang] = useState(false);
+  const [vraag, setVraag] = useState<{ id: string; status: OpdrachtStatus | null; reden: string } | null>(null);
   const [bezig, setBezig] = useState(false);
   const [nu, setNu] = useState(Date.now());
 
+  const weg = (e: ApiFout) => { if (e.status === 401 || e.status === 403) setGeenToegang(true); setFout(e.message); };
   const laad = useCallback(() => {
-    mobiel.stand().then(s => { setStand(s); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+    mobiel.stand().then(s => { setStand(s); setFout(null); }).catch(weg);
   }, []);
   const verbonden = useStroom(laad, '/api/mobiel/stroom', 'opdracht');
-  useEffect(() => { mobiel.ik().then(setIk).catch((e: ApiFout) => setFout(e.message)); }, []);
+  const laadIk = useCallback(() => { mobiel.ik().then(setIk).catch(weg); }, []);
+  useEffect(laadIk, [laadIk]);
+  // Aangemeld maar nog geen rol: kijk elke 10 s of beheer hem al geplaatst heeft.
+  const wachtOpRol = ik !== null && ik.plekken.length > 0 && ik.plekken.every(p => p.rol === null);
+  useEffect(() => {
+    if (!wachtOpRol) return;
+    const t = setInterval(laadIk, 10_000);
+    return () => clearInterval(t);
+  }, [wachtOpRol, laadIk]);
   useEffect(laad, [laad]);
   useEffect(() => { const t = setInterval(() => setNu(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { document.title = 'SAK · Mobiel'; }, []);
@@ -50,6 +61,31 @@ export function Mobiel() {
   const lopend = (stand?.opdrachten ?? []).filter(o => o.status !== 'Uitgezet');
   const stuk = fout !== null || (stand !== null && !verbonden);
 
+  if (geenToegang || wachtOpRol) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#050607', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif', padding: 20 }}>
+        <div role={geenToegang ? 'alert' : 'status'} style={{ maxWidth: 400, display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center', alignItems: 'center' }}>
+          {ms(geenToegang ? 'person_off' : 'hourglass_top', 44, { color: geenToegang ? '#ff5f57' : '#f2b33d' })}
+          {geenToegang ? (
+            <>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>Geen toegang</div>
+              <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.45 }}>
+                {fout ?? 'Je toegang is ingetrokken of verlopen.'} Meld je bij de centralist. Scan daarna de QR-code van de dienst opnieuw.
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>Je bent aangemeld, {ik!.naam}</div>
+              <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.45 }}>
+                Bij {ik!.plekken[0].project}. De centralist geeft je zo een rol en een positie. Dit scherm gaat dan vanzelf verder.
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ height: '100vh', display: 'flex', justifyContent: 'center', background: '#050607', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif' }}>
       <div style={{ position: 'relative', width: '100%', maxWidth: 440, height: '100%', display: 'flex', flexDirection: 'column', background: '#0a0c0e', borderLeft: '1px solid #161b20', borderRight: '1px solid #161b20' }}>
@@ -57,7 +93,7 @@ export function Mobiel() {
           <span style={{ font: "700 18px 'JetBrains Mono',monospace", color: '#f2b33d' }}>SAK</span>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {ik?.naam ?? gebruiker?.naam}{plek ? ` · ${plek.rol}` : ''}
+              {ik?.naam ?? gebruiker?.naam}{plek?.rol ? ` · ${plek.rol}` : ''}
             </span>
             <span style={{ fontSize: 12, color: '#8a949e', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{plek?.project ?? ' '}</span>
           </div>
@@ -118,6 +154,56 @@ export function Mobiel() {
                 ))}
                 {stand.team.length <= 1 && <div style={{ padding: '12px 0', fontSize: 14, color: '#8a949e' }}>Er staat nog niemand anders in je team.</div>}
               </div>
+              {(stand.teamOpdrachten ?? []).length > 0 && (
+                <>
+                  <div style={kop}>Opdrachten van het team</div>
+                  {stand.teamOpdrachten!.map(o => {
+                    const huidig = VOLGORDE.indexOf(o.status), open = vraag?.id === o.id;
+                    return (
+                      <div key={o.id} data-teamopdracht={o.id} style={{ border: '1px solid #232a31', borderLeft: `3px solid ${TSC[o.status]}`, background: '#12161a', padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                          <span style={{ flex: 1, fontSize: 15, fontWeight: 600 }}>{o.titel}</span>
+                          <span style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: TSC[o.status] }}>{o.status}</span>
+                        </div>
+                        <div style={{ fontSize: 13, color: '#8a949e' }}>→ {o.toegewezen.map(t => t.naam).join(', ')} · {o.melding.nummer}</div>
+                        {o.verzoek ? (
+                          <div style={{ fontSize: 13, color: '#f2b33d' }}>Verzoek naar {o.verzoek.status} ligt bij de centralist.</div>
+                        ) : huidig > 0 && !open ? (
+                          <button onClick={() => setVraag({ id: o.id, status: null, reden: '' })}
+                            style={{ alignSelf: 'flex-start', minHeight: 44, border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '0 12px', cursor: 'pointer', fontSize: 14 }}>
+                            Terugzetten vragen
+                          </button>
+                        ) : null}
+                        {open && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div style={{ fontSize: 13, color: '#8a949e' }}>Terug naar:</div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                              {VOLGORDE.slice(0, huidig).map(v => (
+                                <button key={v} aria-pressed={vraag.status === v} onClick={() => setVraag({ ...vraag, status: v })}
+                                  style={{ minHeight: 44, padding: '0 12px', border: `2px solid ${vraag.status === v ? TSC[v] : '#2c343c'}`, background: vraag.status === v ? TSC[v] : 'transparent', color: vraag.status === v ? '#0a0c0e' : '#e6e9ec', cursor: 'pointer', fontSize: 14 }}>
+                                  {v}
+                                </button>
+                              ))}
+                            </div>
+                            <input aria-label="Reden" value={vraag.reden} maxLength={500} placeholder="Waarom? (optioneel)"
+                              onChange={e => setVraag({ ...vraag, reden: e.target.value })}
+                              style={{ width: '100%', minWidth: 0, minHeight: 44, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '0 10px', fontSize: 15 }} />
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button disabled={bezig || !vraag.status}
+                                onClick={async () => { await doe(() => mobiel.terugzetverzoek(o.id, vraag.status!, vraag.reden)); setVraag(null); }}
+                                style={{ flex: 1, minHeight: 48, border: 0, background: vraag.status ? '#f2b33d' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                                Vraag de centralist
+                              </button>
+                              <button onClick={() => setVraag(null)}
+                                style={{ minHeight: 48, padding: '0 14px', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer' }}>Annuleer</button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
             </div>
           )}
 

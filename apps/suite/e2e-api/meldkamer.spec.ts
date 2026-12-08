@@ -5,7 +5,7 @@ import { inloggen, maakAccount } from './helpers';
 // Meldkamer M1: een publieke melding komt live binnen, wordt aangenomen en
 // afgesloten, en een dode verbinding ziet er NIET uit als een lege lijst.
 test('M1 · publieke melding live binnen, aannemen, afsluiten; dode stroom is geen leegte', async ({ page, request }) => {
-  await inloggen(page, maakAccount('Sam Centralist', 'Centralist'), '/sak/meldkamer');
+  await inloggen(page, maakAccount('Sam Centralist', 'centralist'), '/sak/meldkamer');
   await expect(page).toHaveURL(/\/sak\/meldkamer/);
   await expect(page.getByRole('link', { name: 'SAK Meldkamer' })).toBeVisible();
   await page.waitForTimeout(500);   // de stroom is open ("hallo") voor de melding verstuurd wordt

@@ -9,6 +9,8 @@ import { useSessie } from './sessie/sessie';
 import { Meldkamer } from './sak/Meldkamer';
 import { Mobiel } from './sak/Mobiel';
 import { Dashboard } from './sak/Dashboard';
+import { Beheer } from './sak/Beheer';
+import { Inchecken } from './sak/Inchecken';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
  *  en na het inloggen terug op DIE url. De bestemming gaat mee in de
@@ -50,7 +52,11 @@ export function App() {
         <Route path="/sak/meldkamer" element={<Meldkamer />} />
         <Route path="/sak/mobiel" element={<Mobiel />} />
         <Route path="/sak/dashboard" element={<Dashboard />} />
+        <Route path="/sak/beheer" element={<Beheer />} />
       </Route>
+      {/* Openbaar: hier maakt iemand juist zijn account aan. */}
+      <Route path="/inchecken" element={<Inchecken />} />
+      <Route path="/inchecken/:code" element={<Inchecken />} />
       {/* Een onbekende URL is geen reden voor een leeg scherm. */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -5,7 +5,7 @@ import { inloggen, maakAccount } from './helpers';
 // Evenementendashboard: telling doorgeven, registreren met categorie, en een
 // publieke melding die live bij "Laatste meldingen" en "via de website" verschijnt.
 test('dashboard · telling, registreren, live melding', async ({ page, request }) => {
-  await inloggen(page, maakAccount('Sam Centralist', 'Centralist'), '/sak/meldkamer');
+  await inloggen(page, maakAccount('Sam Centralist', 'centralist'), '/sak/meldkamer');
   await expect(page).toHaveURL(/\/sak\/meldkamer/);
   const pid = (await (await page.request.get('/api/sak/projecten')).json()).opdrachtgevers
     .flatMap((o: { projecten: { id: string; naam: string }[] }) => o.projecten).find((p: { naam: string }) => p.naam === 'Sine Regno').id;
