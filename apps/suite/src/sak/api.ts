@@ -78,6 +78,8 @@ export const api = {
     vraag<{ personeel: Personeelslid[] }>(`/api/sak/personeel?project=${project}`).then(d => d.personeel),
   uitzetten: (melding: string, o: { id: string; titel: string; toegewezen: string[] }) =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${melding}/opdrachten`, { method: 'POST', body: JSON.stringify(o) }),
+  notitie: (id: string, tekst: string) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/notities`, { method: 'POST', body: JSON.stringify({ tekst }) }),
   dashboard: (project: string) => vraag<Dashboard>(`/api/sak/dashboard/${project}`),
   telling: (project: string, totaalIn: number, totaalUit: number) =>
     vraag<Telling>('/api/sak/telling', { method: 'POST', body: JSON.stringify({ project, totaalIn, totaalUit }) }),

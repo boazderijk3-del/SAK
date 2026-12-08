@@ -165,3 +165,11 @@ def test_opdracht_bij_afgesloten_melding_verdwijnt_van_het_toestel(opzet):
     assert len(opzet["jan"].get("/api/mobiel/opdrachten").json()["opdrachten"]) == 1
     opzet["mk"].post(f"/api/sak/meldingen/{opzet['mid']}/oplossen", json={"notitie": "klaar"})
     assert opzet["jan"].get("/api/mobiel/opdrachten").json()["opdrachten"] == []
+
+
+def test_testploeg_staat_klaar_om_uit_te_zetten(app_schoon, capsys):
+    from sak_api import beheer
+    assert beheer.testploeg("minerva/sine-regno") == 0
+    assert beheer.testploeg("minerva/sine-regno") == 0     # tweede keer: bestaat al, geen fout
+    uit = capsys.readouterr().out
+    assert "Test EHBO · EHBO'er" in uit and "bestaat al" in uit

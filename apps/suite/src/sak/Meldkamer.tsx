@@ -255,6 +255,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
       opgelost: ['task_alt', '#4fd18b', 'Opgelost', `${l.door ?? ''}: ${String(l.details.notitie ?? '')}`],
       afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
+      notitie: ['sticky_note_2', '#e6e9ec', 'Notitie', `${l.door ?? ''}: ${String(l.details.tekst ?? '')}`],
       'opdracht.uitgezet': ['campaign', '#f2d64b', `Uitgezet: ${String(l.details.titel ?? '')}`,
         `${l.door ?? ''} → ${((l.details.aan as string[] | undefined) ?? []).join(', ')}`],
       'opdracht.status': [l.details.status === 'Ontvangen' ? 'mark_chat_read' : 'arrow_forward',
@@ -365,6 +366,8 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
           </div>
         </div>
 
+        <NotitieInvoer bezig={bezig} opslaan={t => doe(() => api.notitie(r.id, t))} />
+
         <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} />
 
         {open && (
@@ -398,5 +401,24 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         )}
       </div>
     </>
+  );
+}
+
+/** Extra informatie bij een melding. Komt met naam en tijd in de tijdlijn;
+ *  wijzigen kan niet (append-only), een correctie is een nieuwe notitie. */
+function NotitieInvoer({ bezig, opslaan }: { bezig: boolean; opslaan: (t: string) => Promise<void> }) {
+  const [t, setT] = useState('');
+  const bewaar = async () => { if (!t.trim()) return; await opslaan(t.trim()); setT(''); };
+  return (
+    <div style={{ display: 'flex', gap: 6, marginTop: -12 }}>
+      <input aria-label="Notitie" value={t} onChange={e => setT(e.target.value)} maxLength={2000}
+        onKeyDown={e => { if (e.key === 'Enter') bewaar(); }}
+        placeholder="Notitie toevoegen, bv. vriendin is bij haar, ambulance gebeld…"
+        style={{ flex: 1, minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 8px', fontSize: 13 }} />
+      <button disabled={bezig || !t.trim()} onClick={bewaar}
+        style={{ border: '1px solid #2c343c', background: '#151a1f', color: t.trim() ? '#e6e9ec' : '#5b646d', padding: '5px 10px', cursor: t.trim() ? 'pointer' : 'default', fontSize: 12 }}>
+        Toevoegen
+      </button>
+    </div>
   );
 }
