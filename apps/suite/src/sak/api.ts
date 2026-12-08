@@ -44,20 +44,25 @@ export type Dashboard = {
   };
   categorieen: Categorie[]; plekken: string[]; serverTijd: string;
 };
-export type Personeelslid = { id: string; naam: string; rol: string; post: string; status: string; opdracht: string | null };
+export type Personeelslid = {
+  id: string; naam: string; rol: string; post: string; groepId: string | null; groep: string | null;
+  status: string; opdracht: string | null;
+};
 export type Opdrachtgever = { id: string; naam: string; projecten: { id: string; naam: string; pad: string }[] };
 
 export type BeheerPersoon = {
   id: string; naam: string; email: string | null; soort: 'vast' | 'project'; rol: string | null;
-  positieId: string | null; positie: string; stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
+  positieId: string | null; positie: string; groepId: string | null; groep: string | null;
+  stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
   ingetrokken: { naam: string; tijd: string; reden: string } | null; aangemeld: string; laatstGescand: string | null;
 };
 export type Positie = { id: string; naam: string; soort: 'Post' | 'Ruimte' };
+export type Groep = { id: string; naam: string; leden: number; teamleiders: string[] };
 export type Beheer = {
   project: { id: string; naam: string; opdrachtgever: string };
   ik: { id: string; rol: 'beheerder' | 'centralist' };
   toegang: { code: string; open: boolean } | null;
-  rollen: string[]; personeel: BeheerPersoon[]; posities: Positie[];
+  rollen: string[]; personeel: BeheerPersoon[]; posities: Positie[]; groepen: Groep[];
   scans: { tijd: string; soort: 'aangemeld' | 'ingecheckt'; naam: string }[];
 };
 export type NieuwAccount = { wachtwoord: string; otpauth: string; qr: string };
@@ -116,8 +121,10 @@ export const beheer = {
   overzicht: (pid: string) => vraag<Beheer>(B(pid)),
   toegang: (pid: string, b: { open?: boolean; nieuweCode?: boolean }) => vraag<{ code: string; open: boolean }>(`${B(pid)}/toegang`, post(b)),
   qrAdres: (pid: string, code: string) => `${B(pid)}/qr.svg?c=${code}`,
-  plaatsen: (pid: string, gid: string, rol: string | null, positieId: string | null) =>
-    vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}`, { method: 'PUT', body: JSON.stringify({ rol, positieId }) }),
+  plaatsen: (pid: string, gid: string, p: { rol: string | null; positieId: string | null; groepId: string | null }) =>
+    vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}`, { method: 'PUT', body: JSON.stringify(p) }),
+  groep: (pid: string, naam: string) => vraag<Beheer>(`${B(pid)}/groepen`, post({ naam })),
+  groepWeg: (pid: string, id: string) => vraag<Beheer>(`${B(pid)}/groepen/${id}`, { method: 'DELETE' }),
   intrekken: (pid: string, gid: string, reden: string) =>
     vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/intrekken`, post({ reden })),
   herstellen: (pid: string, gid: string) => vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/herstellen`, post()),

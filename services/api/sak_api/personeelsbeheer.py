@@ -165,9 +165,11 @@ def _personeel(con, pid) -> list[dict]:
     rijen = con.execute("""
         select g.id, g.naam, g.email, g.soort, g.rollen->>'sak' as sakrol, g.ingetrokken,
                p.rol, p.positie_id, coalesce(pos.naam, p.post) as positie, p.actief, p.aangemeld,
+               gr.id as groep_id, gr.naam as groep,
                (select max(tijd) from sak.incheck i where i.gebruiker_id = g.id and i.project_id = p.project_id) as gescand
         from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id
         left join sak.positie pos on pos.id = p.positie_id
+        left join sak.groep gr on gr.id = p.groep_id and gr.actief
         where p.project_id = %s
         order by (g.ingetrokken is null and p.actief) desc, p.rol is null desc, g.naam""", (pid,)).fetchall()
     uit = []
@@ -176,7 +178,8 @@ def _personeel(con, pid) -> list[dict]:
                  else "Wacht op rol" if r["rol"] is None else "Actief")
         uit.append({"id": str(r["id"]), "naam": r["naam"], "email": r["email"], "soort": r["soort"],
                     "rol": r["rol"], "positieId": str(r["positie_id"]) if r["positie_id"] else None,
-                    "positie": r["positie"] or "", "stand": stand, "ingetrokken": r["ingetrokken"],
+                    "positie": r["positie"] or "", "stand": stand,
+                    "groepId": str(r["groep_id"]) if r["groep_id"] else None, "groep": r["groep"], "ingetrokken": r["ingetrokken"],
                     "aangemeld": r["aangemeld"].isoformat(),
                     "laatstGescand": r["gescand"].isoformat() if r["gescand"] else None})
     return uit
@@ -189,6 +192,12 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(beheer_gebruiker)):
         t = con.execute("select code, open from sak.toegang where project_id = %s", (pid,)).fetchone()
         posities = con.execute("select id, naam, soort from sak.positie where project_id = %s and actief"
                                " order by soort, lower(naam)", (pid,)).fetchall()
+        groepen = con.execute(
+            "select gr.id, gr.naam, count(p.gebruiker_id) filter (where p.actief) as leden,"
+            " coalesce(array_agg(g.naam order by g.naam) filter (where p.actief and p.rol = 'Teamleider'), '{}') as teamleiders"
+            " from sak.groep gr left join sak.personeel p on p.groep_id = gr.id and p.project_id = gr.project_id"
+            " left join auth.gebruiker g on g.id = p.gebruiker_id"
+            " where gr.project_id = %s and gr.actief group by gr.id order by lower(gr.naam)", (pid,)).fetchall()
         scans = con.execute("select i.tijd, i.soort, g.naam from sak.incheck i join auth.gebruiker g on g.id = i.gebruiker_id"
                             " where i.project_id = %s order by i.tijd desc limit 300", (pid,)).fetchall()
         return {
@@ -198,6 +207,8 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(beheer_gebruiker)):
             "rollen": ROLLEN,
             "personeel": _personeel(con, pid),
             "posities": [{"id": str(x["id"]), "naam": x["naam"], "soort": x["soort"]} for x in posities],
+            "groepen": [{"id": str(x["id"]), "naam": x["naam"], "leden": x["leden"], "teamleiders": x["teamleiders"]}
+                        for x in groepen],
             "scans": [{"tijd": s["tijd"].isoformat(), "soort": s["soort"], "naam": s["naam"]} for s in scans],
         }
 
@@ -249,6 +260,7 @@ def _basis(request: Request) -> str:
 class Plaatsing(BaseModel):
     rol: str | None = None
     positieId: uuid.UUID | None = None
+    groepId: uuid.UUID | None = None
 
 
 @router.put("/api/sak/beheer/{pid}/personeel/{gid}")
@@ -263,10 +275,14 @@ def plaatsen(pid: uuid.UUID, gid: uuid.UUID, body: Plaatsing, request: Request, 
         if body.positieId and not con.execute("select 1 from sak.positie where id = %s and project_id = %s and actief",
                                               (body.positieId, pid)).fetchone():
             raise HTTPException(422, {"fout": "Deze positie bestaat niet (meer)."})
-        con.execute("update sak.personeel set rol = %s, positie_id = %s where project_id = %s and gebruiker_id = %s",
-                    (body.rol, body.positieId, pid, gid))
+        if body.groepId and not con.execute("select 1 from sak.groep where id = %s and project_id = %s and actief",
+                                            (body.groepId, pid)).fetchone():
+            raise HTTPException(422, {"fout": "Deze groep bestaat niet (meer)."})
+        con.execute("update sak.personeel set rol = %s, positie_id = %s, groep_id = %s"
+                    " where project_id = %s and gebruiker_id = %s", (body.rol, body.positieId, body.groepId, pid, gid))
         _audit(con, g["id"], "beheer.plaatsing", _ip(request), project=str(pid), wie=str(gid),
-               rol=body.rol, positie=str(body.positieId) if body.positieId else None)
+               rol=body.rol, positie=str(body.positieId) if body.positieId else None,
+               groep=str(body.groepId) if body.groepId else None)
         return {"personeel": _personeel(con, pid)}
 
 
@@ -435,4 +451,35 @@ def positie_weg(pid: uuid.UUID, posid: uuid.UUID, request: Request, g: dict = De
         if not n:
             raise HTTPException(404, {"fout": "Deze positie bestaat niet."})
         _audit(con, g["id"], "beheer.positie_weg", _ip(request), project=str(pid), positie=str(posid))
+    return overzicht(pid, g)
+
+
+class Groep(BaseModel):
+    naam: str = Field(min_length=1, max_length=60)
+
+
+@router.post("/api/sak/beheer/{pid}/groepen")
+def groep_toevoegen(pid: uuid.UUID, body: Groep, request: Request, g: dict = Depends(beheer_gebruiker)):
+    naam = _naam(body.naam)
+    if not naam:
+        raise HTTPException(422, {"fout": "Geef de groep een naam."})
+    with pool().connection() as con:
+        _project(con, pid)
+        if con.execute("select 1 from sak.groep where project_id = %s and lower(naam) = lower(%s) and actief",
+                       (pid, naam)).fetchone():
+            raise HTTPException(409, {"fout": "Deze groep bestaat al."})
+        con.execute("insert into sak.groep (id, project_id, naam) values (%s, %s, %s)", (uuid.uuid4(), pid, naam))
+        _audit(con, g["id"], "beheer.groep", _ip(request), project=str(pid), naam=naam)
+    return overzicht(pid, g)
+
+
+@router.delete("/api/sak/beheer/{pid}/groepen/{grid}")
+def groep_weg(pid: uuid.UUID, grid: uuid.UUID, request: Request, g: dict = Depends(beheer_gebruiker)):
+    """De leden staan daarna zonder groep; hun opdrachten en het logboek blijven."""
+    with pool().connection() as con:
+        n = con.execute("update sak.groep set actief = false where id = %s and project_id = %s", (grid, pid)).rowcount
+        if not n:
+            raise HTTPException(404, {"fout": "Deze groep bestaat niet."})
+        con.execute("update sak.personeel set groep_id = null where groep_id = %s", (grid,))
+        _audit(con, g["id"], "beheer.groep_weg", _ip(request), project=str(pid), groep=str(grid))
     return overzicht(pid, g)

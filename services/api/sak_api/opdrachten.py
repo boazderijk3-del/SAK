@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from .auth import huidige_gebruiker
 from .db import database_url, pool
 from . import meldkamer
-from .meldkamer import _detail, _log, sak_gebruiker
+from .meldkamer import MELDKAMER as MELDKAMER_ROLLEN, _detail, _log, sak_gebruiker, sak_rol
 
 router = APIRouter()
 
@@ -95,13 +95,17 @@ def personeel_lijst(project: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         return {"personeel": _team(con, project)}
 
 
-def _team(con, project) -> list[dict]:
+def _team(con, project, groep=None) -> list[dict]:
+    """Wie een opdracht kan krijgen. Met `groep`: alleen die groep (voor de teamleider)."""
     # Alleen wie een rol heeft: een aanmelding zonder rol kan nog geen opdracht krijgen.
     rijen = con.execute(
-        "select p.gebruiker_id, g.naam, p.rol, coalesce(pos.naam, p.post) as post from sak.personeel p"
-        " join auth.gebruiker g on g.id = p.gebruiker_id left join sak.positie pos on pos.id = p.positie_id"
+        "select p.gebruiker_id, g.naam, p.rol, coalesce(pos.naam, p.post) as post, p.groep_id, gr.naam as groep"
+        " from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
+        " left join sak.positie pos on pos.id = p.positie_id"
+        " left join sak.groep gr on gr.id = p.groep_id and gr.actief"
         " where p.project_id = %s and p.actief and p.rol is not null and g.ingetrokken is null"
-        " order by p.rol = 'Teamleider' desc, g.naam", (project,)).fetchall()
+        "   and (%s::uuid is null or p.groep_id = %s)"
+        " order by p.rol = 'Teamleider' desc, g.naam", (project, groep, groep)).fetchall()
     open_ = con.execute(
         "select id, titel, status, toegewezen, doorgezet_op from sak.opdracht"
         " where project_id = %s and status not in ('Afgerond', 'Ingetrokken') order by uitgezet_op", (project,)).fetchall()
@@ -115,6 +119,7 @@ def _team(con, project) -> list[dict]:
             status = "Niet bevestigd" if (o["status"] == "Uitgezet" and o["doorgezet_op"]) else o["status"]
             taak = o["titel"]
         uit.append({"id": str(r["gebruiker_id"]), "naam": r["naam"], "rol": r["rol"], "post": r["post"],
+                    "groepId": str(r["groep_id"]) if r["groep"] else None, "groep": r["groep"],
                     "status": status, "opdracht": taak})
     return uit
 
@@ -263,8 +268,10 @@ def personeel_gebruiker(sak_sessie: str | None = Cookie(default=None)) -> dict:
         raise HTTPException(401, {"fout": "Log opnieuw in."})
     with pool().connection() as con:
         plekken = con.execute(
-            "select p.project_id, p.rol, coalesce(pos.naam, p.post) as post, pr.naam as project from sak.personeel p"
+            "select p.project_id, p.rol, coalesce(pos.naam, p.post) as post, pr.naam as project,"
+            " gr.id as groep_id, gr.naam as groep from sak.personeel p"
             " join ssot.project pr on pr.id = p.project_id left join sak.positie pos on pos.id = p.positie_id"
+            " left join sak.groep gr on gr.id = p.groep_id and gr.actief"
             " where p.gebruiker_id = %s and p.actief order by pr.naam", (g["id"],)).fetchall()
     if not plekken:
         raise HTTPException(403, {"fout": "Je staat in geen enkel project als personeel."})
@@ -280,16 +287,39 @@ def _teamleider_van(g) -> list:
     return [p["project_id"] for p in g["plekken"] if p["rol"] == "Teamleider"]
 
 
+def _leden(con, g) -> set:
+    """Over wie deze teamleider gaat: zijn groep, of (zonder groep) het hele project."""
+    leden = set()
+    for p in g["plekken"]:
+        if p["rol"] == "Teamleider":
+            leden |= {uuid.UUID(x["id"]) for x in _team(con, p["project_id"], p["groep_id"])}
+    return leden
+
+
+def _als_teamleider(con, g, oid) -> dict:
+    """De opdracht hoort bij zijn groep (of is naar hem doorgezet). Anders 403."""
+    r = con.execute("select * from sak.opdracht where id = %s", (oid,)).fetchone()
+    if r is None or r["project_id"] not in _projecten(g):
+        raise HTTPException(404, {"fout": "Deze opdracht bestaat niet."})
+    if r["project_id"] not in _teamleider_van(g):
+        raise HTTPException(403, {"fout": "Alleen een teamleider kan dit."})
+    if r["doorgezet_naar"] != g["id"] and not (set(r["toegewezen"]) & _leden(con, g)):
+        raise HTTPException(403, {"fout": "Deze opdracht hoort niet bij jouw groep."})
+    return r
+
+
 @router.get("/api/mobiel/ik")
 def ik(g: dict = Depends(personeel_gebruiker)):
     with pool().connection() as con:
         uit = []
         for p in g["plekken"]:
+            # De teamleider van de eigen groep, anders de eerste van het project.
             tl = con.execute("select g.naam from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
                              " where p.project_id = %s and p.rol = 'Teamleider' and p.actief"
-                             " order by g.naam limit 1", (p["project_id"],)).fetchone()
+                             " order by p.groep_id is not distinct from %s desc, g.naam limit 1",
+                             (p["project_id"], p["groep_id"])).fetchone()
             uit.append({"projectId": str(p["project_id"]), "project": p["project"], "rol": p["rol"],
-                        "post": p["post"], "teamleider": tl["naam"] if tl else None})
+                        "post": p["post"], "groep": p["groep"], "teamleider": tl["naam"] if tl else None})
     return {"id": str(g["id"]), "naam": g["naam"], "plekken": uit}
 
 
@@ -300,7 +330,14 @@ def _mobiel_opdracht(con, r, namen) -> dict:
                     (r["melding_id"],)).fetchone()
     d["melding"] = {"nummer": f"M-{m['nummer']:04d}", "type": m["type"], "prioriteit": m["prioriteit"],
                     "locatie": m["locatie"], "tekst": m["tekst"]}
+    d["vanCentralist"] = _van_centralist(con, r)
     return d
+
+
+def _van_centralist(con, r) -> bool:
+    """Uitgezet door beheerder of centralist: dan blijft hij van hen (centralist is waarheid)."""
+    rol = con.execute("select rollen->>'sak' as rol from auth.gebruiker where id = %s", (r["uitgezet_door"],)).fetchone()
+    return sak_rol({"rollen": {"sak": rol["rol"]}} if rol else {}) in MELDKAMER_ROLLEN
 
 
 # Is de melding afgesloten (opgelost of afgewezen), dan hoort een opdracht die
@@ -317,21 +354,23 @@ def mijn_opdrachten(g: dict = Depends(personeel_gebruiker)):
             " where %s = any(o.toegewezen) and o.status not in ('Afgerond', 'Ingetrokken') and o.project_id = any(%s)"
             f" and {MELDING_OPEN} order by o.uitgezet_op", (g["id"], _projecten(g))).fetchall()
         tl_projecten = _teamleider_van(g)
+        leden = list(_leden(con, g)) if tl_projecten else []
         niet_bevestigd = con.execute(
             "select o.* from sak.opdracht o join sak.melding m on m.id = o.melding_id"
             " where o.status = 'Uitgezet' and o.doorgezet_op is not null and o.project_id = any(%s)"
-            f" and {MELDING_OPEN} order by o.uitgezet_op", (tl_projecten,)).fetchall() if tl_projecten else []
+            "   and (o.doorgezet_naar = %s or o.toegewezen && %s::uuid[])"
+            f" and {MELDING_OPEN} order by o.uitgezet_op", (tl_projecten, g["id"], leden)).fetchall() if tl_projecten else []
         # Voor de teamleider: wat zijn team nu doet, plus wat het laatste half
         # uur is afgerond. Daar kan hij om terugzetten vragen; doen kan alleen
         # de centralist.
         lopend = con.execute(
             "select o.* from sak.opdracht o join sak.melding m on m.id = o.melding_id"
-            " where o.project_id = any(%s) and o.status <> 'Ingetrokken'"
+            " where o.project_id = any(%s) and o.status <> 'Ingetrokken' and o.toegewezen && %s::uuid[]"
             "   and (o.status <> 'Afgerond' or (o.tijden->>'Afgerond')::timestamptz > now() - interval '30 minutes')"
-            f"  and {MELDING_OPEN} order by o.uitgezet_op desc", (tl_projecten,)).fetchall() if tl_projecten else []
+            f"  and {MELDING_OPEN} order by o.uitgezet_op desc", (tl_projecten, leden)).fetchall() if tl_projecten else []
         ids = {x for r in [*mijn, *niet_bevestigd, *lopend] for x in [*r["toegewezen"], r["uitgezet_door"], r["doorgezet_naar"]] if x}
         namen = _naam_lijst(con, ids)
-        team = [lid for p in tl_projecten for lid in _team(con, p)]
+        team = [lid for p in g["plekken"] if p["rol"] == "Teamleider" for lid in _team(con, p["project_id"], p["groep_id"])]
         return {
             "opdrachten": [_mobiel_opdracht(con, r, namen) for r in mijn],
             "nietBevestigd": [_mobiel_opdracht(con, r, namen) for r in niet_bevestigd],
@@ -362,9 +401,7 @@ def status_personeel(oid: uuid.UUID, body: Status, g: dict = Depends(personeel_g
 def bevestigd_via_portofoon(oid: uuid.UUID, g: dict = Depends(personeel_gebruiker)):
     """Teamleider: de opdracht is via de portofoon bevestigd."""
     with pool().connection() as con:
-        r = _eigen(con, oid, g)
-        if r["project_id"] not in _teamleider_van(g):
-            raise HTTPException(403, {"fout": "Alleen de teamleider kan dit bevestigen."})
+        _als_teamleider(con, g, oid)
         _zet_status(con, oid, "Ontvangen", g, "portofoon (teamleider)")
     return mijn_opdrachten(g)
 
@@ -373,9 +410,7 @@ def bevestigd_via_portofoon(oid: uuid.UUID, g: dict = Depends(personeel_gebruike
 def overnemen(oid: uuid.UUID, g: dict = Depends(personeel_gebruiker)):
     """Teamleider: voegt zichzelf toe en zet hem op Ontvangen."""
     with pool().connection() as con:
-        r = _eigen(con, oid, g)
-        if r["project_id"] not in _teamleider_van(g):
-            raise HTTPException(403, {"fout": "Alleen de teamleider kan overnemen."})
+        _als_teamleider(con, g, oid)
         con.execute("update sak.opdracht set toegewezen = array_append(toegewezen, %s)"
                     " where id = %s and not (%s = any(toegewezen))", (g["id"], oid, g["id"]))
         _zet_status(con, oid, "Ontvangen", g, "overgenomen door teamleider")
@@ -392,9 +427,10 @@ def terugzetverzoek(oid: uuid.UUID, body: Verzoek, g: dict = Depends(personeel_g
     """Teamleider: vraag de centralist om een opdracht terug te zetten. Zelf
     terugzetten kan hij niet (Boaz, 2026-12-08: alleen de centralist)."""
     with pool().connection() as con:
-        r = _eigen(con, oid, g)
-        if r["project_id"] not in _teamleider_van(g):
+        _eigen(con, oid, g)
+        if not _teamleider_van(g):
             raise HTTPException(403, {"fout": "Alleen een teamleider kan om terugzetten vragen."})
+        _als_teamleider(con, g, oid)
         o = con.execute("select * from sak.opdracht where id = %s for update", (oid,)).fetchone()
         if o["status"] not in VOLGORDE or body.status not in VOLGORDE \
                 or VOLGORDE.index(body.status) >= VOLGORDE.index(o["status"]):
@@ -404,6 +440,80 @@ def terugzetverzoek(oid: uuid.UUID, body: Verzoek, g: dict = Depends(personeel_g
                     (json.dumps(verzoek), oid))
         _log(con, o["melding_id"], g, "opdracht.terugzetverzoek", opdracht=str(oid), titel=o["titel"],
              van=o["status"], naar=body.status, reden=verzoek["reden"])
+    return mijn_opdrachten(g)
+
+
+class Taak(BaseModel):
+    id: uuid.UUID            # van de opdracht; het toestel maakt hem (opnieuw versturen = dezelfde)
+    meldingId: uuid.UUID
+    titel: str = Field(min_length=1, max_length=200)
+    locatie: str = Field(default="", max_length=200)
+    toegewezen: list[uuid.UUID] = Field(min_length=1, max_length=20)
+
+
+def _binnen_groep(con, g, project, wie: list) -> None:
+    leden = {uuid.UUID(x["id"]) for p in g["plekken"] if p["rol"] == "Teamleider" and p["project_id"] == project
+             for x in _team(con, project, p["groep_id"])}
+    if not set(wie) <= leden:
+        raise HTTPException(422, {"fout": "Je kunt alleen uitzetten naar mensen in je eigen groep."})
+
+
+@router.post("/api/mobiel/taken")
+def taak_uitzetten(body: Taak, g: dict = Depends(personeel_gebruiker)):
+    """Teamleider: een taak voor zijn groep (Boaz, 2026-12-08). Wordt een melding
+    van een medewerker, soort Taak (grijs in de meldkamer), meteen in behandeling
+    bij hem; de meldkamer ziet hem dus ook."""
+    titel = body.titel.strip()
+    if not titel:
+        raise HTTPException(422, {"fout": "Schrijf op wat de taak is."})
+    projecten = _teamleider_van(g)
+    if not projecten:
+        raise HTTPException(403, {"fout": "Alleen een teamleider kan taken uitzetten."})
+    project = projecten[0]
+    wie = list(dict.fromkeys(body.toegewezen))
+    with pool().connection() as con:
+        _binnen_groep(con, g, project, wie)
+        og = con.execute("select opdrachtgever_id from ssot.project where id = %s", (project,)).fetchone()["opdrachtgever_id"]
+        nieuw = con.execute(
+            "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
+            " type, prioriteit, locatie, tekst, status, in_behandeling)"
+            " values (%s, %s, %s, now(), 'medewerker', 'taak', 'club', %s, 'Taak', 'P3', %s, %s, 'In behandeling',"
+            "         jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now()))"
+            " on conflict (id) do nothing returning id",
+            (body.meldingId, og, project, g["id"], body.locatie.strip(), titel, str(g["id"]), g["naam"])).fetchone()
+        if nieuw:
+            _log(con, body.meldingId, g, "binnengekomen", taak=True)
+            _log(con, body.meldingId, g, "in_behandeling")
+        o = con.execute(
+            "insert into sak.opdracht (id, melding_id, project_id, titel, toegewezen, tijden, uitgezet_door)"
+            " values (%s, %s, %s, %s, %s, jsonb_build_object('Uitgezet', now()), %s)"
+            " on conflict (id) do nothing returning id",
+            (body.id, body.meldingId, project, titel, wie, g["id"])).fetchone()
+        if o:
+            namen = _naam_lijst(con, wie)
+            _log(con, body.meldingId, g, "opdracht.uitgezet", opdracht=str(body.id), titel=titel,
+                 aan=[namen[str(w)] for w in wie])
+    return mijn_opdrachten(g)
+
+
+@router.post("/api/mobiel/opdrachten/{oid}/herverdelen")
+def herverdelen_teamleider(oid: uuid.UUID, body: Toewijzen, g: dict = Depends(personeel_gebruiker)):
+    """Teamleider: binnen zijn groep herverdelen. Niet wat de centralist uitzette:
+    de centralist is de waarheid en overrulet alles."""
+    with pool().connection() as con:
+        r = _als_teamleider(con, g, oid)
+        if _van_centralist(con, r):
+            raise HTTPException(403, {"fout": "Deze opdracht komt van de centralist. Vraag de centralist om te herverdelen."})
+        if r["status"] in DICHT:
+            raise HTTPException(409, {"fout": f"Deze opdracht is al {r['status'].lower()}."})
+        wie = list(dict.fromkeys(body.toegewezen))
+        _binnen_groep(con, g, r["project_id"], wie)
+        con.execute("update sak.opdracht set toegewezen = %s, status = 'Uitgezet', ontvangen = null, verzoek = null,"
+                    " tijden = jsonb_build_object('Uitgezet', now()), uitgezet_op = now(),"
+                    " doorgezet_op = null, doorgezet_naar = null where id = %s", (wie, oid))
+        namen = _naam_lijst(con, [*wie, *r["toegewezen"]])
+        _log(con, r["melding_id"], g, "opdracht.herverdeeld", opdracht=str(oid), titel=r["titel"],
+             van=[namen.get(str(w), "onbekend") for w in r["toegewezen"]], aan=[namen[str(w)] for w in wie])
     return mijn_opdrachten(g)
 
 
@@ -448,9 +558,13 @@ def doorzetten() -> list[dict]:
               for update skip locked)
             update sak.opdracht o set doorgezet_op = now(), doorgezet_naar = (
                 select p.gebruiker_id from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id
-                where p.project_id = o.project_id and p.rol = 'Teamleider' and p.actief
+                where p.project_id = o.project_id and p.rol = 'Teamleider' and p.actief and g.ingetrokken is null
                   and not (p.gebruiker_id = any(o.toegewezen))
-                order by g.naam limit 1)
+                -- Eerst de teamleider van de groep van wie hem kreeg (09_groepen).
+                order by p.groep_id is not null and p.groep_id in (
+                    select q.groep_id from sak.personeel q
+                    where q.project_id = o.project_id and q.gebruiker_id = any(o.toegewezen)) desc,
+                  g.naam limit 1)
             from te_laat where o.id = te_laat.id
             returning o.id, o.melding_id, o.titel, o.doorgezet_naar""").fetchall()
         for r in rijen:

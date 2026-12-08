@@ -10,6 +10,7 @@ import { useSessie } from '../sessie/sessie';
 import { ApiFout, mmss, tijd, useStroom, type OpdrachtStatus } from './api';
 import { mobiel, type Ik, type MijnStand, type MobielOpdracht } from './mobiel-api';
 import { TSC, VOLGORDE } from './Uitzetten';
+import { uuid7 } from './uuid7';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -23,6 +24,8 @@ export function Mobiel() {
   const [stand, setStand] = useState<MijnStand | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [geenToegang, setGeenToegang] = useState(false);
+  const [taak, setTaak] = useState<{ titel: string; locatie: string; aan: string[] } | null>(null);
+  const [verdeel, setVerdeel] = useState<{ id: string; aan: string[] } | null>(null);
   const [vraag, setVraag] = useState<{ id: string; status: OpdrachtStatus | null; reden: string } | null>(null);
   const [bezig, setBezig] = useState(false);
   const [nu, setNu] = useState(Date.now());
@@ -116,7 +119,49 @@ export function Mobiel() {
         <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
           {stand?.team && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={kop}>Mijn team</div>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <span style={{ ...kop, flex: 1 }}>Mijn team{plek?.groep ? ` · ${plek.groep}` : ''}</span>
+                {!taak && (
+                  <button onClick={() => setTaak({ titel: '', locatie: '', aan: [] })}
+                    style={{ minHeight: 40, border: '1px solid #f2b33d', background: 'transparent', color: '#f2b33d', padding: '0 12px', cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
+                    + Taak uitzetten
+                  </button>
+                )}
+              </div>
+              {taak && (
+                <form aria-label="Taak uitzetten" onSubmit={async e => {
+                  e.preventDefault();
+                  await doe(() => mobiel.taak({ id: uuid7(), meldingId: uuid7(), titel: taak.titel, locatie: taak.locatie, toegewezen: taak.aan }));
+                  setTaak(null);
+                }} style={{ border: '1px dashed #f2b33d', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <input aria-label="Taak" placeholder="Wat moet er gebeuren?" value={taak.titel} maxLength={200}
+                    onChange={e => setTaak({ ...taak, titel: e.target.value })}
+                    style={{ width: '100%', minWidth: 0, minHeight: 48, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '0 10px', fontSize: 16 }} />
+                  <input aria-label="Waar" placeholder="Waar? (optioneel)" value={taak.locatie} maxLength={200}
+                    onChange={e => setTaak({ ...taak, locatie: e.target.value })}
+                    style={{ width: '100%', minWidth: 0, minHeight: 44, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '0 10px', fontSize: 15 }} />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {stand.team.map(t => {
+                      const on = taak.aan.includes(t.id);
+                      return (
+                        <button type="button" key={t.id} aria-pressed={on} onClick={() => setTaak({ ...taak, aan: on ? taak.aan.filter(x => x !== t.id) : [...taak.aan, t.id] })}
+                          style={{ minHeight: 44, padding: '0 12px', border: `2px solid ${on ? '#f2b33d' : '#2c343c'}`, background: on ? '#f2b33d' : 'transparent', color: on ? '#0a0c0e' : '#e6e9ec', cursor: 'pointer', fontSize: 14 }}>
+                          {t.id === ik?.id ? 'Ikzelf' : t.naam}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="submit" disabled={bezig || !taak.titel.trim() || !taak.aan.length}
+                      style={{ flex: 1, minHeight: 48, border: 0, background: taak.titel.trim() && taak.aan.length ? '#f2b33d' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                      Uitzetten
+                    </button>
+                    <button type="button" onClick={() => setTaak(null)}
+                      style={{ minHeight: 48, padding: '0 14px', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer' }}>Annuleer</button>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#8a949e' }}>Geef het ook door via de portofoon. De meldkamer ziet de taak ook.</div>
+                </form>
+              )}
               {stand.nietBevestigd.map(e => (
                 <div key={e.id} style={{ border: '2px solid #ff5f57', background: 'rgba(255,95,87,.08)', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -166,6 +211,36 @@ export function Mobiel() {
                           <span style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: TSC[o.status] }}>{o.status}</span>
                         </div>
                         <div style={{ fontSize: 13, color: '#8a949e' }}>→ {o.toegewezen.map(t => t.naam).join(', ')} · {o.melding.nummer}</div>
+                        {!o.vanCentralist && o.status !== 'Afgerond' && verdeel?.id !== o.id && (
+                          <button onClick={() => setVerdeel({ id: o.id, aan: o.toegewezen.map(t => t.id) })}
+                            style={{ alignSelf: 'flex-start', minHeight: 44, border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '0 12px', cursor: 'pointer', fontSize: 14 }}>
+                            Herverdelen
+                          </button>
+                        )}
+                        {verdeel?.id === o.id && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                              {(stand.team ?? []).map(t => {
+                                const on = verdeel.aan.includes(t.id);
+                                return (
+                                  <button key={t.id} aria-pressed={on} onClick={() => setVerdeel({ ...verdeel, aan: on ? verdeel.aan.filter(x => x !== t.id) : [...verdeel.aan, t.id] })}
+                                    style={{ minHeight: 44, padding: '0 12px', border: `2px solid ${on ? '#f2b33d' : '#2c343c'}`, background: on ? '#f2b33d' : 'transparent', color: on ? '#0a0c0e' : '#e6e9ec', cursor: 'pointer', fontSize: 14 }}>
+                                    {t.id === ik?.id ? 'Ikzelf' : t.naam}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button disabled={bezig || !verdeel.aan.length}
+                                onClick={async () => { await doe(() => mobiel.herverdelen(o.id, verdeel.aan)); setVerdeel(null); }}
+                                style={{ flex: 1, minHeight: 48, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                                Opnieuw uitzetten
+                              </button>
+                              <button onClick={() => setVerdeel(null)}
+                                style={{ minHeight: 48, padding: '0 14px', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer' }}>Annuleer</button>
+                            </div>
+                          </div>
+                        )}
                         {o.verzoek ? (
                           <div style={{ fontSize: 13, color: '#f2b33d' }}>Verzoek naar {o.verzoek.status} ligt bij de centralist.</div>
                         ) : huidig > 0 && !open ? (
@@ -254,7 +329,10 @@ export function Mobiel() {
                   <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>{ack.melding.nummer} · van {ack.uitgezetDoor} · {tijd(ack.uitgezetOp)}</div>
                     <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.15, textWrap: 'pretty' } as CSSProperties}>{ack.titel}</div>
-                    <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.4 }}>{ack.melding.tekst}</div>
+                    {/* Bij een taak van de teamleider is de tekst de titel: niet twee keer. */}
+                    {ack.melding.tekst && ack.melding.tekst !== ack.titel && (
+                      <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.4 }}>{ack.melding.tekst}</div>
+                    )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16 }}>
                       {ms('location_on', 22, { color: '#f2b33d' })}{ack.melding.locatie || 'Locatie onbekend'}
                     </div>

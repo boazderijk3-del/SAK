@@ -25,7 +25,8 @@ const TY: Record<string, [string, string]> = {
 const PRC: Record<string, string> = { P1: '#ff5f57', P2: '#ff9f43', P3: '#4fd18b' };
 const NEUTRAAL = '#c9d1d9';
 /** De kleur van de rand links: medisch is altijd blauw, anders de prioriteit. */
-const randKleur = (m: { type: string; prioriteit: string }) => m.type === 'Onwel' ? MEDISCH : PRC[m.prioriteit];
+// Blauw blijft medisch, taken zijn grijs (Boaz, 08-12-2026).
+const randKleur = (m: { type: string; prioriteit: string }) => m.type === 'Onwel' ? MEDISCH : m.type === 'Taak' ? '#8a949e' : PRC[m.prioriteit];
 const RST: Record<string, string> = {
   Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d',
 };

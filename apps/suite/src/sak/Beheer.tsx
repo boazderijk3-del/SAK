@@ -35,6 +35,7 @@ export function Beheer() {
   const [nieuw, setNieuw] = useState<{ naam: string; email: string; soort: string; rol: string }>({ naam: '', email: '', soort: 'personeel', rol: '' });
   const [account, setAccount] = useState<(NieuwAccount & { naam: string }) | null>(null);
   const [positie, setPositie] = useState<{ naam: string; soort: 'Post' | 'Ruimte' }>({ naam: '', soort: 'Post' });
+  const [groepNaam, setGroepNaam] = useState('');
 
   const projecten = useMemo(() => ogs?.flatMap(o => o.projecten.map(p => ({ ...p, og: o.naam }))) ?? [], [ogs]);
   const pid = zoek.get('project') ?? projecten[0]?.id ?? null;
@@ -61,6 +62,7 @@ export function Beheer() {
     finally { setBezig(false); }
   }
   const zetPersoneel = (x: { personeel: BeheerPersoon[] }) => setD(o => o && { ...o, personeel: x.personeel });
+  const plek = (p: BeheerPersoon) => ({ rol: p.rol, positieId: p.positieId, groepId: p.groepId });
 
   const wachten = d?.personeel.filter(p => p.stand === 'Wacht op rol').length ?? 0;
   const lijst = (d?.personeel ?? []).filter(p => filter === 'Alles' || p.stand === filter);
@@ -129,7 +131,7 @@ export function Beheer() {
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: '#8a949e' }}>
-                      {['Naam', 'Stand', 'Rol', 'Positie', 'Gescand', ''].map(h => <th key={h} style={{ padding: '6px 6px', borderBottom: '1px solid #232a31', fontWeight: 500 }}>{h}</th>)}
+                      {['Naam', 'Stand', 'Rol', 'Groep', 'Positie', 'Gescand', ''].map(h => <th key={h} style={{ padding: '6px 6px', borderBottom: '1px solid #232a31', fontWeight: 500 }}>{h}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -147,15 +149,23 @@ export function Beheer() {
                           </td>
                           <td style={{ padding: '7px 6px' }}>
                             <select aria-label={`Rol van ${p.naam}`} disabled={bezig || uit} value={p.rol ?? ''}
-                              onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, e.target.value || null, p.positieId), zetPersoneel)}
+                              onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, { ...plek(p), rol: e.target.value || null }), zetPersoneel)}
                               style={{ ...invoer, borderColor: p.stand === 'Wacht op rol' ? '#f2b33d' : '#2c343c', width: '100%' }}>
                               <option value="">Kies een rol…</option>
                               {d.rollen.map(r => <option key={r} value={r}>{r}</option>)}
                             </select>
                           </td>
                           <td style={{ padding: '7px 6px' }}>
+                            <select aria-label={`Groep van ${p.naam}`} disabled={bezig || uit} value={p.groepId ?? ''}
+                              onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, { ...plek(p), groepId: e.target.value || null }), zetPersoneel)}
+                              style={{ ...invoer, width: '100%' }}>
+                              <option value="">Geen groep</option>
+                              {d.groepen.map(x => <option key={x.id} value={x.id}>{x.naam}</option>)}
+                            </select>
+                          </td>
+                          <td style={{ padding: '7px 6px' }}>
                             <select aria-label={`Positie van ${p.naam}`} disabled={bezig || uit} value={p.positieId ?? ''}
-                              onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, p.rol, e.target.value || null), zetPersoneel)}
+                              onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, { ...plek(p), positieId: e.target.value || null }), zetPersoneel)}
                               style={{ ...invoer, width: '100%' }}>
                               <option value="">{p.positie && !p.positieId ? p.positie : 'Geen positie'}</option>
                               {(['Post', 'Ruimte'] as const).map(s => posities.some(x => x.soort === s) && (
@@ -286,6 +296,34 @@ export function Beheer() {
                   </div>
                 </>
               )}
+            </section>
+
+            {/* Groepen */}
+            <section style={paneel} aria-label="Groepen">
+              <div style={kop}>Groepen</div>
+              <div style={{ fontSize: 12, color: '#6b757f', lineHeight: 1.45 }}>
+                Een teamleider zet uit binnen zijn eigen groep; de centralist overal. Niet bevestigd na 3 minuten gaat naar de teamleider van de groep.
+              </div>
+              {d.groepen.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#8a949e' }}>Nog geen groepen. Zonder groep werkt een teamleider voor het hele evenement.</div>
+              ) : d.groepen.map(x => (
+                <div key={x.id} data-groep={x.naam} style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #1a2026', padding: '4px 0', fontSize: 13 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600 }}>{x.naam} <span style={{ color: '#8a949e', fontWeight: 400 }}>· {x.leden}</span></div>
+                    <div style={{ fontSize: 12, color: x.teamleiders.length ? '#8a949e' : '#f2b33d' }}>
+                      {x.teamleiders.length ? 'Teamleider: ' + x.teamleiders.join(', ') : 'Nog geen teamleider'}
+                    </div>
+                  </div>
+                  <button aria-label={`Groep ${x.naam} opheffen`} disabled={bezig} onClick={() => doe(() => beheer.groepWeg(d.project.id, x.id), setD)}
+                    style={{ border: 0, background: 'transparent', color: '#8a949e', cursor: 'pointer', display: 'flex' }}>{ms('close', 16)}</button>
+                </div>
+              ))}
+              <form onSubmit={async e => { e.preventDefault(); if (await doe(() => beheer.groep(d.project.id, groepNaam), setD)) setGroepNaam(''); }}
+                style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 6 }}>
+                <input aria-label="Nieuwe groep" placeholder="Bijv. Team Ingang" value={groepNaam} maxLength={60}
+                  onChange={e => setGroepNaam(e.target.value)} style={invoer} />
+                <button type="submit" disabled={bezig || !groepNaam.trim()} style={knop(true)}>Toevoegen</button>
+              </form>
             </section>
 
             {/* Posities */}
