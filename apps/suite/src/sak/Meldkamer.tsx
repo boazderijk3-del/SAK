@@ -9,16 +9,22 @@ import { useSearchParams } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
 import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Melding, type MeldingDetail, type Opdrachtgever } from './api';
 
+const MEDISCH = '#5cc8ff';
+// Taken (komen met uitzetten) worden grijs: #8a949e.
 const TY: Record<string, [string, string]> = {
-  Vechtpartij: ['sports_mma', '#ff5f57'], Agressie: ['report', '#ff9f43'], Onwel: ['medical_services', '#4fd18b'],
-  'Onveilige situatie': ['warning', '#f2d64b'], 'Verdachte situatie': ['visibility', '#5cc8ff'],
+  Vechtpartij: ['sports_mma', '#ff5f57'], Agressie: ['report', '#ff9f43'], Onwel: ['medical_services', MEDISCH],
+  'Onveilige situatie': ['warning', '#f2d64b'], 'Verdachte situatie': ['visibility', '#e6e9ec'],
   Diefstal: ['local_mall', '#c792ea'], Overlast: ['campaign', '#9aa4ad'], Overig: ['flag', '#9aa4ad'],
 };
-// P3 is #5cc8ff in de prototype-logica die de pixelspec voedt; 02-ontwerp.md zegt
-// "P3 grijs". Tegenstrijdig: de spec volgt het prototype, en dit staat als vraag uit.
-const PRC: Record<string, string> = { P1: '#ff5f57', P2: '#f2b33d', P3: '#5cc8ff' };
+// Kleuren besloten door Boaz (08-12-2026), in plaats van prototype en 02-ontwerp:
+// P1 rood, P2 oranje, P3 groen, medisch blauw, taken grijs. Blauw is dus
+// alleen nog voor medisch; "In behandeling" en "Verdachte situatie" zijn neutraal.
+const PRC: Record<string, string> = { P1: '#ff5f57', P2: '#ff9f43', P3: '#4fd18b' };
+const NEUTRAAL = '#c9d1d9';
+/** De kleur van de rand links: medisch is altijd blauw, anders de prioriteit. */
+const randKleur = (m: { type: string; prioriteit: string }) => m.type === 'Onwel' ? MEDISCH : PRC[m.prioriteit];
 const RST: Record<string, string> = {
-  Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': '#5cc8ff', Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d',
+  Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d',
 };
 const isOpen = (m: Melding) => m.status === 'Nieuw' || m.status === 'In behandeling';
 const MF: Record<string, [string, (m: Melding) => boolean]> = {
@@ -156,7 +162,7 @@ export function Meldkamer() {
               const [icon, col] = TY[m.type] ?? TY.Overig, on = gekozen === m.id;
               return (
                 <button key={m.id} onClick={() => zet('m', m.id)}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%', border: `1px solid ${on ? '#f2b33d' : '#232a31'}`, borderLeft: `3px solid ${PRC[m.prioriteit]}`, background: on ? 'rgba(242,179,61,.08)' : (m.status === 'Nieuw' ? 'rgba(242,214,75,.05)' : '#12161a'), color: '#e6e9ec', padding: '9px 10px', cursor: 'pointer', textAlign: 'left' }}>
+                  style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%', border: `1px solid ${on ? '#f2b33d' : '#232a31'}`, borderLeft: `3px solid ${randKleur(m)}`, background: on ? 'rgba(242,179,61,.08)' : (m.status === 'Nieuw' ? 'rgba(242,214,75,.05)' : '#12161a'), color: '#e6e9ec', padding: '9px 10px', cursor: 'pointer', textAlign: 'left' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
                     <Icoon n={icon} s={17} st={{ color: col }} />
                     <span style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.type}</span>
@@ -222,7 +228,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
   const tl = r.logboek.map(l => {
     const map: Record<string, [string, string, string, string]> = {
       binnengekomen: ['campaign', '#f2d64b', 'Melding gedaan', r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')],
-      in_behandeling: ['pan_tool', '#5cc8ff', 'In behandeling genomen', l.door ?? ''],
+      in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
       opgelost: ['task_alt', '#4fd18b', 'Opgelost', `${l.door ?? ''}: ${String(l.details.notitie ?? '')}`],
       afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
     };
@@ -295,7 +301,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
             <span style={sectietitel}>Tijdlijn</span>
             {open && !r.inBehandeling && (
               <button disabled={bezig} onClick={() => doe(() => api.behandelen(r.id))}
-                style={{ display: 'flex', alignItems: 'center', gap: 5, border: '1px solid #5cc8ff', background: 'transparent', color: '#5cc8ff', padding: '5px 10px', cursor: 'pointer', fontSize: 12 }}>
+                style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${NEUTRAAL}`, background: 'transparent', color: NEUTRAAL, padding: '5px 10px', cursor: 'pointer', fontSize: 12 }}>
                 <Icoon n="pan_tool" s={15} />In behandeling nemen
               </button>
             )}

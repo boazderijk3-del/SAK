@@ -78,3 +78,17 @@ test('een onbekende meldpagina zegt dat, en is geen lege pagina', async ({ page 
   const r = await page.request.get('/api/publiek/voorbeeld/bestaat-niet');
   expect(r.status()).toBe(404);
 });
+
+test('Minerva · 36 plekken als keuzelijst in de volgorde van Boaz, niets steekt uit', async ({ page }) => {
+  await page.goto('/minerva/sine-regno');
+  await page.getByRole('button', { name: /^Ruzie of agressie/ }).click();
+  const lijst = page.getByRole('combobox', { name: 'Plek' });
+  await expect(lijst).toBeVisible();
+  const opties = await lijst.locator('option').allTextContents();
+  expect(opties.length).toBe(37);
+  expect(opties.slice(1, 3)).toEqual(['Dakterras / Rokersruimte', 'Foyer']);
+  expect(opties.at(-1)).toBe('Trappen');
+  await lijst.selectOption('Biljartzaal');
+  await expect(page.getByPlaceholder('Of beschrijf de plek')).toHaveValue('');
+  await geenHorizontaleScroll(page);
+});

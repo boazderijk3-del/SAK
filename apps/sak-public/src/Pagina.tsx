@@ -303,7 +303,15 @@ function Formulier({ d }: { d: PaginaData }) {
                 })}
               </div>
               {place === 'club' && <>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {/* Tot acht plekken als knoppen (spec). Meer past niet op een telefoon
+                    zonder eindeloos scrollen: dan een keuzelijst, in de volgorde van de klant. */}
+                {t.plekken.length > 8 ? (
+                  <select aria-label="Plek" value={t.plekken.includes(loc) ? loc : ''} onChange={e => setLoc(e.target.value)}
+                    style={{ ...invoer, minHeight: 48, fontWeight: t.plekken.includes(loc) ? 700 : 400, color: t.plekken.includes(loc) ? k.inkt : k.hulp }}>
+                    <option value="">Kies de plek</option>
+                    {t.plekken.map(l => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                ) : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {t.plekken.map(l => {
                     const c = pick(loc === l, BLUE);
                     return (
@@ -311,8 +319,8 @@ function Formulier({ d }: { d: PaginaData }) {
                         style={{ minHeight: 44, padding: '0 14px', border: `2px solid ${c.bd}`, background: c.bg, color: c.fg, cursor: 'pointer', fontSize: 14, fontWeight: 500 }}>{l}</button>
                     );
                   })}
-                </div>
-                <input value={loc} onChange={e => setLoc(e.target.value)} placeholder="Of beschrijf de plek" style={invoer} />
+                </div>}
+                <input value={t.plekken.length > 8 && t.plekken.includes(loc) ? '' : loc} onChange={e => setLoc(e.target.value)} placeholder="Of beschrijf de plek" style={invoer} />
               </>}
               {place === 'onderweg' && <>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
