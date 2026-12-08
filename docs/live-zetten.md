@@ -100,3 +100,10 @@ niet de server. De server heeft zijn eigen tests in `services/api/tests`.
   spec heeft ook Kaart, Registers en de knop Melden; die zijn er nog niet). De
   snelle berichten zijn "Op post", "Rustig", "Begrepen" en "Druk hier": de spec
   noemt ook "Assistentie nodig" en "Pauze", maar dat zijn nu de hulpknoppen.
+- Beveiligingsrapport (`/sak/rapport?project=…`, link "Rapport" in de meldkamer):
+  samenvatting (alleen tellingen), onveilige situaties met het moment van
+  overdracht aan de organisatie, EHBO, alle meldingen met foto's, opdrachten,
+  afhandeling en logboek, personeel (aanmelden, inloggen, rol/positie/groep-
+  wissels, intrekkingen, sanitair), materiaal, telling, chat en één volledige
+  tijdlijn. Afdrukken of opslaan als PDF via de browser; de chat ook als CSV.
+  Elke keer dat het rapport wordt opgevraagd, staat in audit.log.

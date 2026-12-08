@@ -11,11 +11,13 @@ Wens van Boaz (08-12-2026), geen ontwerp in het pakket. Regels die hier gelden:
 """
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from .auth import _audit, _ip
 from .db import pool
 from .meldkamer import LIJST_VELDEN, _rij, sak_gebruiker
 
@@ -174,3 +176,42 @@ def _tel(con, body: Telling, g: dict) -> dict:
 def tel_meldkamer(body: Telling, g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
         return _tel(con, body, g)
+
+
+# ---------------------------------------------------------------- evenement
+
+class Info(BaseModel):
+    datum: str = Field(default="", max_length=10)        # JJJJ-MM-DD, eerste dag
+    einddatum: str = Field(default="", max_length=10)    # laatste dag bij een meerdaags feest
+    open: str = Field(default="", max_length=5)          # UU:MM
+    dicht: str = Field(default="", max_length=5)
+    adres: str = Field(default="", max_length=200)
+    bijzonderheden: str = Field(default="", max_length=2000)
+
+
+AMSTERDAM = ZoneInfo("Europe/Amsterdam")
+
+
+@router.put("/api/sak/dashboard/{pid}/info")
+def info_wijzigen(pid: uuid.UUID, body: Info, request: Request, g: dict = Depends(sak_gebruiker)):
+    """Datum, open/dicht en de rest zijn pas laat bekend en veranderen
+    (Boaz, 08-12-2026): de meldkamer past ze hier aan. Klant.json vult ze
+    alleen in zolang ze leeg zijn (klanten.py)."""
+    v = {k: getattr(body, k).strip() for k in Info.model_fields}
+    try:
+        dagen = [date.fromisoformat(v[k]) if v[k] else None for k in ("datum", "einddatum")]
+        tijden = [time.fromisoformat(v[k]) if v[k] else None for k in ("open", "dicht")]
+    except ValueError:
+        raise HTTPException(422, {"fout": "Datum als JJJJ-MM-DD en tijden als UU:MM."})
+    if dagen[1] and not dagen[0]:
+        raise HTTPException(422, {"fout": "Vul eerst de eerste dag in."})
+    if dagen[0] and dagen[1] and dagen[1] < dagen[0]:
+        raise HTTPException(422, {"fout": "De laatste dag ligt vóór de eerste."})
+    # Begin van de periode voor de statistiek: eerste dag + open, Nederlandse tijd.
+    v["start"] = (datetime.combine(dagen[0], tijden[0] or time(0), AMSTERDAM).isoformat() if dagen[0] else "")
+    with pool().connection() as con:
+        _project(con, pid)
+        con.execute("update ssot.project set info = %s where id = %s", (json.dumps(v), pid))
+        _audit(con, g["id"], "evenement.info", _ip(request), project=str(pid), **v)
+        con.execute("select pg_notify('melding', json_build_object('info', %s::text)::text)", (str(pid),))
+    return dashboard(pid, g)

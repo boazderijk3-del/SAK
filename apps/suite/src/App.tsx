@@ -12,6 +12,7 @@ import { Dashboard } from './sak/Dashboard';
 import { Beheer } from './sak/Beheer';
 import { Materiaal } from './sak/Materiaal';
 import { Inchecken } from './sak/Inchecken';
+import { Rapport } from './sak/Rapport';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
  *  en na het inloggen terug op DIE url. De bestemming gaat mee in de
@@ -53,6 +54,7 @@ export function App() {
         <Route path="/sak/meldkamer" element={<Meldkamer />} />
         <Route path="/sak/mobiel" element={<Mobiel />} />
         <Route path="/sak/dashboard" element={<Dashboard />} />
+        <Route path="/sak/rapport" element={<Rapport />} />
         <Route path="/sak/beheer" element={<Beheer />} />
         <Route path="/sak/materiaal" element={<Materiaal />} />
       </Route>
