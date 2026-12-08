@@ -210,16 +210,24 @@ def _mobiel_opdracht(con, r, namen) -> dict:
     return d
 
 
+# Is de melding afgesloten (opgelost of afgewezen), dan hoort een opdracht die
+# nog openstaat niet meer op het scherm van het personeel: dat zou iemand
+# laten lopen voor iets wat al klaar is. In de meldkamer blijft hij zichtbaar.
+MELDING_OPEN = "m.status in ('Nieuw', 'In behandeling')"
+
+
 @router.get("/api/mobiel/opdrachten")
 def mijn_opdrachten(g: dict = Depends(personeel_gebruiker)):
     with pool().connection() as con:
         mijn = con.execute(
-            "select * from sak.opdracht where %s = any(toegewezen) and status <> 'Afgerond'"
-            " and project_id = any(%s) order by uitgezet_op", (g["id"], _projecten(g))).fetchall()
+            "select o.* from sak.opdracht o join sak.melding m on m.id = o.melding_id"
+            " where %s = any(o.toegewezen) and o.status <> 'Afgerond' and o.project_id = any(%s)"
+            f" and {MELDING_OPEN} order by o.uitgezet_op", (g["id"], _projecten(g))).fetchall()
         tl_projecten = _teamleider_van(g)
         niet_bevestigd = con.execute(
-            "select * from sak.opdracht where status = 'Uitgezet' and doorgezet_op is not null"
-            " and project_id = any(%s) order by uitgezet_op", (tl_projecten,)).fetchall() if tl_projecten else []
+            "select o.* from sak.opdracht o join sak.melding m on m.id = o.melding_id"
+            " where o.status = 'Uitgezet' and o.doorgezet_op is not null and o.project_id = any(%s)"
+            f" and {MELDING_OPEN} order by o.uitgezet_op", (tl_projecten,)).fetchall() if tl_projecten else []
         ids = {x for r in [*mijn, *niet_bevestigd] for x in [*r["toegewezen"], r["uitgezet_door"], r["doorgezet_naar"]] if x}
         namen = _naam_lijst(con, ids)
         team = [lid for p in tl_projecten for lid in _team(con, p)]

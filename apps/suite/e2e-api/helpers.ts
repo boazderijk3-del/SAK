@@ -1,0 +1,44 @@
+import { expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { createHmac, randomUUID } from 'node:crypto';
+
+export const py = process.env.SAK_PYTHON ?? '.venv/bin/python';
+export const WACHTWOORD = 'een-lang-wachtwoord-voor-e2e';
+
+/** Python in services/api, met de argumenten als sys.argv[1:]. */
+export function python(code: string, ...args: string[]): string {
+  // Pool netjes sluiten, anders wacht Python bij afsluiten 5 s per thread.
+  const metSluiten = `try:\n${code.split('\n').map(l => '    ' + l).join('\n')}\nfinally:\n    from sak_api import db as _db; _db.sluit()`;
+  return execFileSync(py, ['-c', metSluiten, ...args], { cwd: '../../services/api', env: process.env }).toString().trim();
+}
+
+export function maakAccount(naam: string, rol: string): { email: string; geheim: string; id: string } {
+  const email = `e2e-${randomUUID().slice(0, 8)}@voorbeeld.nl`;
+  const [id, uri] = python(`
+import sys
+from sak_api import auth
+gid, uri = auth.nieuw_account(sys.argv[1], sys.argv[2], sys.argv[3], {"sak": sys.argv[4]})
+print(gid); print(uri)`, naam, email, WACHTWOORD, rol).split('\n');
+  return { email, geheim: new URL(uri).searchParams.get('secret')!, id };
+}
+
+export function totp(geheim: string, stap = Math.floor(Date.now() / 30000)): string {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of geheim.replace(/=+$/, '')) bits += abc.indexOf(c).toString(2).padStart(5, '0');
+  const sleutel = Buffer.from(bits.match(/.{8}/g)!.map(b => parseInt(b, 2)));
+  const teller = Buffer.alloc(8); teller.writeBigUInt64BE(BigInt(stap));
+  const h = createHmac('sha1', sleutel).update(teller).digest();
+  const o = h[h.length - 1] & 15;
+  return ((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0');
+}
+
+export async function inloggen(page: Page, a: { email: string; geheim: string }, naar: string) {
+  await page.goto(naar);
+  await expect(page).toHaveURL(/\/inloggen/);
+  await page.getByLabel('E-mailadres').fill(a.email);
+  await page.getByLabel('Wachtwoord').fill(WACHTWOORD);
+  await page.getByRole('button', { name: 'Inloggen' }).click();
+  await page.getByPlaceholder('000000').fill(totp(a.geheim));
+  await page.getByRole('button', { name: 'Bevestigen' }).click();
+}

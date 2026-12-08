@@ -158,3 +158,10 @@ def test_doorzetten_gebeurt_een_keer(opzet):
     opdrachten.doorzetten()
     log = opzet["mk"].get(f"/api/sak/meldingen/{opzet['mid']}").json()["logboek"]
     assert [l["actie"] for l in log].count("opdracht.doorgezet") == 1
+
+
+def test_opdracht_bij_afgesloten_melding_verdwijnt_van_het_toestel(opzet):
+    uitzetten(opzet, [opzet["jan_id"]])
+    assert len(opzet["jan"].get("/api/mobiel/opdrachten").json()["opdrachten"]) == 1
+    opzet["mk"].post(f"/api/sak/meldingen/{opzet['mid']}/oplossen", json={"notitie": "klaar"})
+    assert opzet["jan"].get("/api/mobiel/opdrachten").json()["opdrachten"] == []

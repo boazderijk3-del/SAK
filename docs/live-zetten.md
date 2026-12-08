@@ -21,6 +21,19 @@ webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
    voer het `secret=` deel handmatig in je authenticator-app in, of zet de link
    om naar een QR-code.
 
+4. Personeel (beveiligers, EHBO, teamleider) krijgt een eigen account met
+   `--rol sak=personeel`, en wordt daarna in het project gezet:
+
+   ```bash
+   python -m sak_api.beheer nieuw-account --naam "Eva Jansen" --email eva@... --rol sak=personeel
+   python -m sak_api.beheer personeel --email eva@... --project minerva/sine-regno \
+       --rol "EHBO'er" --post Garderobe
+   ```
+
+   Rollen: Beveiliger, Portier, EHBO'er, Interventie, Teamleider. De teamleider
+   krijgt een opdracht die na 180 s niet bevestigd is. Personeel komt na het
+   inloggen direct op `/sak/mobiel` en kan niet in de meldkamer.
+
 `/api/gezond` raakt de database echt; Render gebruikt hem als gezondheidscheck.
 
 ## Een meldpagina voor een klant

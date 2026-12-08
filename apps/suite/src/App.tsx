@@ -7,6 +7,7 @@ import { Programmakeuze } from './schermen/Programmakeuze';
 import { Account } from './schermen/Account';
 import { useSessie } from './sessie/sessie';
 import { Meldkamer } from './sak/Meldkamer';
+import { Mobiel } from './sak/Mobiel';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
  *  en na het inloggen terug op DIE url. De bestemming gaat mee in de
@@ -46,6 +47,7 @@ export function App() {
       </Route>
       <Route element={<Beveiligd />}>
         <Route path="/sak/meldkamer" element={<Meldkamer />} />
+        <Route path="/sak/mobiel" element={<Mobiel />} />
       </Route>
       {/* Een onbekende URL is geen reden voor een leeg scherm. */}
       <Route path="*" element={<Navigate to="/" replace />} />

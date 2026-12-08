@@ -1,0 +1,88 @@
+import { test, expect, type Browser } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { inloggen, maakAccount, python } from './helpers';
+
+// Opdracht uitzetten (08-…, PC1–PC5): de meldkamer zet uit, de EHBO'er krijgt
+// het scherm Nieuwe opdracht en bevestigt; zonder bevestiging zet de SERVER
+// hem na de termijn door naar de teamleider, die hem via de portofoon bevestigt.
+
+function inProject(email: string, rol: string, post: string) {
+  python(`
+import sys
+from sak_api import beheer
+sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", sys.argv[2], sys.argv[3]))`, email, rol, post);
+}
+
+async function toestel(browser: Browser, a: { email: string; geheim: string }) {
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 } });
+  const p = await ctx.newPage();
+  await inloggen(p, a, '/');
+  await expect(p).toHaveURL(/\/sak\/mobiel/);   // personeel: zonder programmakeuze naar Mobiel
+  return p;
+}
+
+test('PC · uitzetten, ontvangen, onderweg; na de termijn naar de teamleider', async ({ page, browser, request }) => {
+  test.setTimeout(90_000);
+  python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("update sak.personeel set actief = false")`);
+  const mk = maakAccount('Sam Centralist', 'Centralist');
+  const eva = maakAccount('Eva Jansen', 'personeel'); inProject(eva.email, "EHBO'er", 'Garderobe');
+  const tl = maakAccount('Sanne de Vries', 'personeel'); inProject(tl.email, 'Teamleider', 'Centrale Hal');
+
+  const kenmerk = 'e2e ' + randomUUID().slice(0, 6);
+  const r = await request.post('/api/publiek/minerva/sine-regno/melding', { data: {
+    id: randomUUID(), sub: 'Onwel', plaats: 'club', locatie: 'Biljartzaal', tekst: kenmerk, contact: { anon: true } } });
+  expect(r.ok(), await r.text()).toBe(true);
+
+  const evaP = await toestel(browser, eva);
+  await expect(evaP.getByText('Geen acties voor jou. Blijf op je post.')).toBeVisible();
+  const tlP = await toestel(browser, tl);
+  await expect(tlP.getByText('Mijn team')).toBeVisible();
+
+  await inloggen(page, mk, '/sak/meldkamer');
+  await page.getByRole('button', { name: new RegExp(kenmerk) }).first().click();
+  await expect(page.getByText('Nog niemand naar deze melding gestuurd.')).toBeVisible();
+
+  // 1 · uitzetten naar Eva
+  await page.getByRole('textbox', { name: 'Opdracht' }).fill('EHBO naar de biljartzaal');
+  await page.getByRole('button', { name: /^Eva Jansen/ }).click();
+  await page.getByRole('button', { name: 'Uitzetten', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /Wacht op ontvangst · nog 2:5\d/ })).toBeVisible();
+
+  // 2 · Eva: het scherm neemt alles over, binnen een paar seconden
+  const dialoog = evaP.getByRole('alertdialog', { name: 'Nieuwe opdracht' });
+  await expect(dialoog).toBeVisible({ timeout: 5000 });
+  await expect(dialoog.getByText('EHBO naar de biljartzaal')).toBeVisible();
+  await expect(dialoog).toContainText(/location_on\s*Biljartzaal/);
+  if (process.env.SCHERMAFDRUK_MAP) await evaP.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/mobiel-nieuw.png' });
+  await dialoog.getByRole('button', { name: 'Ontvangen' }).click();
+  await expect(dialoog).toBeHidden();
+  await evaP.getByRole('button', { name: 'Onderweg' }).click();
+  await expect(evaP.getByRole('button', { name: 'Onderweg' })).toHaveAttribute('aria-pressed', 'true');
+
+  // 3 · meldkamer ziet het zonder verversen
+  await expect(page.getByText('Ontvangen door Eva Jansen via app')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('button', { name: 'Onderweg', pressed: true })).toBeVisible();
+  if (process.env.SCHERMAFDRUK_MAP) await page.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/meldkamer-uitgezet.png' });
+
+  // 4 · tweede opdracht, niet bevestigd: de server zet hem door
+  await page.getByRole('textbox', { name: 'Opdracht' }).fill('Deken halen bij de garderobe');
+  await page.getByRole('button', { name: /^Eva Jansen/ }).click();
+  await page.getByRole('button', { name: 'Uitzetten', exact: true }).click();
+  await expect(evaP.getByRole('alertdialog', { name: 'Nieuwe opdracht' })).toBeVisible({ timeout: 5000 });
+  python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("update sak.opdracht set uitgezet_op = now() - interval '181 seconds' where titel = 'Deken halen bij de garderobe' and status = 'Uitgezet'")`);
+
+  await expect(page.getByRole('status').filter({ hasText: /Niet bevestigd na 3:\d\d · doorgezet naar teamleider Sanne de Vries/ }))
+    .toBeVisible({ timeout: 8000 });
+  await expect(evaP.getByText(/doorgezet naar teamleider Sanne de Vries/)).toBeVisible({ timeout: 5000 });
+  // De kaart van DEZE opdracht (eerdere testruns kunnen er ook nog staan).
+  const kaart = tlP.locator('div').filter({ has: tlP.getByText('Deken halen bij de garderobe', { exact: true }) })
+    .filter({ has: tlP.getByRole('button', { name: 'Overnemen' }) }).last();
+  await expect(kaart).toBeVisible({ timeout: 5000 });
+  await expect(kaart).toContainText('NIET BEVESTIGD', { ignoreCase: true });
+  if (process.env.SCHERMAFDRUK_MAP) await tlP.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/mobiel-teamleider.png' });
+  await kaart.getByRole('button', { name: 'Bevestigd via portofoon' }).click();
+  await expect(page.getByText('Ontvangen door Sanne de Vries via portofoon (teamleider)')).toBeVisible({ timeout: 5000 });
+  await expect(evaP.getByRole('alertdialog')).toBeHidden({ timeout: 5000 });
+});

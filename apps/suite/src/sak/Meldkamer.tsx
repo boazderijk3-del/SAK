@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
-import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Melding, type MeldingDetail, type Opdrachtgever } from './api';
+import { TSC, UitgezetNaar } from './Uitzetten';
+import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Melding, type MeldingDetail, type Opdrachtgever, type OpdrachtStatus } from './api';
 
 const MEDISCH = '#5cc8ff';
 // Taken (komen met uitzetten) worden grijs: #8a949e.
@@ -231,6 +232,13 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
       opgelost: ['task_alt', '#4fd18b', 'Opgelost', `${l.door ?? ''}: ${String(l.details.notitie ?? '')}`],
       afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
+      'opdracht.uitgezet': ['campaign', '#f2d64b', `Uitgezet: ${String(l.details.titel ?? '')}`,
+        `${l.door ?? ''} → ${((l.details.aan as string[] | undefined) ?? []).join(', ')}`],
+      'opdracht.status': [l.details.status === 'Ontvangen' ? 'mark_chat_read' : 'arrow_forward',
+        TSC[l.details.status as OpdrachtStatus] ?? '#8a949e', `${String(l.details.status ?? '')}: ${String(l.details.titel ?? '')}`,
+        `${l.door ?? ''}${l.details.via && l.details.via !== 'app' ? ' · via ' + String(l.details.via) : ''}`],
+      'opdracht.doorgezet': ['priority_high', '#ff5f57', `Niet bevestigd: ${String(l.details.titel ?? '')}`,
+        l.details.teamleider ? `Doorgezet naar teamleider ${String(l.details.teamleider)}` : 'Geen teamleider in dit project'],
     };
     const [ic, c, label, sub] = map[l.actie] ?? ['info', '#8a949e', l.actie, l.door ?? ''];
     const ts = new Date(l.tijd).getTime();
@@ -238,7 +246,10 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
   });
   const eind = r.opgelost?.tijd ?? r.afgewezen?.tijd ?? null;
   const metrics: [string, string | null][] = [
-    ['In behandeling', r.inBehandeling?.tijd ?? null], ['Uitgezet', null], ['Ter plaatse', null], ['Afgehandeld', eind],
+    ['In behandeling', r.inBehandeling?.tijd ?? null],
+    ['Uitgezet', r.opdrachten[0]?.uitgezetOp ?? null],
+    ['Ter plaatse', r.opdrachten.map(o => o.tijden['Ter plaatse']).filter(Boolean).sort()[0] ?? null],
+    ['Afgehandeld', eind],
   ];
   const c = r.contact;
   const contact = 'naam' in c
@@ -330,6 +341,8 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
             ))}
           </div>
         </div>
+
+        <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} />
 
         {open && (
           <div>
