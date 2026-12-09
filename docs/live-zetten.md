@@ -212,7 +212,10 @@ Wensen Boaz 09-12-2026:
 - Pushmeldingen: op de telefoon "Meldingen aanzetten" (een tik is nodig, de
   browser vraagt toestemming). Daarna trilt de telefoon bij een nieuwe opdracht,
   een opdracht die naar je is doorgezet (180 s) of herverdeeld, en bij een
-  bericht, ook met de app dicht. Android: Chrome. iPhone: eerst "Zet op
+  bericht, ook met de app dicht. Drukt iemand op rood, oranje of EHBO, dan
+  krijgt de teamleider van zijn groep meteen een push (zonder groep-teamleider:
+  alle teamleiders van het project), die blijft staan tot erop getikt is.
+  Groen en sanitair niet: daar gaat de meldkamer over. Android: Chrome. iPhone: eerst "Zet op
   beginscherm" (iOS 16.4 of nieuwer), dan vanaf het beginscherm aanzetten.
   "Proefmelding" stuurt er een naar je eigen toestel. De sleutels (VAPID) maakt
   de server zelf en bewaart ze in de database; wie ze zelf wil beheren zet
