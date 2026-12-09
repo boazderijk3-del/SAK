@@ -11,9 +11,11 @@ export type Melding = {
   status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen';
   projectId: string; fotos: number; door: string | null; melder: string | null;
   inBehandeling: { naam: string; tijd: string } | null;
-  opgelost: { naam: string; tijd: string; notitie: string } | null;
+  opgelost: { naam: string; tijd: string; notitie: string; via?: 'medewerker' } | null;
   afgewezen: { naam: string; tijd: string } | null;
+  afloop: string | null; afloopNaam: string | null;
 };
+export type Afloop = { sleutel: string; naam: string; afsluitbaar: boolean };
 export type MeldingDetail = Melding & {
   contact: { anon: true } | { anon: false; naam: string; telefoon: string };
   fotoIds: string[];
@@ -26,6 +28,7 @@ export type MeldingDetail = Melding & {
 export type Verslag = {
   id: string; opdrachtId: string; tijd: string; door: string; niets: boolean; tekst: string;
   personen: { rol: string; naam?: string; omschrijving?: string }[]; vervolg: boolean; vervolgTekst: string; fotoIds: string[];
+  afloop: string | null; afloopNaam: string | null;
 };
 export type Herkomst = {
   regels: { tijd: string; wat: string; kanaal: string; door: string; noot?: string; details?: Record<string, unknown> }[];
@@ -106,8 +109,11 @@ export const api = {
   },
   melding: (id: string) => vraag<MeldingDetail>(`/api/sak/meldingen/${id}`),
   behandelen: (id: string) => vraag<MeldingDetail>(`/api/sak/meldingen/${id}/behandelen`, { method: 'POST' }),
-  oplossen: (id: string, notitie: string) =>
-    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/oplossen`, { method: 'POST', body: JSON.stringify({ notitie }) }),
+  oplossen: (id: string, notitie: string, afloop: string | null = null) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/oplossen`, { method: 'POST', body: JSON.stringify({ notitie, afloop }) }),
+  heropenen: (id: string, reden: string) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/heropenen`, { method: 'POST', body: JSON.stringify({ reden }) }),
+  afloop: () => vraag<{ afloop: Afloop[] }>('/api/sak/afloop').then(d => d.afloop),
   afwijzen: (id: string) => vraag<MeldingDetail>(`/api/sak/meldingen/${id}/afwijzen`, { method: 'POST' }),
   personeel: (project: string) =>
     vraag<{ personeel: Personeelslid[] }>(`/api/sak/personeel?project=${project}`).then(d => d.personeel),

@@ -178,3 +178,18 @@ def test_centralist_lost_op_met_afloop_en_kan_heropenen(opzet):
     assert acties[-2:] == ["opgelost", "heropend"]
     assert mk.post(f"/api/sak/meldingen/{opzet['mid']}/heropenen", json={"reden": "x"}).status_code == 409
     assert opzet["jan"].post(f"/api/sak/meldingen/{opzet['mid']}/heropenen", json={"reden": "x"}).status_code == 403
+
+
+def test_zonder_bereik_telt_het_moment_van_drukken(opzet):
+    pid = _project(opzet)
+    sid = str(uuid.uuid4())
+    nu = datetime.now(timezone.utc)
+    opzet["jan"].post("/api/mobiel/shift/begin", json={"id": sid, "project": pid, "getikt": (nu - timedelta(minutes=50)).isoformat()})
+    opzet["jan"].post(f"/api/mobiel/shift/{sid}/einde", json={"getikt": (nu - timedelta(minutes=20)).isoformat()})
+    s = next(x for x in opzet["mk"].get(f"/api/sak/beheer/{pid}/shifts").json()["shifts"] if x["id"] == sid)
+    assert s["minuten"] == 30
+    # Een klok in de toekomst telt niet.
+    sid2 = str(uuid.uuid4())
+    opzet["jan"].post("/api/mobiel/shift/begin", json={"id": sid2, "project": pid, "getikt": (nu + timedelta(hours=3)).isoformat()})
+    s2 = next(x for x in opzet["mk"].get(f"/api/sak/beheer/{pid}/shifts").json()["shifts"] if x["id"] == sid2)
+    assert datetime.fromisoformat(s2["begin"]) < nu + timedelta(minutes=1)

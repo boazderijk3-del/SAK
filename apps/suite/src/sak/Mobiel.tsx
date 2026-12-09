@@ -16,6 +16,7 @@ import { uuid7 } from './uuid7';
 import { GevondenLijst, OpdrachtActies } from './MobielVerslag';
 import { PushKnop } from './MobielPush';
 import { Teller } from './MobielTeller';
+import { ShiftKaart } from './MobielShift';
 import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielExtra';
 import { mobielInc, type Uitvraag } from './incident-api';
 import { useWachtrij } from './wachtrij';
@@ -271,6 +272,7 @@ export function Mobiel() {
           ) : tab === 'deur' ? (
             <><Teller positie={plek?.post ?? ''} verstuur={wacht.verstuur} /><Deur /></>
           ) : <>
+          <ShiftKaart verstuur={wacht.verstuur} ververs={ververs} />
           {aantalOngelezen > 0 && (
             <button onClick={() => setTab('ber')} data-nieuwbericht
               style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 56, border: `2px solid ${ongelezen.some(b => b.prioriteit === 'P1') ? PRIO.P1 : '#f2b33d'}`, background: 'rgba(242,179,61,.08)', color: '#e6e9ec', padding: '10px 12px', cursor: 'pointer', textAlign: 'left' }}>

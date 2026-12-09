@@ -376,6 +376,7 @@ export function Beheer() {
             </section>
 
             <Diensten pid={d.project.id} />
+            <Shifts pid={d.project.id} personeel={d.personeel.filter(x => x.stand === 'Actief').map(x => ({ id: x.id, naam: x.naam }))} />
 
             <Oefening pid={d.project.id} />
 
@@ -400,6 +401,109 @@ export function Beheer() {
         </main>
       )}
     </div>
+  );
+}
+
+type Shift = {
+  id: string; gebruikerId: string; naam: string; begin: string; beginVia: string; einde: string | null; eindeVia: string | null;
+  eindeDoor: string | null; vergeten: boolean; minuten: number | null;
+  correcties: { tijd: string; naam: string; veld: string; oud: string | null; nieuw: string; reden: string }[];
+};
+const lokaal = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+const uren = (m: number) => `${Math.floor(m / 60)}u${String(m % 60).padStart(2, '0')}`;
+
+/** Shifts (Boaz 09-12-2026): begin en einde per medewerker. Begint bij
+ *  inchecken of "Begin shift" op de telefoon, eindigt met "Einde shift". De
+ *  meldkamer kan afsluiten en verbeteren, altijd met reden. Alleen voor het
+ *  beveiligersrapport: deze tijden gaan niet naar de klant. */
+function Shifts({ pid, personeel }: { pid: string; personeel: { id: string; naam: string }[] }) {
+  const [lijst, setLijst] = useState<Shift[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [verbeter, setVerbeter] = useState<{ id: string; begin: string; einde: string; reden: string } | null>(null);
+  const [starten, setStarten] = useState('');
+  const haal = useCallback(async (pad = `/api/sak/beheer/${pid}/shifts`, init?: RequestInit) => {
+    setBezig(true);
+    try {
+      const r = await fetch(pad, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...init });
+      const x = await r.json().catch(() => null);
+      if (!r.ok) throw new ApiFout(r.status, x?.detail?.fout ?? `Fout ${r.status}`);
+      setLijst(x.shifts); setFout(null); return true;
+    } catch (e) { setFout(e instanceof ApiFout ? e.message : 'Geen verbinding met de server.'); return false; }
+    finally { setBezig(false); }
+  }, [pid]);
+  useEffect(() => { void haal(); }, [haal]);
+  const dt = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + tijd(iso);
+  const rijen = [...(lijst ?? [])].reverse();
+  const bezigNu = rijen.filter(x => !x.einde && !x.vergeten).length;
+  return (
+    <section style={paneel} aria-label="Shifts">
+      <div style={kop}>Shifts · begin en einde</div>
+      <div style={{ fontSize: 13, color: '#c3cad1', lineHeight: 1.45 }}>
+        Een shift begint bij inchecken of met Begin shift op de telefoon, en eindigt met Einde shift. Na het einde krijgt iemand geen taken meer.
+        Deze tijden staan in het beveiligersrapport, niet bij de klant.
+      </div>
+      {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
+      {lijst === null && !fout && <div style={{ fontSize: 13, color: '#8a949e' }}>Laden…</div>}
+      {lijst && <div style={{ fontSize: 13 }}>{bezigNu === 1 ? '1 persoon in shift' : `${bezigNu} mensen in shift`}</div>}
+      {lijst && lijst.length === 0 && <div style={{ fontSize: 13, color: '#8a949e' }}>Nog geen shifts in dit evenement.</div>}
+      {rijen.map(x => (
+        <div key={x.id} data-shift={x.naam} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 0', borderBottom: '1px solid #1a2026', fontSize: 13 }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ flex: 1, minWidth: 200 }}>
+              <b>{x.naam}</b> · {dt(x.begin)} – {x.einde ? tijd(x.einde) : x.vergeten
+                ? <span style={{ color: '#f2b33d' }}>einde niet geregistreerd</span> : <span style={{ color: '#4fd18b' }}>bezig</span>}
+              {x.minuten !== null && <span style={{ color: '#8a949e' }}> · {uren(x.minuten)}</span>}
+              {x.eindeVia === 'meldkamer' && <span style={{ color: '#8a949e' }}> · afgesloten door {x.eindeDoor}</span>}
+              {x.correcties.length > 0 && <span style={{ color: '#8a949e' }}> · {x.correcties.length}× verbeterd</span>}
+            </span>
+            {!x.einde && !x.vergeten && <button disabled={bezig} style={knop()} onClick={() => haal(`/api/sak/shifts/${x.id}/einde`, { method: 'POST' })}>Einde shift</button>}
+            {verbeter?.id !== x.id && <button disabled={bezig} style={knop()} onClick={() => setVerbeter({ id: x.id, begin: lokaal(x.begin), einde: lokaal(x.einde), reden: '' })}>Verbeteren</button>}
+          </div>
+          {x.correcties.map((c, i) => (
+            <div key={i} style={{ fontSize: 12, color: '#8a949e' }}>
+              {c.veld} {c.oud ? tijd(c.oud) : 'leeg'} → {tijd(c.nieuw)} door {c.naam}: {c.reden}
+            </div>
+          ))}
+          {verbeter?.id === x.id && (
+            <form aria-label={`Verbeter shift ${x.naam}`} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}
+              onSubmit={async e => {
+                e.preventDefault();
+                const body: Record<string, string> = { reden: verbeter.reden };
+                if (verbeter.begin && verbeter.begin !== lokaal(x.begin)) body.begin = new Date(verbeter.begin).toISOString();
+                if (verbeter.einde && verbeter.einde !== lokaal(x.einde)) body.einde = new Date(verbeter.einde).toISOString();
+                if (await haal(`/api/sak/shifts/${x.id}/correctie`, { method: 'POST', body: JSON.stringify(body) })) setVerbeter(null);
+              }}>
+              <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>Begin
+                <input type="datetime-local" aria-label="Begin" value={verbeter.begin} onChange={e => setVerbeter({ ...verbeter, begin: e.target.value })} style={invoer} /></label>
+              <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>Einde
+                <input type="datetime-local" aria-label="Einde" value={verbeter.einde} disabled={!x.einde && !x.vergeten}
+                  onChange={e => setVerbeter({ ...verbeter, einde: e.target.value })} style={invoer} /></label>
+              <input aria-label="Reden" placeholder="Reden (verplicht)" value={verbeter.reden} maxLength={300}
+                onChange={e => setVerbeter({ ...verbeter, reden: e.target.value })} style={{ ...invoer, flex: 1, minWidth: 160 }} />
+              <button type="submit" disabled={bezig || !verbeter.reden.trim()} style={knop(true)}>Opslaan</button>
+              <button type="button" onClick={() => setVerbeter(null)} style={knop()}>Annuleer</button>
+            </form>
+          )}
+        </div>
+      ))}
+      {personeel.length > 0 && (
+        <form style={{ display: 'flex', gap: 6 }} onSubmit={async e => {
+          e.preventDefault();
+          if (starten && await haal(undefined, { method: 'POST', body: JSON.stringify({ id: uuid7(), gebruiker: starten }) })) setStarten('');
+        }}>
+          <select aria-label="Shift starten voor" value={starten} onChange={e => setStarten(e.target.value)} style={{ ...invoer, flex: 1 }}>
+            <option value="">Shift starten voor… (telefoon kwijt of leeg)</option>
+            {personeel.map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
+          </select>
+          <button type="submit" disabled={bezig || !starten} style={knop()}>Start</button>
+        </form>
+      )}
+    </section>
   );
 }
 

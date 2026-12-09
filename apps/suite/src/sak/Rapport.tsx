@@ -15,6 +15,8 @@ type RPersoon = {
   scans: { tijd: string; soort: string }[]; inloggen: { tijd: string; actie: string }[];
   wissels: { tijd: string; door: string | null; rol: string | null; positie: string | null; groep: string | null }[];
   intrekkingen: { tijd: string; actie: string; door: string | null; reden: string | null }[];
+  shifts?: { id: string; begin: string; einde: string | null; beginVia: string; eindeVia: string | null; eindeDoor: string | null;
+    vergeten: boolean; minuten: number | null; correcties: { naam: string; veld: string; oud: string | null; nieuw: string; reden: string }[] }[];
 };
 type R = {
   project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string>; beveiliging: string | null };
@@ -36,7 +38,7 @@ export const t = (iso: string | null | undefined) => iso
 const kort = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : '–';
 
 const ACTIE: Record<string, string> = {
-  binnengekomen: 'Melding binnengekomen', in_behandeling: 'In behandeling genomen', opgelost: 'Opgelost', afgewezen: 'Afgewezen',
+  binnengekomen: 'Melding binnengekomen', in_behandeling: 'In behandeling genomen', opgelost: 'Opgelost', afgewezen: 'Afgewezen', heropend: 'Heropend',
   notitie: 'Notitie', overgedragen: 'Overgedragen aan de organisatie', 'opdracht.uitgezet': 'Opdracht uitgezet',
   'opdracht.status': 'Status opdracht', 'opdracht.doorgezet': 'Niet bevestigd, doorgezet', 'opdracht.teruggezet': 'Teruggezet',
   'opdracht.herverdeeld': 'Herverdeeld', 'opdracht.ingetrokken': 'Opdracht ingetrokken', 'opdracht.terugzetverzoek': 'Terugzetverzoek',
@@ -200,7 +202,8 @@ export function Rapport() {
                 ))}
                 <div style={{ fontSize: 13, marginTop: 6 }}>
                   <strong>Afhandeling: </strong>
-                  {m.opgelost ? `${m.opgelost.naam} om ${t(m.opgelost.tijd)}: ${m.opgelost.notitie ?? ''}` : m.afgewezen ? `Afgewezen door ${m.afgewezen.naam} om ${t(m.afgewezen.tijd)}` : <span style={{ color: GOUD }}>Nog open</span>}
+                  {m.afloopNaam && m.opgelost?.via !== 'medewerker' && <>{m.afloopNaam}. </>}
+                  {m.opgelost ? `${m.opgelost.naam}${m.opgelost.via === 'medewerker' ? ' (medewerker)' : ''} om ${t(m.opgelost.tijd)}: ${m.opgelost.notitie ?? ''}` : m.afgewezen ? `Afgewezen door ${m.afgewezen.naam} om ${t(m.afgewezen.tijd)}` : <span style={{ color: GOUD }}>Nog open</span>}
                 </div>
                 <details open style={{ marginTop: 6 }}>
                   <summary style={{ fontSize: 12, cursor: 'pointer' }}>Logboek ({m.logboek.length})</summary>
@@ -222,6 +225,16 @@ export function Rapport() {
               [...p.wissels.map(w => `${t(w.tijd)} ${w.rol ?? '-'} · ${w.positie ?? '-'} · ${w.groep ?? '-'} (${w.door ?? ''})`),
                ...p.intrekkingen.map(x => `${t(x.tijd)} ${x.actie === 'beheer.ingetrokken' ? 'ingetrokken' : 'hersteld'} (${x.door ?? ''})${x.reden ? ': ' + x.reden : ''}`)].join('\n') || '–',
             ].map((c, i) => i >= 4 ? <span style={{ whiteSpace: 'pre-line' }}>{c}</span> : c))} />
+          <h3 style={{ fontSize: 14, margin: '14px 0 6px' }}>Shifts: begin en einde</h3>
+          <Tabel kop={['Naam', 'Begin', 'Einde', 'Duur', 'Verbeteringen']} leeg="Geen shifts geregistreerd."
+            rijen={r.personeel.flatMap(p => (p.shifts ?? []).map(s => [
+              p.naam,
+              `${t(s.begin)}${s.beginVia === 'inchecken' ? ' (ingecheckt)' : s.beginVia === 'meldkamer' ? ' (meldkamer)' : ''}`,
+              s.einde ? `${t(s.einde)}${s.eindeVia === 'meldkamer' ? ` (afgesloten door ${s.eindeDoor ?? 'meldkamer'})` : ''}`
+                : s.vergeten ? <span style={{ color: GOUD }}>niet geregistreerd</span> : 'nog bezig',
+              s.minuten !== null ? `${Math.floor(s.minuten / 60)}u${String(s.minuten % 60).padStart(2, '0')}` : '–',
+              <span style={{ whiteSpace: 'pre-line' }}>{s.correcties.map(c => `${c.veld}: ${c.oud ? t(c.oud) : 'leeg'} → ${t(c.nieuw)} (${c.naam}: ${c.reden})`).join('\n') || '–'}</span>,
+            ]))} />
           {r.sanitair.length > 0 && (
             <>
               <h3 style={{ fontSize: 14, margin: '14px 0 6px' }}>Sanitair en pauzes</h3>

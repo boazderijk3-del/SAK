@@ -13,7 +13,7 @@ import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
+import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
 import { uuid7 } from './uuid7';
 
@@ -348,7 +348,11 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
   const [r, setR] = useState<MeldingDetail | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [notitie, setNotitie] = useState('');
+  const [afloop, setAfloop] = useState<string | null>(null);
+  const [keuzes, setKeuzes] = useState<Afloop[]>([]);
+  const [heropen, setHeropen] = useState<string | null>(null);
   const [bezig, setBezig] = useState(false);
+  useEffect(() => { api.afloop().then(setKeuzes).catch(() => {}); }, []);
 
   const [uitvragen, setUitvragen] = useState<Uitvraag[]>([]);
   useEffect(() => {
@@ -377,7 +381,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       'sanitair.akkoord': ['check_circle', '#4fd18b', 'Akkoord gegeven', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       'sanitair.wachten': ['hourglass_top', '#ff9f43', 'Even wachten', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
-      opgelost: ['task_alt', '#4fd18b', 'Opgelost', `${l.door ?? ''}: ${String(l.details.notitie ?? '')}`],
+      opgelost: ['task_alt', '#4fd18b', l.details.via === 'medewerker' ? 'Afgerond door medewerker' : 'Opgelost',
+        `${l.door ?? ''}${l.details.afloop ? ': ' + (keuzes.find(k => k.sleutel === l.details.afloop)?.naam ?? String(l.details.afloop)) : ''}${l.details.notitie && l.details.via !== 'medewerker' ? ': ' + String(l.details.notitie) : ''}`],
+      heropend: ['restart_alt', '#f2b33d', 'Heropend', `${l.door ?? ''}: ${String(l.details.reden ?? '')}`],
       afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
       notitie: ['sticky_note_2', '#e6e9ec', 'Notitie', `${l.door ?? ''}${l.details.via ? ' · via ' + String(l.details.via).toLowerCase() : ''}: ${String(l.details.tekst ?? '')}`],
       // Goud bij vervolg: daar moet nog een mens naar kijken.
@@ -467,8 +473,26 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         {r.status === 'Opgelost' && r.opgelost && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', border: '1px solid #4fd18b', background: 'rgba(79,209,139,.07)', fontSize: 13 }}>
             <Icoon n="task_alt" s={20} st={{ color: '#4fd18b' }} />
-            <span>{`Opgelost door ${r.opgelost.naam} om ${wanneer(r.opgelost.tijd)}${r.opgelost.notitie ? ': ' + r.opgelost.notitie : ''}`}</span>
+            <span style={{ flex: 1 }}>
+              {r.opgelost.via === 'medewerker' ? `Afgerond door ${r.opgelost.naam} (medewerker) om ${wanneer(r.opgelost.tijd)}` : `Opgelost door ${r.opgelost.naam} om ${wanneer(r.opgelost.tijd)}`}
+              {r.opgelost.notitie ? ': ' + r.opgelost.notitie : ''}
+            </span>
+            {heropen === null && (
+              <button disabled={bezig} onClick={() => setHeropen('')}
+                style={{ flex: 'none', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '4px 9px', cursor: 'pointer', fontSize: 12 }}>
+                Heropenen
+              </button>
+            )}
           </div>
+        )}
+        {r.status === 'Opgelost' && heropen !== null && (
+          <form aria-label="Heropenen" onSubmit={e => { e.preventDefault(); doe(() => api.heropenen(r.id, heropen.trim())).then(() => setHeropen(null)); }}
+            style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input aria-label="Waarom heropenen" value={heropen} onChange={e => setHeropen(e.target.value)} maxLength={500} placeholder="Waarom weer open?"
+              style={{ flex: 1, minWidth: 0, background: '#0a0c0e', border: '1px solid #f2b33d', color: '#e6e9ec', padding: '7px 9px', fontSize: 13 }} />
+            <button type="submit" disabled={bezig || !heropen.trim()} style={{ border: 0, background: heropen.trim() ? '#f2b33d' : '#5b646d', color: '#0a0c0e', padding: '7px 11px', cursor: 'pointer', fontSize: 13 }}>Heropen</button>
+            <button type="button" onClick={() => setHeropen(null)} style={{ border: '1px solid #2c343c', background: 'transparent', color: '#8a949e', padding: '7px 11px', cursor: 'pointer', fontSize: 13 }}>Annuleer</button>
+          </form>
         )}
         {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
       </div>
@@ -533,6 +557,16 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
           <div>
             <div style={sectiekop}><span style={sectietitel}>Afhandeling</span></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, border: '1px solid #4fd18b', background: 'rgba(79,209,139,.04)' }}>
+              {keuzes.length > 0 && (
+                <div role="group" aria-label="Hoe liep het af" style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                  {keuzes.map(k => (
+                    <button key={k.sleutel} aria-pressed={afloop === k.sleutel} onClick={() => setAfloop(afloop === k.sleutel ? null : k.sleutel)}
+                      style={{ border: `1px solid ${afloop === k.sleutel ? '#4fd18b' : '#2c343c'}`, background: afloop === k.sleutel ? '#4fd18b' : 'transparent', color: afloop === k.sleutel ? '#0a0c0e' : '#c3cad1', padding: '5px 9px', cursor: 'pointer', fontSize: 12 }}>
+                      {k.naam}
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea aria-label="Afhandeling" value={notitie} onChange={e => setNotitie(e.target.value)} rows={3} placeholder="Wat is er gedaan om de melding op te lossen?"
                 style={{ background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '8px 10px', fontSize: 14, lineHeight: 1.45, resize: 'vertical', fontFamily: 'inherit' }} />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
@@ -542,8 +576,8 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
                   <option value="ik">{naam}</option>
                 </select>
                 <span style={{ flex: 1 }} />
-                <button disabled={bezig || !notitie.trim()} onClick={() => doe(() => api.oplossen(r.id, notitie.trim())).then(() => setNotitie(''))}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, border: 0, background: notitie.trim() ? '#4fd18b' : '#5b646d', color: '#0a0c0e', padding: '8px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+                <button disabled={bezig || (!notitie.trim() && !afloop)} onClick={() => doe(() => api.oplossen(r.id, notitie.trim(), afloop)).then(() => { setNotitie(''); setAfloop(null); })}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, border: 0, background: notitie.trim() || afloop ? '#4fd18b' : '#5b646d', color: '#0a0c0e', padding: '8px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
                   <Icoon n="check_box" s={17} />Afsluiten: opgelost
                 </button>
               </div>
@@ -694,6 +728,7 @@ function Verslagen({ r }: { r: MeldingDetail }) {
             <div key={i} style={{ fontSize: 13 }}><b>{ROLLABEL[p.rol] ?? p.rol}</b>{p.naam ? `: ${p.naam}` : ''}{p.omschrijving ? ` · ${p.omschrijving}` : ''}</div>
           ))}
           {v.vervolg && <div style={{ fontSize: 13, color: '#f2b33d' }}>Vervolg nodig: {v.vervolgTekst}</div>}
+          {v.afloopNaam && <div style={{ fontSize: 13, color: '#c3cad1' }}>Afloop: {v.afloopNaam}</div>}
           {v.fotoIds.length > 0 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {v.fotoIds.map(f => (
