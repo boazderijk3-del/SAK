@@ -17,6 +17,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from .afloop import AFLOOP, naam, sluit_door_medewerker
 from .auth import _audit, _ip
 from .db import pool
 from .incidenten import _bewaar
@@ -41,6 +42,9 @@ class Verslag(BaseModel):
     vervolg: bool = False
     vervolgTekst: str = Field(default="", max_length=1000)
     fotos: list[str] = Field(default_factory=list, max_length=6)
+    # Hoe het afliep (afloop.AFLOOP), en of de medewerker hiermee klaar is.
+    afloop: str | None = None
+    afronden: bool = False
 
 
 def _opdracht_van_mij(con, oid, g) -> dict:
@@ -64,11 +68,12 @@ def _schrijf(con, o: dict, g: dict, body: Verslag, niets: bool) -> bool:
         con.execute("update sak.melding set foto_ids = foto_ids || %s::uuid[] where id = %s", (fids, o["melding_id"]))
     personen = [p.model_dump() for p in body.personen]
     con.execute("insert into sak.verslag (id, opdracht_id, melding_id, project_id, door, niets, tekst, personen,"
-                " vervolg, vervolg_tekst, foto_ids) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " vervolg, vervolg_tekst, foto_ids, afloop) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (body.id, o["id"], o["melding_id"], o["project_id"], g["id"], niets, body.tekst.strip(),
-                 json.dumps(personen), body.vervolg, body.vervolgTekst.strip(), fids))
+                 json.dumps(personen), body.vervolg, body.vervolgTekst.strip(), fids, body.afloop))
     _log(con, o["melding_id"], g, "opdracht.verslag", opdracht=str(o["id"]), titel=o["titel"], verslag=str(body.id),
-         niets=niets, vervolg=body.vervolg, fotos=len(fids), rollen=[p["rol"] for p in personen])
+         niets=niets, vervolg=body.vervolg, fotos=len(fids), rollen=[p["rol"] for p in personen],
+         **({"afloop": body.afloop} if body.afloop else {}))
     con.execute("select pg_notify('melding', json_build_object('id', %s::text)::text)", (str(o["melding_id"]),))
     return True
 
@@ -79,8 +84,18 @@ def verslag(oid: uuid.UUID, body: Verslag, g: dict = Depends(personeel_gebruiker
         raise HTTPException(422, {"fout": "Schrijf op wat er gebeurde, of voeg een persoon of foto toe."})
     if body.vervolg and not body.vervolgTekst.strip():
         raise HTTPException(422, {"fout": "Schrijf op wat er nog moet gebeuren."})
+    if body.afloop is not None and body.afloop not in AFLOOP:
+        raise HTTPException(422, {"fout": "Kies hoe het afliep."})
+    if body.afronden and body.afloop is None:
+        raise HTTPException(422, {"fout": "Kies hoe het afliep, dan rond je af."})
     with pool().connection() as con:
-        _schrijf(con, _opdracht_van_mij(con, oid, g), g, body, niets=False)
+        o = _opdracht_van_mij(con, oid, g)
+        nieuw = _schrijf(con, o, g, body, niets=False)
+        if nieuw and body.afronden:
+            if o["status"] != "Afgerond":
+                _zet_status(con, oid, "Afgerond", g, "app · verslag")
+            if not body.vervolg:
+                sluit_door_medewerker(con, o["melding_id"], g, body.afloop, body.tekst.strip())
     return mijn_opdrachten(g)
 
 
@@ -97,16 +112,25 @@ def niets(oid: uuid.UUID, body: Niets, g: dict = Depends(personeel_gebruiker)):
     verslag vast en zet de opdracht op Afgerond."""
     with pool().connection() as con:
         o = _opdracht_van_mij(con, oid, g)
-        nieuw = _schrijf(con, o, g, Verslag(id=body.id, tekst=NIETS), niets=True)
+        nieuw = _schrijf(con, o, g, Verslag(id=body.id, tekst=NIETS, afloop="niets"), niets=True)
         if nieuw and o["status"] != "Afgerond":
             _zet_status(con, oid, "Afgerond", g, "app · niets aan de hand")
+        if nieuw:
+            # Niets aan de hand: de melding is klaar, tenzij een ander er nog mee bezig is.
+            sluit_door_medewerker(con, o["melding_id"], g, "niets", "")
     return mijn_opdrachten(g)
+
+
+@router.get("/api/mobiel/afloop")
+def afloop_keuzes(g: dict = Depends(personeel_gebruiker)):
+    from .afloop import lijst
+    return {"afloop": lijst()}
 
 
 def verslagen_bij(con, mid) -> list[dict]:
     return [{"id": str(v["id"]), "opdrachtId": str(v["opdracht_id"]), "tijd": v["tijd"].isoformat(), "door": v["naam"],
              "niets": v["niets"], "tekst": v["tekst"], "personen": v["personen"], "vervolg": v["vervolg"],
-             "vervolgTekst": v["vervolg_tekst"], "fotoIds": [str(f) for f in v["foto_ids"]]}
+             "vervolgTekst": v["vervolg_tekst"], "afloop": v["afloop"], "afloopNaam": naam(v["afloop"]), "fotoIds": [str(f) for f in v["foto_ids"]]}
             for v in con.execute("select v.*, g.naam from sak.verslag v join auth.gebruiker g on g.id = v.door"
                                  " where v.melding_id = %s order by v.tijd", (mid,)).fetchall()]
 

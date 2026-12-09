@@ -25,6 +25,7 @@ import segno
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from .afloop import naam
 from .anonimiseren import schoon
 from .auth import _audit, _ip, huidige_gebruiker, ph
 from .dashboard import WEBSITE, _project, dashboard as _dashboard
@@ -109,7 +110,7 @@ def klantrapport(con, pid) -> dict:
     cats = {c["sleutel"]: c["naam"] for c in [*p["categorieen"], WEBSITE]}
     rijen = con.execute(
         "select m.id, m.nummer, m.tijd, m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.bron, m.soort,"
-        " m.categorie, m.opgelost, m.afgewezen,"
+        " m.categorie, m.opgelost, m.afgewezen, m.afloop,"
         " (select l.details from sak.melding_log l where l.melding_id = m.id and l.actie = 'overgedragen'"
         "   order by l.tijd desc limit 1) as overdracht,"
         " (select l.tijd from sak.melding_log l where l.melding_id = m.id and l.actie = 'overgedragen'"
@@ -126,14 +127,18 @@ def klantrapport(con, pid) -> dict:
             "categorie": cats.get(cat or "", None), "prioriteit": r["prioriteit"], "locatie": r["locatie"] or "",
             "status": r["status"], "medisch": medisch, "viaWebsite": r["bron"] == "publiek",
             "afhandelMinuten": _minuten(r["tijd"], eind),
+            # Hoe het afliep, als vaste keuze: geen namen, geen tekst.
+            "afloop": naam(r["afloop"]),
             # Alleen bij een onveilige situatie: dat is wat de klant moet oplossen.
             "omschrijving": schoon(r["tekst"]) if r["type"] == ONVEILIG else None,
             "overgedragen": {"aan": (r["overdracht"] or {}).get("aan"), "tijd": r["overdracht_tijd"].isoformat()}
             if r["overdracht_tijd"] else None,
         })
 
-    per_type, per_status, per_cat = defaultdict(int), defaultdict(int), defaultdict(int)
+    per_type, per_status, per_cat, per_afloop = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
     for m in meldingen:
+        if m["afloop"]:
+            per_afloop[m["afloop"]] += 1
         per_type[m["type"]] += 1
         per_status[m["status"]] += 1
         per_cat[m["categorie"] or "Zonder categorie"] += 1
@@ -181,6 +186,7 @@ def klantrapport(con, pid) -> dict:
             "perType": dict(sorted(per_type.items(), key=lambda x: -x[1])),
             "perCategorie": dict(sorted(per_cat.items(), key=lambda x: -x[1])),
             "perStatus": dict(per_status),
+            "perAfloop": dict(sorted(per_afloop.items(), key=lambda x: -x[1])),
             "mediaanAfhandelMinuten": round(median(duur)) if duur else None,
             "incidenten": [{"soort": r["sub"], "aantal": r["n"]} for r in incidenten],
             "piekBinnen": {"aantal": piek["binnen"], "tijd": piek["tijd"].isoformat()} if piek else None,

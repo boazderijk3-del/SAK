@@ -67,7 +67,7 @@ LIJST_VELDEN = """
   m.id, m.nummer, m.tijd, m.voorval_tijd, m.bron, m.soort, m.plaats, m.geo_lat, m.geo_lng,
   m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.contact, m.project_id,
   m.in_behandeling, m.opgelost, m.afgewezen, m.verifieerbaar, m.bevestigd, cardinality(m.foto_ids) as fotos,
-  g.naam as door_naam
+  m.afloop, g.naam as door_naam
 """
 
 
@@ -85,7 +85,19 @@ def _rij(r: dict) -> dict:
         "melder": None if c.get("anon") else c.get("naam") or "onbekend",
         "inBehandeling": r["in_behandeling"], "opgelost": r["opgelost"], "afgewezen": r["afgewezen"],
         "verifieerbaar": r["verifieerbaar"], "bevestigd": r["bevestigd"],
+        "afloop": r.get("afloop"), "afloopNaam": _afloop_naam(r.get("afloop")),
     }
+
+
+def _afloop_naam(k):
+    from .afloop import naam
+    return naam(k)
+
+
+@router.get("/afloop")
+def afloop_keuzes(g: dict = Depends(sak_gebruiker)):
+    from .afloop import lijst
+    return {"afloop": lijst()}
 
 
 @router.get("/meldingen")
@@ -172,25 +184,54 @@ def behandelen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
 
 
 class Oplossen(BaseModel):
-    notitie: str = Field(min_length=1, max_length=2000)
+    notitie: str = Field(default="", max_length=2000)
+    afloop: str | None = None     # afloop.AFLOOP
 
 
 @router.post("/meldingen/{mid}/oplossen")
 def oplossen(mid: uuid.UUID, body: Oplossen, g: dict = Depends(sak_gebruiker)):
+    from .afloop import AFLOOP
     notitie = body.notitie.strip()
+    if body.afloop is not None and body.afloop not in AFLOOP:
+        raise HTTPException(422, {"fout": "Kies hoe het afliep."})
+    # Met een vaste afloop mag de notitie leeg: de keuze zegt het al.
+    if not notitie and body.afloop is None:
+        raise HTTPException(422, {"fout": "Schrijf op wat er is gedaan, of kies hoe het afliep."})
     if not notitie:
-        raise HTTPException(422, {"fout": "Schrijf op wat er is gedaan."})
+        notitie = AFLOOP[body.afloop]
     with pool().connection() as con:
         r = _open(con, mid)
         if r["status"] not in ("Nieuw", "In behandeling"):
             _bezet(r)
         # Oplossen zonder eerst aannemen: dan is het ook meteen aangenomen,
         # zoals in het prototype. Het logboek laat zien dat het in één keer ging.
-        con.execute("update sak.melding set status = 'Opgelost',"
+        con.execute("update sak.melding set status = 'Opgelost', afloop = %s,"
                     " in_behandeling = coalesce(in_behandeling, jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())),"
                     " opgelost = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now(), 'notitie', %s::text)"
-                    " where id = %s", (str(g["id"]), g["naam"], str(g["id"]), g["naam"], notitie, mid))
-        _log(con, mid, g, "opgelost", notitie=notitie)
+                    " where id = %s", (body.afloop, str(g["id"]), g["naam"], str(g["id"]), g["naam"], notitie, mid))
+        _log(con, mid, g, "opgelost", notitie=notitie, **({"afloop": body.afloop} if body.afloop else {}))
+        return _detail(con, mid)
+
+
+class Heropenen(BaseModel):
+    reden: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/meldingen/{mid}/heropenen")
+def heropenen(mid: uuid.UUID, body: Heropenen, g: dict = Depends(sak_gebruiker)):
+    """Een opgeloste melding weer openzetten, bv. als een medewerker hem te snel
+    afsloot. Centralist is waarheid. Wat er eerder stond, blijft in het logboek."""
+    reden = body.reden.strip()
+    if not reden:
+        raise HTTPException(422, {"fout": "Waarom zet je hem weer open?"})
+    with pool().connection() as con:
+        r = _open(con, mid)
+        if r["status"] != "Opgelost":
+            raise HTTPException(409, {"fout": "Alleen een opgeloste melding kan weer open."})
+        con.execute("update sak.melding set status = 'In behandeling', opgelost = null, afloop = null,"
+                    " in_behandeling = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"
+                    " where id = %s", (str(g["id"]), g["naam"], mid))
+        _log(con, mid, g, "heropend", reden=reden)
         return _detail(con, mid)
 
 

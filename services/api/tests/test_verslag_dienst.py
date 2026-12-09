@@ -47,7 +47,9 @@ def test_niets_aan_de_hand_is_een_druk_en_zet_hem_op_afgerond(opzet):
     o = next(x for x in d["opdrachten"] if x["id"] == oid)
     assert o["status"] == "Afgerond"
     assert [v["niets"] for v in d["verslagen"]] == [True]
-    assert d["logboek"][-1]["details"]["via"] == "app · niets aan de hand"
+    assert next(l for l in d["logboek"] if l["actie"] == "opdracht.status")["details"]["via"] == "app · niets aan de hand"
+    # Boaz 09-12-2026: dan is het klaar, de centralist hoeft niets meer te doen.
+    assert (d["status"], d["afloop"], d["opgelost"]["via"]) == ("Opgelost", "niets", "medewerker")
 
 
 def test_herkomst_zegt_hoe_alles_binnenkwam_met_vingerafdruk_en_wie_keek(opzet):

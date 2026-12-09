@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, telling
+from . import havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling
 
 
 @asynccontextmanager
@@ -59,6 +59,7 @@ app.include_router(dienst.router)
 app.include_router(onveilig.router)
 app.include_router(push.router)
 app.include_router(telling.router)
+app.include_router(shift.router)
 app.include_router(havens.router)
 app.include_router(kaart.router)
 app.include_router(contact.router)

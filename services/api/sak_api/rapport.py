@@ -84,6 +84,8 @@ def _personeel(con, pid) -> list[dict]:
         "select a.tijd, a.actie, a.details, g.naam as door from audit.log a left join auth.gebruiker g on g.id = a.gebruiker_id"
         " where a.actie in ('beheer.ingetrokken', 'beheer.hersteld') and a.details->>'project' = %s order by a.tijd",
         (str(pid),)).fetchall()
+    from .shift import shifts_van
+    shifts = shifts_van(con, pid)
     uit = []
     for r in rijen:
         gid = str(r["gebruiker_id"])
@@ -99,6 +101,8 @@ def _personeel(con, pid) -> list[dict]:
             "wissels": wissels,
             "intrekkingen": [{"tijd": _iso(x["tijd"]), "actie": x["actie"], "door": x["door"], "reden": x["details"].get("reden")}
                              for x in intrek if x["details"].get("wie") == gid],
+            # Begin en einde van elke shift (alleen beveiligersrapport, nooit de klant).
+            "shifts": [s for s in shifts if s["gebruikerId"] == gid],
         })
     return uit
 
@@ -164,6 +168,10 @@ def _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen) -
                                                                   "uitloggen": "Uitgelogd"}[l["actie"]], "details": {}})
         for w in p["wissels"]:
             t.append({"tijd": w["tijd"], "wie": w["door"], "wat": f"{p['naam']}: rol {w['rol'] or '-'}, positie {w['positie'] or '-'}, groep {w['groep'] or '-'}", "details": {}})
+        for s in p.get("shifts", []):
+            t.append({"tijd": s["begin"], "wie": p["naam"], "wat": "Begin shift" + {"inchecken": " (ingecheckt)", "meldkamer": " (door de meldkamer)"}.get(s["beginVia"], ""), "details": {}})
+            if s["einde"]:
+                t.append({"tijd": s["einde"], "wie": s["eindeDoor"] or p["naam"], "wat": f"Einde shift {p['naam']}", "details": {}})
         for x in p["intrekkingen"]:
             t.append({"tijd": x["tijd"], "wie": x["door"], "wat": f"{p['naam']} {'ingetrokken' if x['actie'] == 'beheer.ingetrokken' else 'hersteld'}",
                       "details": {"reden": x["reden"]} if x.get("reden") else {}})
@@ -224,8 +232,11 @@ def _venster(van: str, tot: str, meldingen, personeel, materiaal, berichten, san
     personeel = [{**p, "scans": [x for x in p["scans"] if binnen(x["tijd"])],
                   "inloggen": [x for x in p["inloggen"] if binnen(x["tijd"])],
                   "wissels": [x for x in p["wissels"] if binnen(x["tijd"])],
-                  "intrekkingen": [x for x in p["intrekkingen"] if binnen(x["tijd"])]} for p in personeel]
-    personeel = [p for p in personeel if p["scans"] or p["inloggen"] or p["wissels"] or p["intrekkingen"]]
+                  "intrekkingen": [x for x in p["intrekkingen"] if binnen(x["tijd"])],
+                  # Een shift die met de dienst overlapt, hoort erbij (ook als hij eerder begon).
+                  "shifts": [x for x in p.get("shifts", []) if datetime.fromisoformat(x["begin"]) <= b
+                             and (x["einde"] is None or datetime.fromisoformat(x["einde"]) >= a)]} for p in personeel]
+    personeel = [p for p in personeel if p["scans"] or p["inloggen"] or p["wissels"] or p["intrekkingen"] or p["shifts"]]
     # Materiaal dat tijdens de dienst uitstond (ook als het eerder werd uitgegeven).
     uit = [u for u in materiaal["uitgiftes"] if datetime.fromisoformat(u["uitgegeven"]) <= b
            and (u["ingenomen"] is None or datetime.fromisoformat(u["ingenomen"]) >= a)]
