@@ -2,8 +2,13 @@
 niveaus van Boaz (09-12-2026): rauw, verifieerbaar, bevestigd.
 
 De server stuurt NOOIT losse meldingen naar buiten, alleen blokken van ongeveer
-150 bij 150 meter met minstens drie meldingen. Geen tijden, geen teksten, geen
-namen. Een losse stip zegt iedereen waar iemand net alleen liep.
+150 bij 150 meter. Geen tijden, geen teksten, geen namen.
+
+Boaz (09-12-2026, beslissingen.md #15): elke melding telt mee in haar blok, ook
+een blok met maar één melding, met de drie niveaus. Hij wil niet laten zien
+waar iemand NET alleen liep. Op zijn keuze (09-12, 06:16) staat een melding er
+direct op, alleen in haar blok van ~150 m; de kaart ververst om de vijf minuten.
+VERTRAGING_UUR blijft als knop: zet je hem hoger, dan wachten blokken én tellers.
 
 De uitkomst wordt vijf minuten bewaard: hoeveel mensen er ook kijken, de
 database krijgt één vraag per vijf minuten per filter. Zo raakt drukte op de
@@ -23,7 +28,8 @@ router = APIRouter(prefix="/api/kaart")
 # Raster uit 10-…: cel-index i = floor(lat / 0,00135), j = floor(lng / 0,00219).
 CEL_LAT = 0.00135
 CEL_LNG = 0.00219
-DREMPEL = 3
+DREMPEL = 1
+VERTRAGING_UUR = 0
 PERIODES = (30, 90, 365)
 NIVEAUS = {1: "rauw", 2: "verifieerbaar", 3: "bevestigd"}
 # "Iemand is onwel" hoort niet op een openbare kaart (10-…, filters).
@@ -37,9 +43,10 @@ _slot = threading.Lock()
 def _bereken(dagen: int, niveau: int, soort: str | None) -> dict:
     waar = ["m.bron = 'publiek'", "m.status <> 'Afgewezen'", "m.soort <> 'Onwel'",
             "m.tijd > now() - make_interval(days => %s)",
+            "m.tijd <= now() - make_interval(hours => %s)",
             # Oefenmeldingen van de generale repetitie tellen nergens mee.
             "not exists (select 1 from sak.oefen_stap s where s.id = m.id)"]
-    args: list = [dagen]
+    args: list = [dagen, VERTRAGING_UUR]
     if soort:
         waar.append("m.soort = %s")
         args.append(soort)
@@ -77,7 +84,7 @@ def _bereken(dagen: int, niveau: int, soort: str | None) -> dict:
     uit_cellen = []
     for (i, j), c in sorted(cellen.items(), key=lambda kv: -kv[1]["aantal"]):
         if c["aantal"] < DREMPEL:
-            continue  # onder de drempel: telt mee in de totalen, niet op de kaart
+            continue
         uit_cellen.append({
             "id": f"{i}:{j}",
             "zuid": round(i * CEL_LAT, 6), "west": round(j * CEL_LNG, 6),
@@ -85,7 +92,7 @@ def _bereken(dagen: int, niveau: int, soort: str | None) -> dict:
             "aantal": c["aantal"], "niveaus": c["niveaus"], "top": soorten(c["soorten"], 3),
         })
     return {
-        "dagen": dagen, "niveau": niveau, "soort": soort, "drempel": DREMPEL,
+        "dagen": dagen, "niveau": niveau, "soort": soort, "drempel": DREMPEL, "vertragingUur": VERTRAGING_UUR,
         "totaal": totaal, "opStraat": op_straat, "blokken": len(uit_cellen),
         "perSoort": soorten(per_soort), "perNiveau": per_niveau, "cellen": uit_cellen,
         "soorten": [{"sub": k, "titel": SOORTEN[k][0]} for k in KAART_SOORTEN],
