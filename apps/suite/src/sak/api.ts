@@ -44,7 +44,8 @@ export type Opdracht = {
   verzoek: { id: string; naam: string; tijd: string; status: OpdrachtStatus; reden: string } | null;
 };
 export type Categorie = { sleutel: string; naam: string; icoon: string; type: string; prioriteit: string };
-export type Telling = { tijd: string; in: number; uit: number; binnen: number; door: string | null };
+export type Telling = { tijd: string; in: number; uit: number; binnen: number; door: string | null;
+  ingangen?: { ingang: string; tijd: string; in: number; uit: number; binnen: number; door: string | null }[] };
 export type Dashboard = {
   project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string> };
   telling: Telling | null;

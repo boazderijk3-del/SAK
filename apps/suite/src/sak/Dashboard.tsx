@@ -250,9 +250,23 @@ function Binnen({ d, pid, nu, opGeteld }: { d: D; pid: string; nu: number; opGet
             <span style={{ fontSize: 14, color: '#8a949e' }}>in {t.in} · uit {t.uit}</span>
           </div>
           <div style={{ fontSize: 13, color: oud ? '#f2b33d' : '#8a949e' }}>
-            Doorgegeven om {tijd(t.tijd)}{t.door ? ` door ${t.door}` : ''} ({geleden(t.tijd, nu)} geleden).
-            {oud && ' Dit getal is ouder dan 15 minuten: vraag de teller om een nieuwe stand.'}
+            {(t.ingangen?.length ?? 0) > 1 ? `Oudste stand van ${geleden(t.tijd, nu)} geleden.` : <>Doorgegeven om {tijd(t.tijd)}{t.door ? ` door ${t.door}` : ''} ({geleden(t.tijd, nu)} geleden).</>}
+            {oud && ' Een teller is langer dan 15 minuten niet doorgegeven: vraag om een nieuwe stand.'}
           </div>
+          {(t.ingangen?.length ?? 0) > 1 && (
+            <div aria-label="Per teller" style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13 }}>
+              {t.ingangen!.map(x => {
+                const o = nu - new Date(x.tijd).getTime() > OUD_MS;
+                return (
+                  <div key={x.ingang} data-ingang={x.ingang || 'Algemeen'} style={{ display: 'flex', gap: 8, color: o ? '#f2b33d' : '#c3cad1' }}>
+                    <span style={{ flex: 1 }}>{x.ingang || 'Algemeen (meldkamer)'}</span>
+                    <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>in {x.in} · uit {x.uit}</span>
+                    <span style={{ color: '#8a949e' }}>{tijd(x.tijd)}{x.door ? ` · ${x.door}` : ''}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </>
       ) : (
         <div style={{ fontSize: 15, color: '#8a949e' }}>Nog niet geteld. Het aantal binnen verschijnt zodra de teller de eerste stand doorgeeft.</div>
@@ -271,7 +285,7 @@ function Binnen({ d, pid, nu, opGeteld }: { d: D; pid: string; nu: number; opGet
         </button>
       </div>
       {fout && <div role="alert" style={{ fontSize: 13, color: '#ff5f57' }}>{fout}</div>}
-      <div style={{ fontSize: 12, color: '#6b757f' }}>Later automatisch vanuit de kaartverkoop; nu handmatig door de teller.</div>
+      <div style={{ fontSize: 12, color: '#6b757f' }}>Het deurteam telt op de telefoon (tab Deur) en dat komt hier vanzelf binnen. Hier invoeren is de algemene telling, bijvoorbeeld van een handklikker.</div>
     </section>
   );
 }

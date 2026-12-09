@@ -8,7 +8,7 @@
 // - Pagina's: eerst het netwerk, alleen zonder netwerk de laatst bewaarde app.
 // - /assets heeft een hash in de naam en verandert dus nooit: uit de cache.
 // - De publieke meldpagina (/{opdrachtgever}/{opdracht}) laten we met rust.
-const SCHIL = 'sak-schil-v1';
+const SCHIL = 'sak-schil-v2';
 const APP = /^\/($|sak(\/|$)|klant(\/|$)|account$|inchecken(\/|$))/;
 
 // De app en haar bestanden meteen bewaren: de pagina die de schil registreerde,
@@ -61,4 +61,26 @@ self.addEventListener('fetch', e => {
       return n;
     }).catch(() => caches.open(SCHIL).then(c => c.match('/')).then(x => x || Response.error())));
   }
+});
+
+// Pushmeldingen (push.py): een nieuwe opdracht of een bericht, ook met de app
+// dicht en het scherm uit. Een opdracht blijft staan tot erop getikt is.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { titel: 'SAK', tekst: e.data ? e.data.text() : '' }; }
+  const opdracht = d.soort === 'opdracht';
+  e.waitUntil(self.registration.showNotification(d.titel || 'SAK', {
+    body: d.tekst || '', tag: d.tag, renotify: true, requireInteraction: opdracht,
+    vibrate: opdracht ? [400, 150, 400, 150, 400] : [200], icon: '/icoon-192.png', badge: '/icoon-192.png',
+    data: { url: d.url || '/sak/mobiel' },
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/sak/mobiel';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(lijst => {
+    for (const c of lijst) if (new URL(c.url).pathname.startsWith('/sak/mobiel') && 'focus' in c) return c.focus();
+    return self.clients.openWindow(url);
+  }));
 });

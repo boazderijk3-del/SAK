@@ -20,12 +20,17 @@ test('dashboard · telling, registreren, live melding', async ({ page, request }
   await page.waitForTimeout(400);   // stroom open
 
   // Telling: totaal in en uit, binnen = in - uit, met wie en wanneer
-  const tIn = (voor.telling?.in ?? 0) + 250, tUit = (voor.telling?.uit ?? 0) + 30;
+  // Hier invoeren is de algemene teller; binnen = alle tellers samen (ook die van de deurtelefoons).
+  type Teller = { ingang: string; in: number; uit: number; binnen: number };
+  const alg: Teller | undefined = voor.telling?.ingangen?.find((x: Teller) => x.ingang === '');
+  const tIn = (alg?.in ?? 0) + 250, tUit = (alg?.uit ?? 0) + 30;
   await page.getByLabel('Totaal in').fill(String(tIn));
   await page.getByLabel('Totaal uit').fill(String(tUit));
   await page.getByRole('button', { name: 'Telling doorgeven' }).click();
-  await expect(page.getByTestId('binnen')).toHaveText(String(tIn - tUit));
-  await expect(page.getByText(/Doorgegeven om \d\d:\d\d door Sam Centralist/)).toBeVisible();
+  await expect(page.getByTestId('binnen')).toHaveText(String((voor.telling?.binnen ?? 0) - (alg?.binnen ?? 0) + tIn - tUit));
+  const anderen = (voor.telling?.ingangen ?? []).filter((x: Teller) => x.ingang !== '').length;
+  if (anderen) await expect(page.locator('[data-ingang="Algemeen"]')).toContainText('Sam Centralist');
+  else await expect(page.getByText(/Doorgegeven om \d\d:\d\d door Sam Centralist/)).toBeVisible();
   // Lager dan de vorige stand: geweigerd, met de vorige stand erbij
   await page.getByLabel('Totaal in').fill('1');
   await page.getByLabel('Totaal uit').fill('0');

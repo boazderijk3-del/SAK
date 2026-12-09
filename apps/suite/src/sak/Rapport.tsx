@@ -27,7 +27,7 @@ type R = {
   };
   berichten: Bericht[];
   sanitair: { id: string; nummer: string; tijd: string; tekst: string; status: string; door: string | null }[];
-  tellingen: { tijd: string; in: number; uit: number; binnen: number; door: string | null }[];
+  tellingen: { tijd: string; teller?: string; in: number; uit: number; binnen: number; door: string | null }[];
   tijdlijn: { tijd: string; wie: string | null; wat: string; details: Record<string, unknown> }[];
 };
 
@@ -241,8 +241,8 @@ export function Rapport() {
         </Sectie>
 
         <Sectie n={7} titel="Telling aan de deur" id="telling">
-          <Tabel kop={['Tijd', 'In', 'Uit', 'Binnen', 'Doorgegeven door']} leeg="Er is niet geteld."
-            rijen={r.tellingen.map(x => [t(x.tijd), x.in, x.uit, x.binnen, x.door ?? '–'])} />
+          <Tabel kop={['Tijd', 'Teller', 'In (teller)', 'Uit (teller)', 'Binnen (alle tellers)', 'Doorgegeven door']} leeg="Er is niet geteld."
+            rijen={r.tellingen.map(x => [t(x.tijd), x.teller || 'Algemeen', x.in, x.uit, x.binnen, x.door ?? '–'])} />
         </Sectie>
 
         <Sectie n={8} titel="Chat" id="chat">

@@ -35,6 +35,12 @@ DICHT = ("Afgerond", "Ingetrokken")
 
 # ---------------------------------------------------------------- gedeeld
 
+def _push(wie, titel: str, tekst: str, oid) -> None:
+    """Pushmelding naar de telefoons (push.py); nooit blokkerend."""
+    from . import push
+    push.stuur(wie, titel, tekst, tag=f"opdracht-{oid}", soort="opdracht")
+
+
 def _naam_lijst(con, ids) -> dict[str, str]:
     if not ids:
         return {}
@@ -163,6 +169,7 @@ def uitzetten(mid: uuid.UUID, body: NieuweOpdracht, g: dict = Depends(sak_gebrui
                 _log(con, mid, g, "in_behandeling")
             _log(con, mid, g, "opdracht.uitgezet", opdracht=str(body.id), titel=titel,
                  aan=[namen[str(w)] for w in wie])
+            _push(wie, "Nieuwe opdracht", titel, body.id)
         return _detail(con, mid)
 
 
@@ -231,6 +238,7 @@ def herverdelen(oid: uuid.UUID, body: Toewijzen, g: dict = Depends(sak_gebruiker
         namen = _naam_lijst(con, [*wie, *r["toegewezen"]])
         _log(con, r["melding_id"], g, "opdracht.herverdeeld", opdracht=str(oid), titel=r["titel"],
              van=[namen.get(str(w), "onbekend") for w in r["toegewezen"]], aan=[namen[str(w)] for w in wie])
+        _push(wie, "Opdracht voor jou", r["titel"], oid)
         return _detail(con, r["melding_id"])
 
 
@@ -493,6 +501,7 @@ def taak_uitzetten(body: Taak, g: dict = Depends(personeel_gebruiker)):
             namen = _naam_lijst(con, wie)
             _log(con, body.meldingId, g, "opdracht.uitgezet", opdracht=str(body.id), titel=titel,
                  aan=[namen[str(w)] for w in wie])
+            _push(wie, f"Taak van {g['naam']}", titel, body.id)
     return mijn_opdrachten(g)
 
 
@@ -514,6 +523,7 @@ def herverdelen_teamleider(oid: uuid.UUID, body: Toewijzen, g: dict = Depends(pe
         namen = _naam_lijst(con, [*wie, *r["toegewezen"]])
         _log(con, r["melding_id"], g, "opdracht.herverdeeld", opdracht=str(oid), titel=r["titel"],
              van=[namen.get(str(w), "onbekend") for w in r["toegewezen"]], aan=[namen[str(w)] for w in wie])
+        _push(wie, "Opdracht voor jou", r["titel"], oid)
     return mijn_opdrachten(g)
 
 
@@ -606,6 +616,8 @@ def doorzetten() -> list[dict]:
             con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, null, %s, %s)",
                         (r["melding_id"], "opdracht.doorgezet",
                          json.dumps({"opdracht": str(r["id"]), "titel": r["titel"], "teamleider": naam})))
+            if r["doorgezet_naar"]:
+                _push([r["doorgezet_naar"]], "Niet bevestigd: naar jou doorgezet", r["titel"], r["id"])
     return rijen
 
 

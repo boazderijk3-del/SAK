@@ -200,6 +200,26 @@ Wensen Boaz 09-12-2026:
   of bevestigd: "Ontvangst vastleggen". Geen namen van melders of
   contactgegevens, geen foto's.
 
+- Teller aan de deur (Boaz 09-12-2026): op de telefoon, tab Deur. Kies "In
+  en uit" (één telefoon telt beide) of splits: de een "Alleen in", de ander
+  "Alleen uit". Elke tik telt meteen; 8 s na de laatste tik gaat de stand
+  vanzelf naar de server (ook zonder bereik, via de wachtrij), of direct met
+  "Nu doorgeven". Elke teller heeft een naam (standaard de post, met "(in)" of
+  "(uit)" erachter); binnen op het dashboard = de som van de laatste stand van
+  elke teller, met de tellers eronder. Een teller telt alleen op; terug kan tot
+  wat al is doorgegeven. De meldkamer kan op het dashboard nog steeds een
+  algemene telling invoeren.
+- Pushmeldingen: op de telefoon "Meldingen aanzetten" (een tik is nodig, de
+  browser vraagt toestemming). Daarna trilt de telefoon bij een nieuwe opdracht,
+  een opdracht die naar je is doorgezet (180 s) of herverdeeld, en bij een
+  bericht, ook met de app dicht. Android: Chrome. iPhone: eerst "Zet op
+  beginscherm" (iOS 16.4 of nieuwer), dan vanaf het beginscherm aanzetten.
+  "Proefmelding" stuurt er een naar je eigen toestel. De sleutels (VAPID) maakt
+  de server zelf en bewaart ze in de database; wie ze zelf wil beheren zet
+  `VAPID_PRIVATE` (PEM) in Render. Dit vervangt de native schil niet
+  (`native.md`): Android of iOS kan een webapp in de slaapstand nog steeds
+  vertragen. De portofoon blijft de terugval.
+
 Op de lijst, nog niet gebouwd: al het portofoonverkeer opnemen, uitschrijven
 (transcriptie) en koppelen aan de opdracht (een feest of festival van één of
 meer dagen). Daarvoor eerst: welke portofoons/repeater, waar het geluid
