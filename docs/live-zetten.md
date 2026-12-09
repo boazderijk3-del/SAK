@@ -188,6 +188,18 @@ Wensen Boaz 09-12-2026:
 - Het meldformulier zegt "Op straat" in plaats van "onderweg" (botste met de
   opdrachtstatus Onderweg); oude meldingen zijn mee omgezet.
 
+- Rapport onveilige situaties (Boaz 09-12-2026, later die nacht): Rapport →
+  "Onveilige situaties" (`/sak/onveilig`). Kies de situaties (standaard: wat
+  nog niet is overgedragen, per dienst of de hele opdracht), en vul eerst in
+  wat ermee gebeurt, aan wie (naam, functie, organisatie), wie dat is
+  (ondernemer, festivalorganisatie, verenigingsbestuur) en hoe. Pas dan komt de
+  uitdraai, met een nummer (OV-0001) en een vak voor naam en handtekening van
+  de ontvanger. Het werkblad zelf kan niet worden afgedrukt. De uitdraai ligt
+  vast zoals hij is overgedragen; elke situatie krijgt in haar logboek
+  "overgedragen", dus ook het beveiligings- en klantrapport tonen het. Getekend
+  of bevestigd: "Ontvangst vastleggen". Geen namen van melders of
+  contactgegevens, geen foto's.
+
 Op de lijst, nog niet gebouwd: al het portofoonverkeer opnemen, uitschrijven
 (transcriptie) en koppelen aan de opdracht (een feest of festival van één of
 meer dagen). Daarvoor eerst: welke portofoons/repeater, waar het geluid
