@@ -17,13 +17,13 @@ van de meldkamer. Hij raakt SAK op twee plekken:
 
 ## De kaart en de drie niveaus
 
-Volgens `docs/handoff/sak/10-meldkaart.md`: blokken van ongeveer 150 × 150 m,
-pas vanaf 3 meldingen, nooit een losse melding, geen tijden, namen of tekst.
+Blokken van ongeveer 150 × 150 m, zonder drempel: elke melding telt, maar pas
+24 uur na binnenkomst (`beslissingen.md` #15; wijkt af van de drempel van 3 in
+`docs/handoff/sak/10-meldkaart.md`). Nooit een losse melding, tijd, naam of tekst.
 Niet mee: afgewezen meldingen, "Iemand is onwel", oefenmeldingen.
 
 Niveaus (Boaz 09-12-2026): 1 rauw, 2 verifieerbaar (melder liet naam en 06
 achter; vastgelegd bij binnenkomst, zodat het anonimiseren het niet
 terugzet), 3 bevestigd (`POST /api/sak/meldingen/{id}/bevestigen`).
 
-Open: of bevestigde meldingen ooit als losse punt mogen (beslissing bij Boaz),
-straatnamen bij blokken (geocoding, `beslissingen.md` #12), veilige havens.
+Open: straatnamen bij blokken (geocoding, `beslissingen.md` #12), veilige havens.

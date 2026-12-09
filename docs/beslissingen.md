@@ -25,6 +25,7 @@ niets dat die keuze vastlegt — zet er een interface tussen.
 | — | 12 | geocoding meldkaart | **OPEN** | blokkeert pas bij de meldkaart |
 | — | 13 | portofoon opnemen en uitschrijven | **OPEN** | wens Boaz 09-12-2026, op de lijst. Blokkeert niets voor de pilot. Open: welke portofoons, aftakken waar, opslag, bewaartermijn, melden aan wie op het kanaal zit |
 | 09-12-2026 | 14 | mergen rond live | **niet tijdens het feest; na go-live alleen op onderhoudsmomenten** | Boaz. Een merge op `main` zet Render meteen live en herstart de server |
+| 09-12-2026 | 15 | openbare meldkaart | **blokken van ~150 m zonder drempel, met de drie niveaus (rauw, verifieerbaar, bevestigd); een melding pas na 24 uur op de kaart** | Boaz: elke melding telt, maar "ik wil niet laten zien waar iemand net alleen liep". Wijkt af van `handoff/sak/10-meldkaart.md` (drempel 3). De vertraging van 24 uur (ook in de tellers) is mijn invulling van "net"; aan te passen in `kaart.py` (`VERTRAGING_UUR`). Nooit tijd, tekst, naam, 06, foto of id |
 
 ## Waarom de meeste hier OPEN staan
 

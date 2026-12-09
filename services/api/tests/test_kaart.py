@@ -29,7 +29,7 @@ def web(app_schoon):
     return TestClient(app_schoon)
 
 
-def zet(n, lat=LAT, lng=LNG, soort="Nageroepen of gevolgd", **velden):
+def zet(n, lat=LAT, lng=LNG, soort="Nageroepen of gevolgd", uur_geleden=48, **velden):
     """n meldingen direct in de database, zoals de meldpagina ze maakt."""
     ids = []
     with psycopg.connect(os.environ["DATABASE_URL"], row_factory=psycopg.rows.dict_row) as c:
@@ -38,11 +38,11 @@ def zet(n, lat=LAT, lng=LNG, soort="Nageroepen of gevolgd", **velden):
         for _ in range(n):
             mid = uuid.uuid4()
             v = {"status": "Nieuw", "verifieerbaar": False, "tekst": "[Nageroepen] geheim detail", **velden}
-            c.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats,"
+            c.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, tijd, bron, soort, plaats,"
                       " geo_lat, geo_lng, type, prioriteit, locatie, tekst, status, verifieerbaar, contact)"
-                      " values (%s, %s, %s, now(), 'publiek', %s, 'onderweg', %s, %s, 'Overlast', 'P2', 'Op straat: x',"
-                      " %s, %s, %s, %s)",
-                      (mid, p["opdrachtgever_id"], p["id"], soort, lat, lng, v["tekst"], v["status"],
+                      " values (%s, %s, %s, now(), now() - make_interval(hours => %s), 'publiek', %s, 'onderweg', %s, %s,"
+                      " 'Overlast', 'P2', 'Op straat: x', %s, %s, %s, %s)",
+                      (mid, p["opdrachtgever_id"], p["id"], uur_geleden, soort, lat, lng, v["tekst"], v["status"],
                        v["verifieerbaar"], json.dumps({"anon": True})))
             ids.append(mid)
     return ids
@@ -56,16 +56,27 @@ def cellen(web, **q):
     return r.json(), {c["id"]: c for c in r.json()["cellen"]}
 
 
-def test_blok_pas_vanaf_drie_en_eronder_wel_in_de_totalen(web):
+def test_elke_melding_telt_in_haar_blok_ook_een_enkele(web):
+    """Boaz: geen drempel van 3 meer, elke melding telt (beslissingen.md #15)."""
     lat, lng = 10.1007, 20.1010
     voor, _ = cellen(web)
-    zet(2, lat, lng)
-    d, c = cellen(web)
-    assert cel(lat, lng) not in c
-    assert d["totaal"] == voor["totaal"] + 2 and d["opStraat"] == voor["opStraat"] + 2
     zet(1, lat, lng)
     d, c = cellen(web)
-    assert c[cel(lat, lng)]["aantal"] == 3
+    assert c[cel(lat, lng)]["aantal"] == 1
+    assert d["totaal"] == voor["totaal"] + 1 and d["opStraat"] == voor["opStraat"] + 1
+
+
+def test_verse_melding_pas_na_een_dag_op_de_kaart(web):
+    """Niet laten zien waar iemand NET alleen liep: ook de tellers wachten."""
+    from sak_api.kaart import VERTRAGING_UUR
+    lat, lng = 10.1507, 20.1510
+    voor, _ = cellen(web)
+    zet(1, lat, lng, uur_geleden=1)
+    d, c = cellen(web)
+    assert cel(lat, lng) not in c and d["totaal"] == voor["totaal"] and d["vertragingUur"] == VERTRAGING_UUR
+    zet(1, lat, lng, uur_geleden=VERTRAGING_UUR + 1)
+    _, c = cellen(web)
+    assert c[cel(lat, lng)]["aantal"] == 1
 
 
 def test_geen_losse_melding_geen_tijd_geen_tekst_naar_buiten(web):
@@ -97,7 +108,7 @@ def test_afgewezen_onwel_en_oefening_tellen_niet(web):
             c.execute("insert into sak.oefen_stap (id, oefening_id, tijd, sub, locatie, tekst, verstuurd)"
                       " values (%s, %s, now(), 'Nageroepen of gevolgd', 'Op straat', 'OEFENING', now())", (i, oid))
     _, c = cellen(web)
-    assert cel(lat, lng) not in c  # alleen de 2 echte tellen: onder de drempel
+    assert c[cel(lat, lng)]["aantal"] == 2  # alleen de 2 echte
 
 
 def test_drie_niveaus_en_filter(web):
@@ -115,7 +126,7 @@ def test_drie_niveaus_en_filter(web):
     _, c = cellen(web, niveau=2)
     assert c[cel(lat, lng)]["aantal"] == 3
     _, c = cellen(web, niveau=3)
-    assert cel(lat, lng) not in c       # 2 bevestigd: onder de drempel
+    assert c[cel(lat, lng)]["aantal"] == 2
 
 
 def test_melding_met_06_is_verifieerbaar_en_blijft_dat_na_anonimiseren(web):

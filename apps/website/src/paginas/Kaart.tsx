@@ -16,8 +16,8 @@ type Gegevens = {
 
 const PERIODES: [number, string][] = [[30, 'Laatste 30 dagen'], [90, 'Laatste 3 maanden'], [365, 'Laatste 12 maanden']];
 const NIVEAUS: [number, string][] = [[1, 'Alle meldingen'], [2, 'Verifieerbaar en bevestigd'], [3, 'Alleen bevestigd']];
-// Kleur op aantal, uit 10-meldkaart.md.
-const SCHAAL: [number, string][] = [[20, '#a63d8f'], [12, '#6a54aa'], [7, '#2c5aa0'], [5, '#3d8fc4'], [3, '#7fd3d6']];
+// Kleur op aantal, uit 10-meldkaart.md; 1–2 erbij sinds er geen drempel meer is (beslissingen.md #15).
+const SCHAAL: [number, string][] = [[20, '#a63d8f'], [12, '#6a54aa'], [7, '#2c5aa0'], [5, '#3d8fc4'], [3, '#7fd3d6'], [1, '#c4eaec']];
 const kleur = (n: number) => (SCHAAL.find(([min]) => n >= min) ?? SCHAAL[SCHAAL.length - 1])[1];
 // Leiden: de eerste partner. Komen er meldingen elders, dan past de kaart zich aan.
 const START: [number, number] = [52.1601, 4.4970];
@@ -138,8 +138,9 @@ function KaartInhoud({ stand, compact, naar, havens }: {
       <Kaartvlak cellen={cellen} hoog={hoog} naar={naar} havens={havens.s === 'ok' ? havens.lijst : []} />
       {stand.s === 'ok' && cellen.length === 0 && (
         <div className="kaart-leeg">
-          Geen blokken met 3 of meer meldingen in deze periode en met dit filter.
-          {stand.d.totaal > 0 && ` Er kwamen wel ${stand.d.totaal} meldingen binnen; losse meldingen tonen we nooit.`}
+          Geen meldingen op straat in deze periode en met dit filter.
+          {stand.d.totaal > 0 && ` Er kwamen wel ${stand.d.totaal} meldingen binnen zonder plek op straat.`}
+          {' '}Meldingen van het afgelopen etmaal staan er nog niet op.
         </div>
       )}
       <div className="haven-regel">
@@ -182,7 +183,7 @@ export function Kaart() {
         <div className="tellers">
           <div><b>{getal(d?.totaal)}</b>meldingen in deze periode</div>
           <div><b>{getal(d?.opStraat)}</b>daarvan op straat</div>
-          <div><b>{getal(d?.blokken)}</b>blokken met 3 of meer meldingen</div>
+          <div><b>{getal(d?.blokken)}</b>blokken met meldingen</div>
         </div>
 
         <div className="filters">
@@ -209,7 +210,7 @@ export function Kaart() {
 
         <div className="legenda">
           <span className="schaal" aria-hidden="true">{[...SCHAAL].reverse().map(([, k]) => <i key={k} style={{ background: k }} />)}</span>
-          <span>3 tot {Math.max(max, 3)} meldingen per blok. Blokken met minder dan 3 meldingen tonen we niet.</span>
+          <span>1 tot {Math.max(max, 1)} meldingen per blok. Een melding staat er pas na een dag op, zodat niemand kan zien waar iemand net liep.</span>
         </div>
       </section>
 
@@ -228,7 +229,7 @@ export function Kaart() {
                   </li>
                 ))}
               </ol>
-            ) : <p className="stil">{stand.s === 'stuk' ? 'Niet te laden.' : 'Nog geen blokken met 3 of meer meldingen.'}</p>}
+            ) : <p className="stil">{stand.s === 'stuk' ? 'Niet te laden.' : 'Nog geen meldingen op straat in deze periode.'}</p>}
           </div>
           <div>
             <h2>Wat wordt er gemeld</h2>
@@ -254,7 +255,7 @@ export function Kaart() {
             <h2>Zo houden we het anoniem</h2>
             <ul className="anoniem">
               <li>We tellen per blok van ongeveer 150 bij 150 meter, nooit een precieze plek.</li>
-              <li>Een blok verschijnt pas vanaf 3 meldingen.</li>
+              <li>Een melding verschijnt pas na een dag, ook in de tellers. Zo zie je nooit waar iemand net liep.</li>
               <li>Geen namen, geen tijden, geen omschrijvingen. De kaart ververst hooguit elke 5 minuten.</li>
             </ul>
             <h2>Drie niveaus</h2>
