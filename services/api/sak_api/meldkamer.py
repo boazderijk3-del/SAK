@@ -117,6 +117,8 @@ def _detail(con, mid: uuid.UUID) -> dict:
                              " where l.melding_id = %s order by l.tijd, l.id", (mid,)).fetchall()]
     from .opdrachten import opdrachten_bij   # hier: opdrachten importeert meldkamer
     d["opdrachten"] = opdrachten_bij(con, mid)
+    from .verslag import verslagen_bij
+    d["verslagen"] = verslagen_bij(con, mid)
     inc = con.execute("select i.id, i.jaar, i.nummer, i.titel from sak.incident_melding im"
                       " join sak.incident i on i.id = im.incident_id where im.melding_id = %s", (mid,)).fetchone()
     d["incident"] = ({"id": str(inc["id"]), "nummer": f"INC-{inc['jaar']}-{inc['nummer']:04d}", "titel": inc["titel"]}
@@ -209,6 +211,8 @@ def afwijzen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
 
 class Notitie(BaseModel):
     tekst: str = Field(min_length=1, max_length=2000)
+    # Herkomst: langs welke weg kwam deze informatie binnen (verslag.VIA).
+    via: str = Field(default="", max_length=40)
 
 
 @router.post("/meldingen/{mid}/notities")
@@ -218,19 +222,26 @@ def notitie(mid: uuid.UUID, body: Notitie, g: dict = Depends(sak_gebruiker)):
     tekst = body.tekst.strip()
     if not tekst:
         raise HTTPException(422, {"fout": "Schrijf eerst iets op."})
+    from .verslag import VIA
+    if body.via not in VIA:
+        raise HTTPException(422, {"fout": "Kies hoe deze informatie binnenkwam."})
     with pool().connection() as con:
         _open(con, mid)
-        _log(con, mid, g, "notitie", tekst=tekst)
+        _log(con, mid, g, "notitie", tekst=tekst, via=body.via)
         # Ook een seintje voor andere schermen (tweede monitor, andere centralist).
         con.execute("select pg_notify('melding', json_build_object('id', %s::text)::text)", (str(mid),))
         return _detail(con, mid)
 
 
 @router.get("/meldingen/{mid}/fotos/{fid}")
-def foto(mid: uuid.UUID, fid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+def foto(mid: uuid.UUID, fid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
         hoort = con.execute("select 1 from sak.melding where id = %s and %s = any(foto_ids)", (mid, fid)).fetchone()
         r = opslag.haal(con, fid, alleen_publiek=False) if hoort else None
+        if r is not None:
+            # Herkomst: wie heeft deze foto bekeken, en wanneer.
+            from .auth import _audit, _ip
+            _audit(con, g["id"], "melding.foto_bekeken", _ip(request), melding=str(mid), foto=str(fid))
     if r is None:
         raise HTTPException(404, {"fout": "niet gevonden"})
     return Response(r[1], media_type=r[0], headers={"Cache-Control": "private, max-age=3600"})

@@ -2,7 +2,7 @@
 // pakket: opgebouwd uit de tokens en de onderdelen van specs/SAK Mobiel.md
 // (knopmaten, kaarten, de berichtenlijst onder "isBer").
 import { useState, type CSSProperties } from 'react';
-import { tijd, type Bericht } from './api';
+import { datumTijd, tijd, type Bericht } from './api';
 import type { Hulpvraag, Knop } from './mobiel-api';
 import { groepeer, KlaarRij, Media, MediaKiezer } from './Draad';
 
@@ -174,7 +174,7 @@ export function MobielBerichten({ berichten, ikId, gezien, bezig, stuur, positie
         style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: reactie ? '7px 10px 7px 22px' : '9px 10px', borderLeft: `3px solid ${b.prioriteit ? PRIO[b.prioriteit] : b.vanId === ikId ? '#2c343c' : '#f2b33d'}`, background: nieuw ? 'rgba(242,214,75,.06)' : 'transparent' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, font: "600 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>
           {reactie && ms('subdirectory_arrow_right', 14)}
-          <span style={{ color: '#e6e9ec' }}>{tijd(b.tijd)}</span>
+          <span style={{ color: '#e6e9ec' }}>{datumTijd(b.tijd)}</span>
           {b.prioriteit && <span style={{ padding: '0 5px', background: PRIO[b.prioriteit], color: '#0a0c0e', fontWeight: 700 }}>{b.prioriteit}</span>}
           <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textTransform: 'uppercase' }}>{vanAan(b, ikId)}</span>
         </div>

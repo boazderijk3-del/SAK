@@ -139,7 +139,10 @@ def test_hartslag_komt_ook_als_er_steeds_meldingen_binnenkomen(app_schoon, monke
 
 
 def test_notitie_toevoegen_staat_in_logboek_met_wie(mk, publiek_melding):
-    d = mk.post(f"/api/sak/meldingen/{publiek_melding}/notities", json={"tekst": "Vriendin is bij haar, EHBO onderweg"}).json()
+    d = mk.post(f"/api/sak/meldingen/{publiek_melding}/notities", json={"tekst": "Vriendin is bij haar, EHBO onderweg", "via": "Portofoon"}).json()
     l = d["logboek"][-1]
     assert (l["actie"], l["door"], l["details"]["tekst"]) == ("notitie", "Sam Centralist", "Vriendin is bij haar, EHBO onderweg")
-    assert mk.post(f"/api/sak/meldingen/{publiek_melding}/notities", json={"tekst": "   "}).status_code == 422
+    assert mk.post(f"/api/sak/meldingen/{publiek_melding}/notities", json={"tekst": "   ", "via": "Portofoon"}).status_code == 422
+    # Herkomst is verplicht: hoe kwam de informatie binnen (Boaz 09-12-2026).
+    assert l["details"]["via"] == "Portofoon"
+    assert mk.post(f"/api/sak/meldingen/{publiek_melding}/notities", json={"tekst": "zonder herkomst"}).status_code == 422

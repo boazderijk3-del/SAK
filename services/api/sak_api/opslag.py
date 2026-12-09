@@ -3,6 +3,7 @@
 Nu: Postgres (sak.media). Straks: een objectopslag. Code buiten dit bestand
 weet alleen van `bewaar` en `haal`, en van een id.
 """
+import hashlib
 import uuid
 
 TOEGESTAAN = {"image/jpeg", "image/png", "image/webp"}
@@ -38,8 +39,9 @@ def bewaar(con, data: bytes, publiek: bool = False, video: bool = False, door=No
     elif len(data) > MAX_BYTES:
         raise ValueError("afbeelding te groot")
     mid = uuid.uuid4()
-    con.execute("insert into sak.media (id, mime, data, publiek, door) values (%s, %s, %s, %s, %s)",
-                (mid, mime, data, publiek, door))
+    # sha256: de vingerafdruk voor de herkomst (chain of custody).
+    con.execute("insert into sak.media (id, mime, data, publiek, door, sha256) values (%s, %s, %s, %s, %s, %s)",
+                (mid, mime, data, publiek, door, hashlib.sha256(data).hexdigest()))
     return mid
 
 

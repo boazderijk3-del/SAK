@@ -19,6 +19,7 @@ type RPersoon = {
 type R = {
   project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string>; beveiliging: string | null };
   gemaakt: { tijd: string; door: string };
+  dienst?: { id: string; naam: string; geopend: string; gesloten: string | null; geslotenDoor?: string } | null;
   meldingen: RMelding[]; personeel: RPersoon[];
   materiaal: {
     uitgiftes: { soort: string; code: string; aan: string; uitgegeven: string; uitgegevenDoor: string; ingenomen: string | null; ingenomenDoor: string | null; staatBijInname: string | null }[];
@@ -76,15 +77,17 @@ function Tabel({ kop, rijen, leeg }: { kop: string[]; rijen: ReactNode[][]; leeg
 export function Rapport() {
   const [zoek] = useSearchParams();
   const pid = zoek.get('project');
+  // Rapport van één dienst (Beheer → Diensten): gesloten = zoals vastgelegd bij sluiten.
+  const dienst = zoek.get('dienst');
   const [r, setR] = useState<R | null>(null);
   const [fout, setFout] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!pid) { setFout('Kies eerst een evenement in de meldkamer.'); return; }
-    fetch(`/api/sak/rapport/${pid}`, { credentials: 'same-origin' })
+    if (!pid && !dienst) { setFout('Kies eerst een evenement in de meldkamer.'); return; }
+    fetch(dienst ? `/api/sak/diensten/${dienst}/rapport` : `/api/sak/rapport/${pid}`, { credentials: 'same-origin' })
       .then(async x => { const d = await x.json().catch(() => null); if (!x.ok) throw new ApiFout(x.status, d?.detail?.fout ?? `Fout ${x.status}`); return d as R; })
       .then(setR).catch((e: ApiFout | Error) => setFout(e instanceof ApiFout ? e.message : 'Geen verbinding met de server.'));
-  }, [pid]);
+  }, [pid, dienst]);
   useEffect(() => { document.title = (r ? `Beveiligingsrapport ${r.project.naam}` : 'Beveiligingsrapport') + ' · SAK'; }, [r]);
 
   if (!r) return (
@@ -120,6 +123,11 @@ export function Rapport() {
         <div style={{ fontSize: 13, color: '#5b646d', marginTop: 4 }}>
           {datum || 'Datum niet ingevuld'}{info.open ? ` · open ${info.open}` : ''}{info.dicht ? ` · dicht ${info.dicht}` : ''}{info.adres ? ` · ${info.adres}` : ''}
         </div>
+        {r.dienst && (
+          <div data-rapport-dienst style={{ fontSize: 14, marginTop: 6, fontWeight: 700 }}>
+            Dienst {r.dienst.naam ? `“${r.dienst.naam}” ` : ''}van {t(r.dienst.geopend)} tot {r.dienst.gesloten ? `${t(r.dienst.gesloten)}${r.dienst.geslotenDoor ? ` (gesloten door ${r.dienst.geslotenDoor})` : ''}` : 'nu (nog open)'}
+          </div>
+        )}
         <div style={{ fontSize: 12, color: '#5b646d', marginTop: 2 }}>Samengesteld op {t(r.gemaakt.tijd)} door {r.gemaakt.door}. Alle tijden zoals vastgelegd in SAK.</div>
 
         <Sectie n={1} titel="Samenvatting" id="samenvatting">
@@ -179,6 +187,15 @@ export function Rapport() {
                     rijen={m.opdrachten.map(o => [o.titel, o.toegewezen.map(x => x.naam).join(', '), `${kort(o.uitgezetOp)} (${o.uitgezetDoor})`,
                       o.ontvangen ? `${kort(o.ontvangen.tijd)} ${o.ontvangen.naam}` : '–', kort(o.tijden['Ter plaatse']), kort(o.tijden['Afgerond']), o.status])} />
                 )}
+                {(m.verslagen ?? []).map(v => (
+                  <div key={v.id} style={{ fontSize: 13, marginTop: 6, borderLeft: `3px solid ${v.vervolg ? GOUD : '#c5ccd5'}`, paddingLeft: 8 }}>
+                    <strong>{v.niets ? 'Niets aan de hand' : 'Verslag'} · {v.door} · {t(v.tijd)}</strong>
+                    {!v.niets && v.tekst && <div style={{ whiteSpace: 'pre-wrap' }}>{v.tekst}</div>}
+                    {v.personen.map((p, i) => <div key={i}>{p.rol}{p.naam ? `: ${p.naam}` : ''}{p.omschrijving ? ` · ${p.omschrijving}` : ''}</div>)}
+                    {v.vervolg && <div style={{ color: GOUD }}>Vervolg nodig: {v.vervolgTekst}</div>}
+                    {v.fotoIds.length > 0 && <div style={{ color: '#5b646d' }}>{v.fotoIds.length} foto('s) hierboven</div>}
+                  </div>
+                ))}
                 <div style={{ fontSize: 13, marginTop: 6 }}>
                   <strong>Afhandeling: </strong>
                   {m.opgelost ? `${m.opgelost.naam} om ${t(m.opgelost.tijd)}: ${m.opgelost.notitie ?? ''}` : m.afgewezen ? `Afgewezen door ${m.afgewezen.naam} om ${t(m.afgewezen.tijd)}` : <span style={{ color: GOUD }}>Nog open</span>}

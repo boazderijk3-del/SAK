@@ -40,7 +40,7 @@ def test_meekijker_ziet_alleen_lezen_zonder_namen_en_het_klantrapport(opzet):
             "id": mid, "sub": "Onveilige situatie", "plaats": "club", "locatie": "Trappen", "tekst": tekst,
             "contact": {"anon": False, "naam": "Lotte", "telefoon": "0687654321"}}).status_code == 200
     assert opzet["mk"].post(f"/api/sak/meldingen/{mid}/overdragen", json={"aan": "Piet, bestuur"}).status_code == 200
-    assert opzet["mk"].post(f"/api/sak/meldingen/{opzet['mid']}/notities", json={"tekst": "geheime notitie"}).status_code == 200
+    assert opzet["mk"].post(f"/api/sak/meldingen/{opzet['mid']}/notities", json={"tekst": "geheime notitie", "via": "Telefoon"}).status_code == 200
 
     # Meekijken: de projecten van Minerva, en niet de meldkamer, het personeel of de berichten.
     ps = klant.get("/api/klant/projecten").json()["projecten"]

@@ -17,6 +17,9 @@ const knop = (sterk = false, kleur = '#f2b33d'): CSSProperties => ({
   padding: '5px 9px', cursor: 'pointer', fontSize: 13, fontWeight: sterk ? 700 : 400, whiteSpace: 'nowrap',
 });
 
+// Zelfde lijst als gevonden.py (LEGITIMATIE). Geen documentnummer: alleen wat voor legitimatie.
+const LEGITIMATIE = ['ID-kaart', 'Rijbewijs', 'Paspoort', 'Studentenpas / ledenpas', 'Anders', 'Geen'];
+
 export function Gevonden() {
   const [zoek, setZoek] = useSearchParams();
   const [ogs, setOgs] = useState<Opdrachtgever[] | null>(null);
@@ -26,7 +29,7 @@ export function Gevonden() {
   const [fout, setFout] = useState<string | null>(null);
   const [melding, setMelding] = useState<string | null>(null);
   const [nieuw, setNieuw] = useState({ soort: 'Telefoon', omschrijving: '', vindplaats: '', fotos: [] as string[] });
-  const [mee, setMee] = useState<{ id: string; naam: string; notitie: string } | null>(null);
+  const [mee, setMee] = useState<{ id: string; naam: string; notitie: string; telefoon: string; legitimatie: string; bewijs: string } | null>(null);
   const [bezig, setBezig] = useState(false);
 
   const projecten = useMemo(() => ogs?.flatMap(o => o.projecten.map(p => ({ ...p, og: o.naam }))) ?? [], [ogs]);
@@ -87,15 +90,22 @@ export function Gevonden() {
                   </div>
                   {v.omschrijving && <div style={{ color: '#c3cad1' }}>{v.omschrijving}</div>}
                   {v.opgehaald
-                    ? <div style={{ color: '#4fd18b' }}>Meegegeven aan {v.opgehaald.naam}, {wanneer(v.opgehaald.tijd)} door {v.opgehaald.door}{v.opgehaald.notitie ? ` · ${v.opgehaald.notitie}` : ''}</div>
+                    ? <div style={{ color: '#4fd18b' }}>Meegegeven aan {v.opgehaald.naam}{v.opgehaald.telefoon ? ` (${v.opgehaald.telefoon})` : ''}, {wanneer(v.opgehaald.tijd)} door {v.opgehaald.door}
+                        {v.opgehaald.legitimatie ? ` · legitimatie: ${v.opgehaald.legitimatie}` : ''}{v.opgehaald.bewijs ? ` · ${v.opgehaald.bewijs}` : ''}{v.opgehaald.notitie ? ` · ${v.opgehaald.notitie}` : ''}</div>
                     : mee?.id === v.id ? (
                       <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                         <input aria-label="Meegegeven aan" value={mee.naam} onChange={e => setMee({ ...mee, naam: e.target.value })} placeholder="Naam eigenaar" style={{ ...invoer, flex: 1 }} />
-                        <input aria-label="Notitie" value={mee.notitie} onChange={e => setMee({ ...mee, notitie: e.target.value })} placeholder="Bijv. ID gezien, code telefoon klopte" style={{ ...invoer, flex: 2 }} />
-                        <button disabled={bezig || !mee.naam.trim()} onClick={() => doe(() => gv.opgehaald(v.id, mee.naam, mee.notitie), () => setMee(null))} style={knop(true, '#4fd18b')}>Meegeven</button>
+                        <input aria-label="Telefoon ophaler" value={mee.telefoon} onChange={e => setMee({ ...mee, telefoon: e.target.value })} placeholder="06-nummer (mag leeg)" style={{ ...invoer, flex: 1 }} />
+                        <select aria-label="Legitimatie gezien" value={mee.legitimatie} onChange={e => setMee({ ...mee, legitimatie: e.target.value })} style={{ ...invoer, flex: 1 }}>
+                          <option value="">Legitimatie gezien…</option>
+                          {LEGITIMATIE.map(l => <option key={l} value={l}>{l}</option>)}
+                        </select>
+                        <input aria-label="Hoe bewezen" value={mee.bewijs} onChange={e => setMee({ ...mee, bewijs: e.target.value })} placeholder="Hoe bewezen? (ontgrendeld, wist kenmerk)" style={{ ...invoer, flex: 2 }} />
+                        <input aria-label="Notitie" value={mee.notitie} onChange={e => setMee({ ...mee, notitie: e.target.value })} placeholder="Notitie" style={{ ...invoer, flex: 1 }} />
+                        <button disabled={bezig || mee.naam.trim().length < 2 || !mee.legitimatie} onClick={() => doe(() => gv.opgehaald(v.id, mee), () => setMee(null))} style={knop(true, '#4fd18b')}>Meegeven</button>
                         <button onClick={() => setMee(null)} style={knop()}>Annuleren</button>
                       </div>
-                    ) : <button onClick={() => setMee({ id: v.id, naam: '', notitie: '' })} style={{ ...knop(), marginTop: 4 }}>Opgehaald</button>}
+                    ) : <button onClick={() => setMee({ id: v.id, naam: '', notitie: '', telefoon: '', legitimatie: '', bewijs: '' })} style={{ ...knop(), marginTop: 4 }}>Opgehaald</button>}
                 </div>
               </div>
             ))}

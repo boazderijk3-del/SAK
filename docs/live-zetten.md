@@ -156,6 +156,44 @@ niet de server. De server heeft zijn eigen tests in `services/api/tests`.
   tekst. Doe dit in een aparte oefenopdracht, dan blijven ze uit het echte
   rapport. Stoppen kan altijd; wat al binnen is, blijft staan.
 
+Wensen Boaz 09-12-2026:
+
+- Berichten tonen datum en tijd ("9 dec 00:29").
+- Herkomst van informatie (chain of custody): elke notitie in de meldkamer
+  vraagt "via" (portofoon, telefoon, mondeling, eigen waarneming,
+  camerabeelden, anders); zonder kan hij niet worden opgeslagen. Bij elke
+  melding toont "Herkomst van de informatie" hoe de melding binnenkwam
+  (meldpagina, hulpknop, taak teamleider, app) en elke stap daarna met wie,
+  wanneer en via wat. Elke foto krijgt een sha256-vingerafdruk, wie hem
+  instuurde, en wie hem wanneer heeft bekeken. Het openen van de herkomst
+  komt zelf ook in het auditlog.
+- Op de telefoon bij een lopende opdracht: "Niets aan de hand, vervolg"
+  (één tik: verslag "niets", opdracht afgerond, gaat via de wachtrij) en
+  "Verslag": wat er gebeurde, personen met een rol (slachtoffer,
+  dader/verdachte, getuige, zorgvrager, melder, betrokkene) en
+  naam/omschrijving, tot 6 foto's (letsel, situatie) en "er moet nog iets
+  gebeuren". Met foto's alleen met bereik; zonder foto's via de wachtrij. De
+  meldkamer ziet dit onder "Verslagen van het team", vervolg in goud. De
+  personen blijven in het verslag; wil de centralist ze vastleggen, dan zet
+  hij de melding om naar een incident.
+- Gevonden voorwerpen: personeel ziet de lijst op de telefoon (zoeken, nog
+  hier / meegegeven) en kan iets meegeven. Verplicht: naam ophaler en welke
+  legitimatie is gezien; telefoon en "hoe bewezen" mogen leeg. Er worden
+  bewust geen documentnummers opgeslagen (AVG). Wie het meegaf en wanneer
+  wordt vastgelegd; dubbel meegeven kan niet.
+- Diensten: Beheer → Diensten, "Dienst openen" aan het begin van de avond,
+  "Dienst sluiten" aan het eind. Bij sluiten wordt het rapport van precies
+  dat tijdvak vastgelegd en blijft het zo. Een open dienst toont "Rapport tot
+  nu". Eén open dienst per opdracht tegelijk.
+- Het meldformulier zegt "Op straat" in plaats van "onderweg" (botste met de
+  opdrachtstatus Onderweg); oude meldingen zijn mee omgezet.
+
+Op de lijst, nog niet gebouwd: al het portofoonverkeer opnemen, uitschrijven
+(transcriptie) en koppelen aan de opdracht (een feest of festival van één of
+meer dagen). Daarvoor eerst: welke portofoons/repeater, waar het geluid
+vandaan komt (aftakken op een basisstation of een scanner), opslag en
+bewaartermijn, en of iedereen op het kanaal weet dat er wordt opgenomen.
+
 ## Belasting
 
 `python -m sak_api.belasting --url … --telefoons 80` (in `services/api`, met

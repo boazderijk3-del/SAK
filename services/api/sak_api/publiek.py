@@ -195,7 +195,8 @@ def melden(org: str, proj: str, m: NieuweMelding, request: Request):
                    {"anon": False, "naam": m.contact.naam.strip(), "telefoon": m.contact.telefoon.strip()})
         loc = m.locatie.strip()
         if m.plaats == "onderweg":
-            loc = "Onderweg: " + (loc or ("zie kaart" if m.geo else ""))
+            # "Onderweg" botste met de opdrachtstatus Onderweg (Boaz 09-12-2026).
+            loc = "Op straat: " + (loc or ("zie kaart" if m.geo else ""))
         import json
         r = con.execute(
             "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats,"

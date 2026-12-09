@@ -25,8 +25,9 @@ test('M1 · publieke melding live binnen, aannemen, afsluiten; dode stroom is ge
 
   await page.getByRole('button', { name: 'In behandeling nemen' }).click();
   await page.getByRole('textbox', { name: 'Notitie' }).fill('Vriendin is bij hem');
+  await page.getByLabel('Hoe kwam dit binnen').selectOption('Portofoon');
   await page.getByRole('button', { name: 'Toevoegen' }).click();
-  await expect(page.getByText(/Sam Centralist: Vriendin is bij hem/)).toBeVisible();
+  await expect(page.getByText(/Sam Centralist · via portofoon: Vriendin is bij hem/)).toBeVisible();
   await expect(page.getByText('In behandeling').first()).toBeVisible();
   await page.getByRole('textbox', { name: 'Afhandeling' }).fill('Ter plaatse gesproken, rustig.');
   await page.getByRole('button', { name: /Afsluiten: opgelost/ }).click();
