@@ -50,6 +50,7 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | een haven die dag en nacht open is, toonde "open tot 00:00" | open = dicht = 00:00 op elke dag. Klopt technisch, leest als "gaat zo dicht". Gezien op de schermafdruk. Nu `openTot: null` en "Dag en nacht open"; `test_havens` controleert het |
 | opnieuw versturen van een melding gaf de chatsleutel niet terug | `melden()` gaf bij een bekend id alleen het nummer; kwam het eerste antwoord niet aan, dan kon de melder nooit chatten. Gevangen door de bestaande `test_opnieuw_versturen…` (die vergeleek de twee antwoorden). Nu krijgt opnieuw versturen een nieuwe sleutel en vervalt de oude |
 | e2e/API-test zocht "Jan Beveiliger" op naam | elke `opzet` maakt een nieuwe Jan in dezelfde database; `next(... naam == "Jan Beveiliger")` pakte die van een eerdere test. Alleen in de volledige run. Nu op id (`opzet["jan_id"]`) |
+| ik nam aan dat een nieuwe knop geen bestaande test raakte | de afloopknoppen "Overgedragen aan de politie/EHBO" in de meldkamer maakten `getByRole('button', { name: 'Overgedragen' })` in `rapport.spec` dubbelzinnig. Alleen in de volledige e2e-run. Nu `exact: true` |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
