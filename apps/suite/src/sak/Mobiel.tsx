@@ -14,6 +14,8 @@ import type { Bericht } from './api';
 import { TSC, VOLGORDE } from './Uitzetten';
 import { uuid7 } from './uuid7';
 import { GevondenLijst, OpdrachtActies } from './MobielVerslag';
+import { PushKnop } from './MobielPush';
+import { Teller } from './MobielTeller';
 import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielExtra';
 import { mobielInc, type Uitvraag } from './incident-api';
 import { useWachtrij } from './wachtrij';
@@ -261,12 +263,13 @@ export function Mobiel() {
         )}
 
         <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <PushKnop volledig={tab === 'taken'} />
           {tab === 'ber' ? (
             <MobielBerichten berichten={berichten} ikId={ik?.id ?? null} gezien={gezien} bezig={bezig} stuur={stuur} positie={plek?.post ?? ''} />
           ) : tab === 'inc' ? (
             <MobielIncidenten team={stand?.team ?? null} ikId={ik?.id ?? null} ververs={ververs} />
           ) : tab === 'deur' ? (
-            <Deur />
+            <><Teller positie={plek?.post ?? ''} verstuur={wacht.verstuur} /><Deur /></>
           ) : <>
           {aantalOngelezen > 0 && (
             <button onClick={() => setTab('ber')} data-nieuwbericht

@@ -42,13 +42,33 @@ def _project(con, pid) -> dict:
 
 
 def _telling(con, pid) -> dict | None:
-    t = con.execute("select t.tijd, t.totaal_in, t.totaal_uit, g.naam from sak.telling t"
-                    " left join auth.gebruiker g on g.id = t.door"
-                    " where t.project_id = %s order by t.tijd desc, t.id desc limit 1", (pid,)).fetchone()
-    if t is None:
+    """De stand nu: per ingang de laatste telling, opgeteld. `tijd` is de OUDSTE
+    van die laatste standen: is één ingang lang niet doorgegeven, dan ziet het
+    dashboard dat (goud na 15 minuten)."""
+    rijen = con.execute(
+        "select distinct on (t.ingang) t.ingang, t.tijd, t.totaal_in, t.totaal_uit, g.naam from sak.telling t"
+        " left join auth.gebruiker g on g.id = t.door"
+        " where t.project_id = %s order by t.ingang, t.tijd desc, t.id desc", (pid,)).fetchall()
+    if not rijen:
         return None
-    return {"tijd": t["tijd"].isoformat(), "in": t["totaal_in"], "uit": t["totaal_uit"],
-            "binnen": t["totaal_in"] - t["totaal_uit"], "door": t["naam"]}
+    ingangen = [{"ingang": r["ingang"], "tijd": r["tijd"].isoformat(), "in": r["totaal_in"], "uit": r["totaal_uit"],
+                 "binnen": r["totaal_in"] - r["totaal_uit"], "door": r["naam"]} for r in rijen]
+    laatste = max(rijen, key=lambda r: r["tijd"])
+    tin, tuit = sum(r["totaal_in"] for r in rijen), sum(r["totaal_uit"] for r in rijen)
+    return {"tijd": min(r["tijd"] for r in rijen).isoformat(), "in": tin, "uit": tuit, "binnen": tin - tuit,
+            "door": laatste["naam"], "ingangen": ingangen}
+
+
+def verloop(rijen) -> list[dict]:
+    """Elke telling (op tijd) met de stand van het hele evenement op dat moment:
+    per ingang de laatste stand tot dan toe, opgeteld."""
+    per: dict[str, tuple[int, int]] = {}
+    uit = []
+    for r in rijen:
+        per[r.get("ingang") or ""] = (r["totaal_in"], r["totaal_uit"])
+        tin, tuit = sum(a for a, _ in per.values()), sum(b for _, b in per.values())
+        uit.append({**r, "som_in": tin, "som_uit": tuit, "binnen": tin - tuit})
+    return uit
 
 
 DAGEN = ["ma", "di", "wo", "do", "vr", "za", "zo"]
@@ -179,18 +199,25 @@ class Telling(BaseModel):
     project: uuid.UUID
     totaalIn: int = Field(ge=0, le=100000)
     totaalUit: int = Field(ge=0, le=100000)
+    ingang: str = Field(default="", max_length=100)
 
 
 def _tel(con, body: Telling, g: dict) -> dict:
     _project(con, body.project)
-    vorige = _telling(con, body.project)
-    # Een handklikker telt alleen op. Lager dan de vorige keer is bijna altijd een
+    ingang = body.ingang.strip()
+    # for update: twee tikken van dezelfde ingang tegelijk zien elkaar.
+    vorige = con.execute(
+        "select totaal_in, totaal_uit, tijd from sak.telling where project_id = %s and ingang = %s"
+        " order by tijd desc, id desc limit 1 for update", (body.project, ingang)).fetchone()
+    # Een klikker telt alleen op. Lager dan de vorige keer is bijna altijd een
     # tikfout; weigeren met de vorige stand erbij, zodat de teller het ziet.
-    if vorige and (body.totaalIn < vorige["in"] or body.totaalUit < vorige["uit"]):
-        raise HTTPException(409, {"fout": f"Lager dan de vorige telling (in {vorige['in']}, uit {vorige['uit']}"
-                                          f" om {vorige['tijd'][11:16]}). Klopt je klikker?"})
-    con.execute("insert into sak.telling (project_id, totaal_in, totaal_uit, door) values (%s, %s, %s, %s)",
-                (body.project, body.totaalIn, body.totaalUit, g["id"]))
+    if vorige and (body.totaalIn < vorige["totaal_in"] or body.totaalUit < vorige["totaal_uit"]):
+        raise HTTPException(409, {"fout": f"Lager dan de vorige telling{' van ' + ingang if ingang else ''}"
+                                          f" (in {vorige['totaal_in']}, uit {vorige['totaal_uit']}"
+                                          f" om {vorige['tijd'].astimezone(AMSTERDAM).strftime('%H:%M')}). Klopt je klikker?"})
+    if not (vorige and (vorige["totaal_in"], vorige["totaal_uit"]) == (body.totaalIn, body.totaalUit)):
+        con.execute("insert into sak.telling (project_id, totaal_in, totaal_uit, door, ingang) values (%s, %s, %s, %s, %s)",
+                    (body.project, body.totaalIn, body.totaalUit, g["id"], ingang))
     return _telling(con, body.project)
 
 

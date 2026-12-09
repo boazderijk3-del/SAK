@@ -160,9 +160,10 @@ def klantrapport(con, pid) -> dict:
         (p["opdrachtgever_id"], list(INTERN))).fetchall()
 
     onveilig = [m for m in meldingen if m["type"] == ONVEILIG]
-    tellingen = con.execute("select totaal_in, totaal_uit, tijd from sak.telling where project_id = %s order by tijd, id",
-                            (pid,)).fetchall()
-    piek = max(tellingen, key=lambda t: t["totaal_in"] - t["totaal_uit"], default=None)
+    from .dashboard import verloop
+    tellingen = verloop(con.execute("select totaal_in, totaal_uit, ingang, tijd from sak.telling where project_id = %s"
+                                    " order by tijd, id", (pid,)).fetchall())
+    piek = max(tellingen, key=lambda t: t["binnen"], default=None)
     incidenten = con.execute(
         "select coalesce(nullif(sub, ''), 'Nog niet ingedeeld') as sub, count(*) as n from sak.incident"
         " where project_id = %s group by 1 order by 2 desc, 1", (pid,)).fetchall()
@@ -182,7 +183,7 @@ def klantrapport(con, pid) -> dict:
             "perStatus": dict(per_status),
             "mediaanAfhandelMinuten": round(median(duur)) if duur else None,
             "incidenten": [{"soort": r["sub"], "aantal": r["n"]} for r in incidenten],
-            "piekBinnen": {"aantal": piek["totaal_in"] - piek["totaal_uit"], "tijd": piek["tijd"].isoformat()} if piek else None,
+            "piekBinnen": {"aantal": piek["binnen"], "tijd": piek["tijd"].isoformat()} if piek else None,
         },
         "onveilig": onveilig,
         "terugkerend": {

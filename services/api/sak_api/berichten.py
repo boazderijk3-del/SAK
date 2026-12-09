@@ -65,9 +65,32 @@ def _uit(r) -> dict:
 
 
 def verstuur(con, bid, project, g, aan, aan_id, tekst, prioriteit, antwoord_op=None, media=()) -> None:
-    con.execute("insert into sak.bericht (id, project_id, van, van_meldkamer, aan, aan_id, tekst, prioriteit, antwoord_op, media_ids)"
-                " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing",
-                (bid, project, g["id"], aan != "meldkamer", aan, aan_id, tekst, prioriteit, antwoord_op, list(media)))
+    nieuw = con.execute(
+        "insert into sak.bericht (id, project_id, van, van_meldkamer, aan, aan_id, tekst, prioriteit, antwoord_op, media_ids)"
+        " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
+        (bid, project, g["id"], aan != "meldkamer", aan, aan_id, tekst, prioriteit, antwoord_op, list(media))).fetchone()
+    if nieuw and aan != "meldkamer":
+        from . import push
+        wie = ontvangers(con, project, aan, aan_id)
+        push.stuur([w for w in wie if str(w) != str(g["id"])], f"Bericht van {g['naam']}",
+                   tekst or ("Foto of film" if media else ""), tag=f"bericht-{bid}", soort="bericht", ttl=3600)
+
+
+def ontvangers(con, project, aan, aan_id) -> list:
+    """Wie een bericht op zijn telefoon hoort te krijgen."""
+    if aan == "persoon":
+        return [aan_id]
+    if aan == "groep":
+        sql, args = "p.groep_id = %s", (aan_id,)
+    elif aan == "samen":
+        sql, args = "p.groep_id in (select unnest(groep_ids) from sak.samenvoeging where id = %s)", (aan_id,)
+    elif aan == "iedereen":
+        sql, args = "true", ()
+    else:
+        return []
+    return [r["gebruiker_id"] for r in con.execute(
+        f"select p.gebruiker_id from sak.personeel p where p.project_id = %s and p.actief and {sql}",
+        (project, *args)).fetchall()]
 
 
 def _media(con, ids, g) -> list:

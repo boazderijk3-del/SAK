@@ -139,10 +139,14 @@ def _sanitair(con, pid) -> list[dict]:
 
 
 def _tellingen(con, pid) -> list[dict]:
-    return [{"tijd": _iso(r["tijd"]), "in": r["totaal_in"], "uit": r["totaal_uit"], "binnen": r["totaal_in"] - r["totaal_uit"],
-             "door": r["naam"]} for r in con.execute(
-        "select t.tijd, t.totaal_in, t.totaal_uit, g.naam from sak.telling t left join auth.gebruiker g on g.id = t.door"
-        " where t.project_id = %s order by t.tijd, t.id", (pid,)).fetchall()]
+    """Elke doorgegeven stand; binnen = de stand van het hele evenement op dat
+    moment (alle tellers opgeteld), niet alleen die van deze teller."""
+    from .dashboard import verloop
+    rijen = con.execute(
+        "select t.tijd, t.totaal_in, t.totaal_uit, t.ingang, g.naam from sak.telling t left join auth.gebruiker g on g.id = t.door"
+        " where t.project_id = %s order by t.tijd, t.id", (pid,)).fetchall()
+    return [{"tijd": _iso(r["tijd"]), "teller": r["ingang"], "in": r["totaal_in"], "uit": r["totaal_uit"],
+             "binnen": r["binnen"], "door": r["naam"]} for r in verloop(rijen)]
 
 
 def _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen) -> list[dict]:
@@ -172,7 +176,7 @@ def _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen) -
     for s in sanitair:
         t.append({"tijd": s["tijd"], "wie": s["door"], "wat": f"Sanitair: {s['tekst']} ({s['status']})", "details": {}})
     for x in tellingen:
-        t.append({"tijd": x["tijd"], "wie": x["door"], "wat": f"Telling: in {x['in']}, uit {x['uit']}, binnen {x['binnen']}", "details": {}})
+        t.append({"tijd": x["tijd"], "wie": x["door"], "wat": f"Telling{' ' + x['teller'] if x.get('teller') else ''}: in {x['in']}, uit {x['uit']}, binnen totaal {x['binnen']}", "details": {}})
     return sorted(t, key=lambda x: x["tijd"] or "")
 
 
