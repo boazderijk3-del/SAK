@@ -66,7 +66,7 @@ def projecten(g: dict = Depends(sak_gebruiker)):
 LIJST_VELDEN = """
   m.id, m.nummer, m.tijd, m.voorval_tijd, m.bron, m.soort, m.plaats, m.geo_lat, m.geo_lng,
   m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.contact, m.project_id,
-  m.in_behandeling, m.opgelost, m.afgewezen, cardinality(m.foto_ids) as fotos,
+  m.in_behandeling, m.opgelost, m.afgewezen, m.verifieerbaar, m.bevestigd, cardinality(m.foto_ids) as fotos,
   g.naam as door_naam
 """
 
@@ -84,6 +84,7 @@ def _rij(r: dict) -> dict:
         # Het telefoonnummer staat in de lijst niet: alleen in het detail.
         "melder": None if c.get("anon") else c.get("naam") or "onbekend",
         "inBehandeling": r["in_behandeling"], "opgelost": r["opgelost"], "afgewezen": r["afgewezen"],
+        "verifieerbaar": r["verifieerbaar"], "bevestigd": r["bevestigd"],
     }
 
 
@@ -206,6 +207,25 @@ def afwijzen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
                     " afgewezen = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"
                     " where id = %s", (str(g["id"]), g["naam"], mid))
         _log(con, mid, g, "afgewezen")
+        return _detail(con, mid)
+
+
+@router.post("/meldingen/{mid}/bevestigen")
+def bevestigen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    """Niveau 3 op de meldkaart: iemand van ons heeft het gecheckt en het klopt.
+    Alleen voor publieke meldingen die niet zijn afgewezen."""
+    with pool().connection() as con:
+        r = con.execute("select bron, status, bevestigd from sak.melding where id = %s for update", (mid,)).fetchone()
+        if r is None:
+            raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+        if r["bron"] != "publiek":
+            raise HTTPException(409, {"fout": "Alleen een publieke melding kan worden bevestigd."})
+        if r["status"] == "Afgewezen":
+            raise HTTPException(409, {"fout": "Een afgewezen melding kan niet worden bevestigd."})
+        if r["bevestigd"] is None:
+            con.execute("update sak.melding set bevestigd = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"
+                        " where id = %s", (str(g["id"]), g["naam"], mid))
+            _log(con, mid, g, "bevestigd")
         return _detail(con, mid)
 
 
