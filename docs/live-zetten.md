@@ -192,4 +192,4 @@ de app wacht dan een willekeurig stukje van 2 s.
   bestand zelf bewaar je zelf.
 - **Valt de site weg:** de meldkamer ziet binnen 25 s "Verbinding kwijt", de
   telefoons zetten tikken in de wachtrij. Werk via de portofoon. Kijk in Render
-  → sak → Logs; "Manual Deploy → Restart" herstart de dienst. Noteer de tijd.
+  → sak → Logs; "Manual Deploy" → "Restart service" herstart de dienst. Noteer de tijd.
