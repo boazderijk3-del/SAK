@@ -66,17 +66,12 @@ def test_elke_melding_telt_in_haar_blok_ook_een_enkele(web):
     assert d["totaal"] == voor["totaal"] + 1 and d["opStraat"] == voor["opStraat"] + 1
 
 
-def test_verse_melding_pas_na_een_uur_op_de_kaart(web):
-    """Niet laten zien waar iemand NET alleen liep: ook de tellers wachten."""
-    from sak_api.kaart import VERTRAGING_UUR
+def test_verse_melding_staat_direct_in_haar_blok(web):
+    """Boaz 09-12 06:16: direct zichtbaar, alleen als blok, nooit als punt."""
     lat, lng = 10.1507, 20.1510
-    voor, _ = cellen(web)
-    zet(1, lat, lng, uur_geleden=0.25)
+    zet(1, lat, lng, uur_geleden=0.01)
     d, c = cellen(web)
-    assert cel(lat, lng) not in c and d["totaal"] == voor["totaal"] and d["vertragingUur"] == VERTRAGING_UUR
-    zet(1, lat, lng, uur_geleden=VERTRAGING_UUR + 1)
-    _, c = cellen(web)
-    assert c[cel(lat, lng)]["aantal"] == 1
+    assert d["vertragingUur"] == 0 and c[cel(lat, lng)]["aantal"] == 1
 
 
 def test_geen_losse_melding_geen_tijd_geen_tekst_naar_buiten(web):

@@ -6,9 +6,9 @@ De server stuurt NOOIT losse meldingen naar buiten, alleen blokken van ongeveer
 
 Boaz (09-12-2026, beslissingen.md #15): elke melding telt mee in haar blok, ook
 een blok met maar één melding, met de drie niveaus. Hij wil niet laten zien
-waar iemand NET alleen liep. Daarom komt een melding pas na VERTRAGING_UUR op de
-kaart, in de blokken én in de tellers: anders verraadt een teller die ophoogt
-dat er zojuist in dat blok gemeld is.
+waar iemand NET alleen liep. Op zijn keuze (09-12, 06:16) staat een melding er
+direct op, alleen in haar blok van ~150 m; de kaart ververst om de vijf minuten.
+VERTRAGING_UUR blijft als knop: zet je hem hoger, dan wachten blokken én tellers.
 
 De uitkomst wordt vijf minuten bewaard: hoeveel mensen er ook kijken, de
 database krijgt één vraag per vijf minuten per filter. Zo raakt drukte op de
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/api/kaart")
 CEL_LAT = 0.00135
 CEL_LNG = 0.00219
 DREMPEL = 1
-VERTRAGING_UUR = 1
+VERTRAGING_UUR = 0
 PERIODES = (30, 90, 365)
 NIVEAUS = {1: "rauw", 2: "verifieerbaar", 3: "bevestigd"}
 # "Iemand is onwel" hoort niet op een openbare kaart (10-…, filters).

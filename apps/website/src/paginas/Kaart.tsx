@@ -210,7 +210,7 @@ export function Kaart() {
 
         <div className="legenda">
           <span className="schaal" aria-hidden="true">{[...SCHAAL].reverse().map(([, k]) => <i key={k} style={{ background: k }} />)}</span>
-          <span>1 tot {Math.max(max, 1)} meldingen per blok. Een melding staat er pas na een uur op, zodat niemand kan zien waar iemand net liep.</span>
+          <span>1 tot {Math.max(max, 1)} meldingen per blok. Alleen blokken, nooit de plek van één melding.</span>
         </div>
       </section>
 
@@ -255,7 +255,7 @@ export function Kaart() {
             <h2>Zo houden we het anoniem</h2>
             <ul className="anoniem">
               <li>We tellen per blok van ongeveer 150 bij 150 meter, nooit een precieze plek.</li>
-              <li>Een melding verschijnt pas na een uur, ook in de tellers. Zo zie je nooit waar iemand net liep.</li>
+              <li>Een melding verschijnt binnen vijf minuten, maar alleen als deel van een blok van ongeveer 150 meter. Nooit een punt, een tijd of een naam.</li>
               <li>Geen namen, geen tijden, geen omschrijvingen. De kaart ververst hooguit elke 5 minuten.</li>
             </ul>
             <h2>Drie niveaus</h2>
