@@ -29,7 +29,7 @@ router = APIRouter(prefix="/api/kaart")
 CEL_LAT = 0.00135
 CEL_LNG = 0.00219
 DREMPEL = 1
-VERTRAGING_UUR = 24
+VERTRAGING_UUR = 1
 PERIODES = (30, 90, 365)
 NIVEAUS = {1: "rauw", 2: "verifieerbaar", 3: "bevestigd"}
 # "Iemand is onwel" hoort niet op een openbare kaart (10-…, filters).

@@ -40,7 +40,7 @@ def zet(n, lat=LAT, lng=LNG, soort="Nageroepen of gevolgd", uur_geleden=48, **ve
             v = {"status": "Nieuw", "verifieerbaar": False, "tekst": "[Nageroepen] geheim detail", **velden}
             c.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, tijd, bron, soort, plaats,"
                       " geo_lat, geo_lng, type, prioriteit, locatie, tekst, status, verifieerbaar, contact)"
-                      " values (%s, %s, %s, now(), now() - make_interval(hours => %s), 'publiek', %s, 'onderweg', %s, %s,"
+                      " values (%s, %s, %s, now(), now() - %s * interval '1 hour', 'publiek', %s, 'onderweg', %s, %s,"
                       " 'Overlast', 'P2', 'Op straat: x', %s, %s, %s, %s)",
                       (mid, p["opdrachtgever_id"], p["id"], uur_geleden, soort, lat, lng, v["tekst"], v["status"],
                        v["verifieerbaar"], json.dumps({"anon": True})))
@@ -66,12 +66,12 @@ def test_elke_melding_telt_in_haar_blok_ook_een_enkele(web):
     assert d["totaal"] == voor["totaal"] + 1 and d["opStraat"] == voor["opStraat"] + 1
 
 
-def test_verse_melding_pas_na_een_dag_op_de_kaart(web):
+def test_verse_melding_pas_na_een_uur_op_de_kaart(web):
     """Niet laten zien waar iemand NET alleen liep: ook de tellers wachten."""
     from sak_api.kaart import VERTRAGING_UUR
     lat, lng = 10.1507, 20.1510
     voor, _ = cellen(web)
-    zet(1, lat, lng, uur_geleden=1)
+    zet(1, lat, lng, uur_geleden=0.25)
     d, c = cellen(web)
     assert cel(lat, lng) not in c and d["totaal"] == voor["totaal"] and d["vertragingUur"] == VERTRAGING_UUR
     zet(1, lat, lng, uur_geleden=VERTRAGING_UUR + 1)

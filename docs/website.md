@@ -18,7 +18,7 @@ van de meldkamer. Hij raakt SAK op twee plekken:
 ## De kaart en de drie niveaus
 
 Blokken van ongeveer 150 × 150 m, zonder drempel: elke melding telt, maar pas
-24 uur na binnenkomst (`beslissingen.md` #15; wijkt af van de drempel van 3 in
+een uur na binnenkomst (`beslissingen.md` #15; wijkt af van de drempel van 3 in
 `docs/handoff/sak/10-meldkaart.md`). Nooit een losse melding, tijd, naam of tekst.
 Niet mee: afgewezen meldingen, "Iemand is onwel", oefenmeldingen.
 
