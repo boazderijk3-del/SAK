@@ -91,6 +91,7 @@ docs/architectuur.md   de keten, de twee helften, de vier soorten opslag
 docs/opslag.md         waar bestanden heen gaan, en de val met het bewaarslot
 docs/native.md         waarom native, en wat er zonder Apple-account kan
 docs/beslissingen.md   wat besloten is en wat bewust OPEN staat
+apps/website           publieke website (missie, meldkaart, contact), zie docs/website.md
 ```
 
 Staat een beslissing op **OPEN**, bouw dan niets dat die keuze vastlegt — zet

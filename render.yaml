@@ -15,6 +15,23 @@ services:
           name: sak-db
           property: connectionString
 
+  # De publieke website (apps/website): een losse statische site, gratis bij
+  # Render. Bezoekers raken de SAK-server alleen via /api/kaart (vijf minuten
+  # bewaard) en /api/contact. Zie docs/website.md.
+  - type: web
+    name: veilig-uit-website
+    runtime: static
+    branch: main
+    buildCommand: npm ci && npm run build -w @sak/website
+    staticPublishPath: apps/website/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API
+        value: https://sak-4oh2.onrender.com
+
 databases:
   - name: sak-db
     region: frankfurt
