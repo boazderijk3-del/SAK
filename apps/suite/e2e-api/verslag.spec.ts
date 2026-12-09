@@ -75,7 +75,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await form.getByText('Er moet nog iets gebeuren').click();
   await form.getByLabel('Wat moet er nog gebeuren').fill('EHBO moet nog naar het oog kijken');
   await shot(tel, 'mobiel-verslag', true);
-  await form.getByRole('button', { name: 'Verslag versturen' }).click();
+  await form.getByRole('button', { name: 'Alleen verslag' }).click();
   await expect(kaart.getByText('Verslag verstuurd.')).toBeVisible();
 
   // ---- meldkamer: verslag en herkomst

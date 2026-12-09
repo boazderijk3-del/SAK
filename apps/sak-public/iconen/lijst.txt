@@ -1,1 +1,1 @@
-front_hand,directions_walk,local_bar,sports_mma,medical_services,warning,home,flag,nightlife,my_location,photo_camera,visibility,call,visibility_off,map,shield,lock,schedule,chevron_right
+front_hand,directions_walk,local_bar,sports_mma,medical_services,warning,home,flag,nightlife,my_location,photo_camera,visibility,call,visibility_off,map,shield,lock,schedule,chevron_right,forum
