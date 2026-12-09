@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever } from './api';
 import { uuid7 } from './uuid7';
+import { AlgemeneTelling, EvenementGegevens } from './Evenement';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -260,6 +261,10 @@ export function Beheer() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+            <EvenementGegevens pid={d.project.id} />
+
+            <AlgemeneTelling pid={d.project.id} />
+
             {/* Inchecken */}
             <section style={paneel} aria-label="Inchecken">
               <div style={kop}>Inchecken</div>
