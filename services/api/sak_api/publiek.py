@@ -200,14 +200,14 @@ def melden(org: str, proj: str, m: NieuweMelding, request: Request):
         import json
         r = con.execute(
             "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats,"
-            " geo_lat, geo_lng, type, prioriteit, locatie, tekst, foto_ids, contact)"
-            " values (%s, %s, %s, %s, 'publiek', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " geo_lat, geo_lng, type, prioriteit, locatie, tekst, foto_ids, contact, verifieerbaar)"
+            " values (%s, %s, %s, %s, 'publiek', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
             " on conflict (id) do nothing returning nummer",
             (m.id, p["opdrachtgever_id"], p["project_id"], voorval, m.sub, m.plaats,
              m.geo.lat if (m.geo and m.plaats == "onderweg") else None,
              m.geo.lng if (m.geo and m.plaats == "onderweg") else None,
              type_, prio, loc, f"[{titel}] " + (m.tekst.strip() or "(alleen foto)"),
-             foto_ids, json.dumps(contact))).fetchone()
+             foto_ids, json.dumps(contact), not m.contact.anon)).fetchone()
         if r is None:  # tegelijk binnengekomen; de andere won
             r = con.execute("select nummer from sak.melding where id = %s", (m.id,)).fetchone()
         else:
