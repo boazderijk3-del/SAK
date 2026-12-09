@@ -7,7 +7,7 @@ import { MeldKnop } from '../Site';
 type Niveaus = { rauw: number; verifieerbaar: number; bevestigd: number };
 type Soort = { sub: string; titel: string; aantal: number };
 type Cel = { id: string; zuid: number; west: number; noord: number; oost: number; aantal: number; niveaus: Niveaus; top: Soort[] };
-type Haven = { naam: string; adres: string; lat: number; lng: number; portier: boolean; ehbo: boolean; openTot: string };
+type Haven = { naam: string; adres: string; lat: number; lng: number; portier: boolean; ehbo: boolean; openTot: string | null };
 type Havens = { s: 'laden' } | { s: 'stuk' } | { s: 'ok'; lijst: Haven[] };
 type Gegevens = {
   totaal: number; opStraat: number; blokken: number; perSoort: Soort[]; perNiveau: Niveaus;
@@ -101,7 +101,7 @@ function Kaartvlak({ cellen, hoog, naar, havens }: { cellen: Cel[]; hoog: number
     g.clearLayers();
     for (const h of havens) {
       L.marker([h.lat, h.lng], { icon: schild, title: `Veilige haven: ${h.naam}`, zIndexOffset: 1000 }).addTo(g)
-        .bindPopup(`<strong>Veilige haven: ${esc(h.naam)}</strong><br>${esc(h.adres)}<br>Nu open tot ${esc(h.openTot)}` +
+        .bindPopup(`<strong>Veilige haven: ${esc(h.naam)}</strong><br>${esc(h.adres)}<br>${h.openTot ? `Nu open tot ${esc(h.openTot)}` : "Dag en nacht open"}` +
           `<div class="niveau-regel">${h.ehbo ? 'Portier en meestal iemand met EHBO' : 'Portier aanwezig'}</div>`);
     }
   }, [havens]);

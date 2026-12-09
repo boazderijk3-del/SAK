@@ -60,8 +60,11 @@ def open_havens(response: Response):
     for r in rijen:
         tot = open_tot(r["openingstijden"], nu)
         if tot:
+            # Elke dag open gelijk aan dicht: dag en nacht open. "Open tot 00:00" zou misleiden.
+            tijden = r["openingstijden"]
+            heel = len(tijden) == 7 and all(t["open"] == t["dicht"] for t in tijden.values())
             havens.append({"naam": r["naam"], "adres": r["adres"], "lat": r["lat"], "lng": r["lng"],
-                           "portier": True, "ehbo": r["ehbo"], "openTot": tot.strftime("%H:%M")})
+                           "portier": True, "ehbo": r["ehbo"], "openTot": None if heel else tot.strftime("%H:%M")})
     d = {"havens": havens, "ververst": nu.replace(microsecond=0).isoformat()}
     with _slot:
         _cache["open"] = (nu_m, d)

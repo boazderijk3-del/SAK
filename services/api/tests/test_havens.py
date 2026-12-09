@@ -52,7 +52,8 @@ def test_beheerder_voegt_toe_en_alleen_open_havens_zijn_openbaar(web):
     assert pub.headers["access-control-allow-origin"] == "*"
     namen = [h["naam"] for h in pub.json()["havens"]]
     assert "Altijd Open" in namen
-    assert "id" not in pub.json()["havens"][0] and pub.json()["havens"][0]["portier"] is True
+    h0 = next(h for h in pub.json()["havens"] if h["naam"] == "Altijd Open")
+    assert "id" not in h0 and h0["portier"] is True and h0["openTot"] is None  # dag en nacht open
     # Uitzetten: meteen van de kaart (de bewaarde lijst wordt leeggemaakt).
     b.put(f"/api/sak/havens/{open_['id']}", json=haven(naam="Altijd Open", actief=False))
     assert "Altijd Open" not in [h["naam"] for h in web.get("/api/kaart/havens").json()["havens"]]
