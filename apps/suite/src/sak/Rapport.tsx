@@ -31,7 +31,7 @@ type R = {
   tijdlijn: { tijd: string; wie: string | null; wat: string; details: Record<string, unknown> }[];
 };
 
-const t = (iso: string | null | undefined) => iso
+export const t = (iso: string | null | undefined) => iso
   ? new Date(iso).toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '–';
 const kort = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : '–';
 
@@ -52,7 +52,7 @@ const th: CSSProperties = { textAlign: 'left', borderBottom: '2px solid #1b2430'
 const td: CSSProperties = { borderBottom: '1px solid #d5dbe2', padding: '4px 6px', verticalAlign: 'top' };
 const GOUD = '#a87400';
 
-function Sectie({ n, titel, children, id }: { n: number; titel: string; children: ReactNode; id: string }) {
+export function Sectie({ n, titel, children, id }: { n: number; titel: string; children: ReactNode; id: string }) {
   return (
     <section aria-label={titel} id={id} style={{ marginTop: 28 }}>
       <h2 style={{ font: "700 20px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase', borderBottom: '2px solid #1b2430', paddingBottom: 4, margin: '0 0 10px' }}>
@@ -62,9 +62,9 @@ function Sectie({ n, titel, children, id }: { n: number; titel: string; children
     </section>
   );
 }
-const Leeg = ({ tekst }: { tekst: string }) => <div style={{ fontSize: 13, color: '#5b646d', fontStyle: 'italic' }}>{tekst}</div>;
+export const Leeg = ({ tekst }: { tekst: string }) => <div style={{ fontSize: 13, color: '#5b646d', fontStyle: 'italic' }}>{tekst}</div>;
 
-function Tabel({ kop, rijen, leeg }: { kop: string[]; rijen: ReactNode[][]; leeg: string }) {
+export function Tabel({ kop, rijen, leeg }: { kop: string[]; rijen: ReactNode[][]; leeg: string }) {
   if (!rijen.length) return <Leeg tekst={leeg} />;
   return (
     <table style={tabel}>
@@ -109,6 +109,7 @@ export function Rapport() {
       <div className="geenprint" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '10px 24px', borderBottom: '1px solid #d5dbe2', background: '#f3f5f8', position: 'sticky', top: 0 }}>
         <Link to={`/sak/meldkamer?project=${r.project.id}`} style={{ color: '#1b2430', fontSize: 14 }}>← Meldkamer</Link>
         <span style={{ flex: 1 }} />
+        <Link to={`/sak/onveilig?project=${r.project.id}`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Onveilige situaties</Link>
         <Link to={`/sak/klantrapport?project=${r.project.id}`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Klantrapport</Link>
         <a href={`/api/sak/rapport/${r.project.id}/berichten.csv`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Chat exporteren (CSV)</a>
         <button onClick={() => window.print()} style={{ border: 0, background: '#1b2430', color: '#fff', padding: '7px 14px', cursor: 'pointer', fontSize: 14 }}>Afdrukken of PDF</button>
@@ -146,6 +147,7 @@ export function Rapport() {
         </Sectie>
 
         <Sectie n={2} titel="Onveilige situaties" id="onveilig">
+          <div className="geenprint" style={{ fontSize: 13, marginBottom: 6 }}><Link to={`/sak/onveilig?project=${r.project.id}`} style={{ color: GOUD }}>Apart rapport maken en overdragen aan de organisatie →</Link></div>
           <Tabel kop={['Melding', 'Tijd', 'Plek', 'Wat', 'Gemeld door', 'Overgedragen aan de organisatie']} leeg="Geen onveilige situaties gemeld."
             rijen={onveilig.map(m => [<a href={'#' + m.nummer}>{m.nummer}</a>, t(m.tijd), m.locatie || '–', m.tekst,
               m.bron === 'publiek' ? 'Bezoeker' : (m.door ?? '–'),
