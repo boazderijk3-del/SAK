@@ -22,14 +22,17 @@ test('gegevens aanpassen, groepen samenvoegen, overdragen en het rapport', async
   page.on('pageerror', e => fouten.push(e.message));
 
   // ---- evenementgegevens
+  // Invoeren in Beheer, het dashboard toont het alleen.
+  await page.goto(`/sak/beheer?project=${pid}`);
+  const inv = page.getByRole('region', { name: 'Evenementgegevens' });
+  await inv.getByLabel('Datum').fill('2027-02-11');
+  await inv.getByLabel('Tot en met').fill('2027-02-14');
+  await inv.getByLabel('Open').fill('22:00');
+  await inv.getByLabel('Dicht').fill('04:00');
+  await inv.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(inv.getByRole('status')).toContainText('Opgeslagen');
   await page.goto(`/sak/dashboard?project=${pid}`);
   const ev = page.getByRole('region', { name: 'Evenement' });
-  await ev.getByRole('button', { name: 'Gegevens aanpassen' }).click();
-  await ev.getByLabel('Datum').fill('2027-02-11');
-  await ev.getByLabel('Tot en met').fill('2027-02-14');
-  await ev.getByLabel('Open').fill('22:00');
-  await ev.getByLabel('Dicht').fill('04:00');
-  await ev.getByRole('button', { name: 'Opslaan' }).click();
   await expect(ev).toContainText('donderdag 11 februari 2027');
   await expect(ev).toContainText('22:00');
 

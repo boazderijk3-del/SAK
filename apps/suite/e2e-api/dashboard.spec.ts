@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { inloggen, maakAccount, eigenAfzender } from './helpers';
 
-// Evenementendashboard: telling doorgeven, registreren met categorie, en een
-// publieke melding die live bij "Laatste meldingen" en "via de website" verschijnt.
-test('dashboard · telling, registreren, live melding', async ({ page, request }) => {
+// Evenementendashboard: alleen kijken. De algemene telling gaat via Beheer,
+// registreren via de meldkamer; een publieke melding verschijnt live.
+test('dashboard · alleen kijken; telling via Beheer, registreren via de meldkamer, live melding', async ({ page, request }) => {
   await inloggen(page, maakAccount('Sam Centralist', 'centralist'), '/sak/meldkamer');
   await expect(page).toHaveURL(/\/sak\/meldkamer/);
   const pid = (await (await page.request.get('/api/sak/projecten')).json()).opdrachtgevers
@@ -14,6 +14,8 @@ test('dashboard · telling, registreren, live melding', async ({ page, request }
 
   await page.goto(`/sak/dashboard?project=${pid}`);
   await expect(page.getByRole('heading', { name: 'Sine Regno' })).toBeVisible();
+  // Alleen kijken: geen invoervelden en geen knoppen op het dashboard zelf.
+  await expect(page.locator('main').locator('input, textarea, select, button')).toHaveCount(0);
   await expect(page.getByText('Breestraat 50, Leiden')).toBeVisible();
   for (const c of ['EHBO', 'Lichaamssappen / te dronken', 'Roken', 'Vechten', 'Baldadigheid / slopen', 'Ongewenst gedrag', 'Meldingen via de website'])
     await expect(page.getByLabel('Statistiek').getByText(c, { exact: true })).toBeVisible();
@@ -24,26 +26,33 @@ test('dashboard · telling, registreren, live melding', async ({ page, request }
   type Teller = { ingang: string; in: number; uit: number; binnen: number };
   const alg: Teller | undefined = voor.telling?.ingangen?.find((x: Teller) => x.ingang === '');
   const tIn = (alg?.in ?? 0) + 250, tUit = (alg?.uit ?? 0) + 30;
-  await page.getByLabel('Totaal in').fill(String(tIn));
-  await page.getByLabel('Totaal uit').fill(String(tUit));
-  await page.getByRole('button', { name: 'Telling doorgeven' }).click();
+  const beheer = await page.context().newPage();
+  await beheer.goto(`/sak/beheer?project=${pid}`);
+  const tel = beheer.getByRole('region', { name: 'Algemene telling' });
+  await tel.getByLabel('Totaal in').fill(String(tIn));
+  await tel.getByLabel('Totaal uit').fill(String(tUit));
+  await tel.getByRole('button', { name: 'Telling doorgeven' }).click();
+  await expect(tel.getByRole('status')).toContainText('Doorgegeven');
+  // Het dashboard werkt zonder verversen bij.
   await expect(page.getByTestId('binnen')).toHaveText(String((voor.telling?.binnen ?? 0) - (alg?.binnen ?? 0) + tIn - tUit));
   const anderen = (voor.telling?.ingangen ?? []).filter((x: Teller) => x.ingang !== '').length;
   if (anderen) await expect(page.locator('[data-ingang="Algemeen"]')).toContainText('Sam Centralist');
   else await expect(page.getByText(/Doorgegeven om \d\d:\d\d door Sam Centralist/)).toBeVisible();
   // Lager dan de vorige stand: geweigerd, met de vorige stand erbij
-  await page.getByLabel('Totaal in').fill('1');
-  await page.getByLabel('Totaal uit').fill('0');
-  await page.getByRole('button', { name: 'Telling doorgeven' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Lager dan de vorige telling' })).toBeVisible();
+  await tel.getByLabel('Totaal in').fill('1');
+  await tel.getByLabel('Totaal uit').fill('0');
+  await tel.getByRole('button', { name: 'Telling doorgeven' }).click();
+  await expect(tel.getByRole('alert').filter({ hasText: 'Lager dan de vorige telling' })).toBeVisible();
 
-  // Registreren: roken binnen, al afgehandeld
-  await page.getByRole('button', { name: '+ Melding' }).click();
-  const form = page.getByRole('group', { name: 'Nieuwe melding' });
+  // Registreren in de meldkamer: roken binnen, al afgehandeld
+  await beheer.goto(`/sak/meldkamer?project=${pid}`);
+  await beheer.getByRole('button', { name: '+ Melding' }).click();
+  const form = beheer.getByRole('group', { name: 'Nieuwe melding' });
   await form.getByRole('button', { name: /Roken/ }).click();
   await form.getByLabel('Plek').selectOption('Toneelzaal');
   await form.getByRole('button', { name: /Alleen registreren/ }).click();
-  await expect(page.getByText('Geregistreerd als afgehandeld.')).toBeVisible();
+  await expect(form).toBeHidden();
+  await beheer.close();
   await expect(page.getByLabel('Laatste meldingen').getByText('[Roken]').first()).toBeVisible();
 
   // Publieke melding: live, zonder verversen
