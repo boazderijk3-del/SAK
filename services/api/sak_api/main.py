@@ -5,6 +5,7 @@ geen CORS en het sessiekoekje kan `SameSite=Strict`. Splitsen kan later.
 """
 import asyncio
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -62,6 +63,20 @@ def gezond():
     with db.pool().connection() as con:
         con.execute("select 1")
     return {"ok": True}
+
+
+@app.get("/api/versie")
+def versie():
+    """Welke bundel de webapp nu is. Een telefoon die nog de vorige draait,
+    ziet zo dat er een nieuwe staat (versie.tsx)."""
+    return {"bundel": _bundel()}
+
+
+def _bundel() -> str | None:
+    if STATISCH is None or not (STATISCH / "index.html").is_file():
+        return None
+    m = re.search(r'src="/assets/([^"]+\.js)"', (STATISCH / "index.html").read_text())
+    return m.group(1) if m else None
 
 
 @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])

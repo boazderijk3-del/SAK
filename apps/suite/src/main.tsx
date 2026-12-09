@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { SessieProvider } from './sessie/sessie';
 import { App } from './App';
+import { NieuweVersie } from './versie';
 import './stijl/basis.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -10,6 +11,7 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <SessieProvider>
         <App />
+        <NieuweVersie />
       </SessieProvider>
     </BrowserRouter>
   </StrictMode>,

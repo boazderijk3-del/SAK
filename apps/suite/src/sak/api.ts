@@ -1,3 +1,4 @@
+import { kijkVersie } from '../versie';
 // Gegevenslaag van de meldkamer. Ophalen en tonen zijn gescheiden
 // (architectuur.md §1): schermen roepen deze functies aan, en weten niet hoe.
 import { useEffect, useRef, useState } from 'react';
@@ -217,7 +218,8 @@ export function useStroom(opMelding: (soort: string, data?: string) => void, adr
       es = new EventSource(adres);
       // Na (her)verbinden alles opnieuw ophalen: wat er in het gat gebeurde,
       // kwam niet via de stroom.
-      es.addEventListener('hallo', () => { levend(); cb.current('hallo'); });
+      // Na een herstart van de server ook kijken of er een nieuwe versie is.
+      es.addEventListener('hallo', () => { levend(); cb.current('hallo'); void kijkVersie(); });
       es.addEventListener('hartslag', levend);
       for (const s of soorten.split(',')) es.addEventListener(s, e => { levend(); cb.current(s, (e as MessageEvent).data); });
       // De server sluit de stroom als de toegang is ingetrokken: haal op, dan ziet het scherm dat.
