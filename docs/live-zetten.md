@@ -155,3 +155,41 @@ niet de server. De server heeft zijn eigen tests in `services/api/tests`.
   komen verspreid binnen via de gewone meldpagina-route, met "OEFENING" in de
   tekst. Doe dit in een aparte oefenopdracht, dan blijven ze uit het echte
   rapport. Stoppen kan altijd; wat al binnen is, blijft staan.
+
+## Belasting
+
+`python -m sak_api.belasting --url … --telefoons 80` (in `services/api`, met
+`DATABASE_URL`) zet 80 telefoons tegelijk aan het werk zoals de app dat doet:
+inchecken, de live stroom, opdrachten bevestigen, hulpknop, berichten. Draai
+hem alleen tegen een test- of oefenomgeving; hij maakt een opdrachtgever
+"Belastingtest". Uitslag op 09-12-2026, lokaal, één proces:
+
+| | vóór | na |
+|---|---|---|
+| fouten | 2225 | 0 |
+| mediaan / p95 | 50 s / 64 s | 0,2 s / 1,4 s |
+| databaseverbindingen | 91 | 13 |
+| geheugen server | 635 MB | 204 MB |
+
+Met 150 telefoons: 0 fouten op het verversen na, p95 2,4 s. De zwaarste
+seconde is als alle telefoons tegelijk opnieuw verbinden (na een herstart);
+de app wacht dan een willekeurig stukje van 2 s.
+
+## Noodplan tijdens de pilot
+
+- **Niet mergen tijdens het feest.** Render zet elke merge op `main` meteen
+  live; de server herstart dan, alle telefoons verbinden opnieuw en zien
+  "Er staat een nieuwe versie klaar". Dat werkt, maar doe het niet midden in
+  een dienst.
+- **Back-ups.** Render maakt doorlopend een back-up van de betaalde database
+  (point-in-time recovery). Op een Hobby-workspace kun je 3 dagen terug, en
+  niet de laatste 10 minuten. Zo'n herstel maakt een NIEUWE database; daarna
+  moet `DATABASE_URL` van de webdienst ernaar wijzen
+  ([Render](https://render.com/docs/postgresql-backups)).
+- **Na het evenement, dezelfde dag:** sla het beveiligingsrapport en het
+  klantrapport op als PDF, en maak in Render → database → Recovery een export
+  ("Create export") en download hem. Exports blijven 7 dagen staan; het
+  bestand zelf bewaar je zelf.
+- **Valt de site weg:** de meldkamer ziet binnen 25 s "Verbinding kwijt", de
+  telefoons zetten tikken in de wachtrij. Werk via de portofoon. Kijk in Render
+  → sak → Logs; "Manual Deploy" → "Restart service" herstart de dienst. Noteer de tijd.

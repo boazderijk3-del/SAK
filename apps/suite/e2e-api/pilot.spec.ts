@@ -173,3 +173,25 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Kelder")`, ba
   expect(fouten).toEqual([]);
   void WACHTWOORD;
 });
+
+test('nieuwe versie live gezet: een open scherm ziet het en ververst', async ({ browser }) => {
+  const { ctx, p } = await nieuwVenster(browser, true);
+  // De echte server noemt de bundel die de pagina draait: geen balk.
+  const echt = await (await p.request.get('/api/versie')).json();
+  await p.goto('/inloggen');
+  expect(echt.bundel).toMatch(/\.js$/);
+  await p.waitForTimeout(500);
+  await expect(p.locator('[data-nieuwe-versie]')).toHaveCount(0);
+  // Nu "deployt" er een nieuwe: de server noemt een andere bundel.
+  await p.route('**/api/versie', r => r.fulfill({ json: { bundel: 'index-NIEUW.js' } }));
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(p.locator('[data-nieuwe-versie]')).toContainText('nieuwe versie');
+  await shot(p, 'mobiel-nieuwe-versie');
+  await p.unroute('**/api/versie');
+  await p.getByRole('button', { name: 'Verversen' }).click();
+  await p.waitForLoadState('load');
+  await p.waitForTimeout(500);
+  await expect(p.locator('[data-nieuwe-versie]')).toHaveCount(0);
+  expect(fouten).toEqual([]);
+  await ctx.close();
+});

@@ -100,6 +100,9 @@ def aanmelden(code: str, body: Aanmelding, request: Request, response: Response)
         raise HTTPException(422, {"fout": "Vul je naam in."})
     if not PIN.match(body.pincode):
         raise HTTPException(422, {"fout": "Kies een pincode van 5 cijfers."})
+    # Eerst hashen, dan pas een databaseverbinding: anders houden wachtende
+    # aanmeldingen bij een drukke start alle verbindingen bezet.
+    pin_hash = ph.hash(body.pincode)
     with pool().connection() as con:
         t = _toegang(con, code)
         if not t["open"]:
@@ -115,7 +118,7 @@ def aanmelden(code: str, body: Aanmelding, request: Request, response: Response)
         gid = uuid.uuid4()
         con.execute("insert into auth.gebruiker (id, naam, email, wachtwoord_hash, rollen, soort, project_id)"
                     " values (%s, %s, null, %s, '{\"sak\": \"personeel\"}', 'project', %s)",
-                    (gid, naam, ph.hash(body.pincode), t["project_id"]))
+                    (gid, naam, pin_hash, t["project_id"]))
         con.execute("insert into sak.personeel (gebruiker_id, project_id, rol) values (%s, %s, null)", (gid, t["project_id"]))
         con.execute("insert into sak.incheck (project_id, gebruiker_id, soort, apparaat) values (%s, %s, 'aangemeld', %s)",
                     (t["project_id"], gid, request.headers.get("user-agent", "")[:200]))

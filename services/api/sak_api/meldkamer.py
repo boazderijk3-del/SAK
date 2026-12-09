@@ -8,14 +8,14 @@ import asyncio
 import json
 import uuid
 
-import psycopg
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import opslag
 from .auth import huidige_gebruiker
-from .db import database_url, pool
+from . import omroep
+from .db import pool
 
 router = APIRouter(prefix="/api/sak")
 
@@ -246,21 +246,8 @@ async def stroom(request: Request, g: dict = Depends(sak_gebruiker)):
     De hartslag is er zodat het scherm een dode verbinding ZIET. Zonder kan
     een meldkamer een lege lijst tonen terwijl de verbinding al een uur weg is
     (architectuur.md §7)."""
-    async def gebeurtenissen():
-        con = await psycopg.AsyncConnection.connect(database_url(), autocommit=True)
-        try:
-            await con.execute("listen melding")
-            await con.execute("listen bericht")
-            yield "event: hallo\ndata: {}\n\n"
-            while not await request.is_disconnected():
-                # notifies(timeout=) stopt na HARTSLAG seconden in totaal, ook
-                # als er meldingen kwamen. Daarna altijd een hartslag: zo is
-                # het gat tussen twee berichten nooit langer dan HARTSLAG.
-                async for n in con.notifies(timeout=HARTSLAG):
-                    yield f"event: {n.channel}\ndata: {n.payload}\n\n"
-                yield "event: hartslag\ndata: {}\n\n"
-        finally:
-            await con.close()
+    # Eén gedeelde luisteraar per proces (omroep.py), geen verbinding per scherm.
+    gebeurtenissen = lambda: omroep.stroom(request, ("melding", "bericht"), HARTSLAG)
 
     return StreamingResponse(gebeurtenissen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
