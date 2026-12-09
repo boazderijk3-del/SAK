@@ -176,24 +176,26 @@ def _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen) -
     return sorted(t, key=lambda x: x["tijd"] or "")
 
 
-@router.get("/api/sak/rapport/{pid}")
-def rapport(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
-    with pool().connection() as con:
-        p = _project(con, pid)
-        bev = con.execute("select waarden->>'beveiliging' as b from sak.thema where opdrachtgever_id = %s",
-                          (p["opdrachtgever_id"],)).fetchone()
-        meldingen = _meldingen(con, pid)
-        personeel = _personeel(con, pid)
-        materiaal = _materiaal(con, pid)
-        berichten = _berichten(con, pid)
-        sanitair = _sanitair(con, pid)
-        tellingen = _tellingen(con, pid)
-        _audit(con, g["id"], "rapport.bekeken", _ip(request), project=str(pid))
-        nu = con.execute("select now() as t").fetchone()["t"]
+def bouw(con, pid, g, van=None, tot=None, dienst=None) -> dict:
+    """Het hele rapport, of alleen wat binnen een dienst viel (van-tot)."""
+    p = _project(con, pid)
+    bev = con.execute("select waarden->>'beveiliging' as b from sak.thema where opdrachtgever_id = %s",
+                      (p["opdrachtgever_id"],)).fetchone()
+    meldingen = _meldingen(con, pid)
+    personeel = _personeel(con, pid)
+    materiaal = _materiaal(con, pid)
+    berichten = _berichten(con, pid)
+    sanitair = _sanitair(con, pid)
+    tellingen = _tellingen(con, pid)
+    nu = con.execute("select now() as t").fetchone()["t"]
+    if van is not None:
+        meldingen, personeel, materiaal, berichten, sanitair, tellingen = _venster(
+            van.isoformat(), (tot or nu).isoformat(), meldingen, personeel, materiaal, berichten, sanitair, tellingen)
     return {
         "project": {"id": str(p["id"]), "naam": p["naam"], "opdrachtgever": p["onaam"], "info": p["info"],
                     "beveiliging": (bev or {}).get("b")},
         "gemaakt": {"tijd": nu.isoformat(), "door": g["naam"]},
+        "dienst": dienst,
         "meldingen": meldingen,
         "personeel": personeel,
         "materiaal": materiaal,
@@ -202,6 +204,39 @@ def rapport(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
         "tellingen": tellingen,
         "tijdlijn": _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen),
     }
+
+
+def _venster(van: str, tot: str, meldingen, personeel, materiaal, berichten, sanitair, tellingen):
+    """Alleen wat binnen de dienst gebeurde. Tijden zijn ISO met dezelfde
+    tijdzone (uit Postgres), dus tekstvergelijking klopt niet altijd: we
+    vergelijken als datetime."""
+    from datetime import datetime
+    a, b = datetime.fromisoformat(van), datetime.fromisoformat(tot)
+
+    def binnen(t):
+        return t is not None and a <= datetime.fromisoformat(t) <= b
+
+    meldingen = [m for m in meldingen if binnen(m["tijd"])]
+    personeel = [{**p, "scans": [x for x in p["scans"] if binnen(x["tijd"])],
+                  "inloggen": [x for x in p["inloggen"] if binnen(x["tijd"])],
+                  "wissels": [x for x in p["wissels"] if binnen(x["tijd"])],
+                  "intrekkingen": [x for x in p["intrekkingen"] if binnen(x["tijd"])]} for p in personeel]
+    personeel = [p for p in personeel if p["scans"] or p["inloggen"] or p["wissels"] or p["intrekkingen"]]
+    # Materiaal dat tijdens de dienst uitstond (ook als het eerder werd uitgegeven).
+    uit = [u for u in materiaal["uitgiftes"] if datetime.fromisoformat(u["uitgegeven"]) <= b
+           and (u["ingenomen"] is None or datetime.fromisoformat(u["ingenomen"]) >= a)]
+    materiaal = {**materiaal, "uitgiftes": uit,
+                 **({"defecten": [d for d in materiaal["defecten"] if binnen(d.get("tijd"))]} if "defecten" in materiaal else {})}
+    return (meldingen, personeel, materiaal, [x for x in berichten if binnen(x["tijd"])],
+            [x for x in sanitair if binnen(x["tijd"])], [x for x in tellingen if binnen(x["tijd"])])
+
+
+@router.get("/api/sak/rapport/{pid}")
+def rapport(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        r = bouw(con, pid, g)
+        _audit(con, g["id"], "rapport.bekeken", _ip(request), project=str(pid))
+    return r
 
 
 @router.get("/api/sak/rapport/{pid}/berichten.csv")

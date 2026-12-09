@@ -63,7 +63,7 @@ def test_op_straat_met_pin(klant):
     m = melding(plaats="onderweg", locatie="", geo={"lat": 52.16, "lng": 4.49}, wanneer="vannacht")
     assert klant.post("/api/publiek/voorbeeld/demo/melding", json=m).status_code == 200
     x = rij(m["id"])
-    assert (x["plaats"], x["geo_lat"], x["locatie"]) == ("onderweg", 52.16, "Onderweg: zie kaart")
+    assert (x["plaats"], x["geo_lat"], x["locatie"]) == ("onderweg", 52.16, "Op straat: zie kaart")
     assert x["voorval_tijd"] < x["tijd"]
 
 

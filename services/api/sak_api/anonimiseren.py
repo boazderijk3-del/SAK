@@ -84,6 +84,14 @@ def _melding(con, r, nu) -> None:
     _media_weg(con, r["foto_ids"])
     con.execute("update sak.melding set contact = %s, tekst = %s, foto_ids = '{}', geanonimiseerd = %s where id = %s",
                 (json.dumps(contact) if contact is not None else None, schoon(r["tekst"]), nu, r["id"]))
+    # Verslagen van medewerkers bij deze melding: namen en foto's eruit, de rol blijft (statistiek).
+    for v in con.execute("select id, tekst, personen, vervolg_tekst, foto_ids from sak.verslag where melding_id = %s",
+                         (r["id"],)).fetchall():
+        namen = [p.get("naam", "") for p in v["personen"] if p.get("naam")]
+        _media_weg(con, v["foto_ids"])
+        con.execute("update sak.verslag set tekst = %s, vervolg_tekst = %s, personen = %s, foto_ids = '{}' where id = %s",
+                    (schoon(v["tekst"], namen), schoon(v["vervolg_tekst"], namen),
+                     json.dumps([{"rol": p.get("rol")} for p in v["personen"]]), v["id"]))
 
 
 def draai(nu: datetime | None = None) -> dict:
@@ -155,7 +163,8 @@ def draai(nu: datetime | None = None) -> dict:
                              " where geanonimiseerd is null and tijd < %s", (grens,)).fetchall():
             o = v["opgehaald"]
             if o:
-                o = {**o, "naam": WEG, "notitie": schoon(o.get("notitie", ""))}
+                o = {**o, "naam": WEG, "notitie": schoon(o.get("notitie", "")),
+                     **({"telefoon": WEG} if o.get("telefoon") else {}), "bewijs": schoon(o.get("bewijs", ""))}
             _media_weg(con, v["foto_ids"])
             con.execute("update sak.gevonden set foto_ids = '{}', opgehaald = %s, omschrijving = %s, geanonimiseerd = %s"
                         " where id = %s", (json.dumps(o) if o else None, schoon(v["omschrijving"]), nu, v["id"]))

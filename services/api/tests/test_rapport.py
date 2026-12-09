@@ -15,7 +15,7 @@ def test_rapport_bevat_melding_met_afhandeling_wissels_materiaal_en_chat(opzet):
     k = uuid.uuid4().hex[:6]
     oid, _ = uitzetten(opzet, [opzet["eva_id"]])
     opzet["eva"].post(f"/api/mobiel/opdrachten/{oid}/status", json={"status": "Ontvangen"})
-    opzet["mk"].post(f"/api/sak/meldingen/{opzet['mid']}/notities", json={"tekst": f"vriendin erbij {k}"})
+    opzet["mk"].post(f"/api/sak/meldingen/{opzet['mid']}/notities", json={"tekst": f"vriendin erbij {k}", "via": "Mondeling"})
     opzet["mk"].post(f"/api/sak/meldingen/{opzet['mid']}/oplossen", json={"notitie": f"ambulance {k}"})
     gid = _groep(opzet, pid, f"Deur {k}")
     _indelen(opzet, pid, opzet["jan_id"], "Beveiliger", gid)

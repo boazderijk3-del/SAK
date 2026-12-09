@@ -13,7 +13,7 @@ import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
+import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
 import { uuid7 } from './uuid7';
 
@@ -379,7 +379,11 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
       opgelost: ['task_alt', '#4fd18b', 'Opgelost', `${l.door ?? ''}: ${String(l.details.notitie ?? '')}`],
       afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
-      notitie: ['sticky_note_2', '#e6e9ec', 'Notitie', `${l.door ?? ''}: ${String(l.details.tekst ?? '')}`],
+      notitie: ['sticky_note_2', '#e6e9ec', 'Notitie', `${l.door ?? ''}${l.details.via ? ' · via ' + String(l.details.via).toLowerCase() : ''}: ${String(l.details.tekst ?? '')}`],
+      // Goud bij vervolg: daar moet nog een mens naar kijken.
+      'opdracht.verslag': l.details.niets ? ['done_all', '#4fd18b', `Niets aan de hand: ${String(l.details.titel ?? '')}`, l.door ?? '']
+        : ['edit_note', l.details.vervolg ? '#f2b33d' : '#e6e9ec', `Verslag${l.details.vervolg ? ', vervolg nodig' : ''}: ${String(l.details.titel ?? '')}`,
+          `${l.door ?? ''}${Number(l.details.fotos) ? ` · ${String(l.details.fotos)} foto('s)` : ''}`],
       'opdracht.uitgezet': ['campaign', '#f2d64b', `Uitgezet: ${String(l.details.titel ?? '')}`,
         `${l.door ?? ''} → ${lijst(l.details.aan)}`],
       'opdracht.status': [l.details.status === 'Ontvangen' ? 'mark_chat_read' : 'arrow_forward',
@@ -505,7 +509,11 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
           </div>
         </div>
 
-        <NotitieInvoer bezig={bezig} opslaan={t => doe(() => api.notitie(r.id, t))} />
+        <NotitieInvoer bezig={bezig} opslaan={(t, via) => doe(() => api.notitie(r.id, t, via))} />
+
+        <Verslagen r={r} />
+
+        <HerkomstBlok r={r} />
 
         <IncidentBlok r={r} />
 
@@ -642,19 +650,106 @@ function SanitairAntwoord({ bezig, antwoord }: { bezig: boolean; antwoord: (akko
 
 /** Extra informatie bij een melding. Komt met naam en tijd in de tijdlijn;
  *  wijzigen kan niet (append-only), een correctie is een nieuwe notitie. */
-function NotitieInvoer({ bezig, opslaan }: { bezig: boolean; opslaan: (t: string) => Promise<void> }) {
+// Herkomst (Boaz 09-12-2026): bij elke notitie hoe de informatie binnenkwam.
+const VIA = ['Portofoon', 'Telefoon', 'Mondeling', 'Eigen waarneming', 'Camerabeelden', 'Anders'];
+function NotitieInvoer({ bezig, opslaan }: { bezig: boolean; opslaan: (t: string, via: string) => Promise<void> }) {
   const [t, setT] = useState('');
-  const bewaar = async () => { if (!t.trim()) return; await opslaan(t.trim()); setT(''); };
+  const [via, setVia] = useState('');
+  const kan = !!t.trim() && !!via;
+  const bewaar = async () => { if (!kan) return; await opslaan(t.trim(), via); setT(''); setVia(''); };
   return (
     <div style={{ display: 'flex', gap: 6, marginTop: -12 }}>
+      <select aria-label="Hoe kwam dit binnen" value={via} onChange={e => setVia(e.target.value)}
+        style={{ background: '#0a0c0e', border: `1px solid ${via ? '#2c343c' : '#f2b33d'}`, color: via ? '#e6e9ec' : '#f2b33d', padding: '6px 6px', fontSize: 13 }}>
+        <option value="">Via…</option>
+        {VIA.map(v => <option key={v} value={v}>{v}</option>)}
+      </select>
       <input aria-label="Notitie" value={t} onChange={e => setT(e.target.value)} maxLength={2000}
         onKeyDown={e => { if (e.key === 'Enter') bewaar(); }}
         placeholder="Notitie toevoegen, bv. vriendin is bij haar, ambulance gebeld…"
         style={{ flex: 1, minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 8px', fontSize: 13 }} />
-      <button disabled={bezig || !t.trim()} onClick={bewaar}
-        style={{ border: '1px solid #2c343c', background: '#151a1f', color: t.trim() ? '#e6e9ec' : '#5b646d', padding: '5px 10px', cursor: t.trim() ? 'pointer' : 'default', fontSize: 12 }}>
+      <button disabled={bezig || !kan} onClick={bewaar} title={t.trim() && !via ? 'Kies eerst hoe dit binnenkwam' : undefined}
+        style={{ border: '1px solid #2c343c', background: '#151a1f', color: kan ? '#e6e9ec' : '#5b646d', padding: '5px 10px', cursor: kan ? 'pointer' : 'default', fontSize: 12 }}>
         Toevoegen
       </button>
+    </div>
+  );
+}
+
+const ROLLABEL: Record<string, string> = { dader: 'Dader / verdachte', slachtoffer: 'Slachtoffer', getuige: 'Getuige', zorgvrager: 'Zorgvrager', melder: 'Melder', betrokkene: 'Betrokkene' };
+
+/** Verslagen van medewerkers bij deze melding (Boaz 09-12-2026): wat er
+ *  gebeurde, wie slachtoffer of dader was, vervolg, foto's. */
+function Verslagen({ r }: { r: MeldingDetail }) {
+  const echt = (r.verslagen ?? []).filter(v => !v.niets);
+  if (!echt.length) return null;
+  return (
+    <div>
+      <div style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e', marginBottom: 6 }}>Verslagen van het team</div>
+      {echt.map(v => (
+        <div key={v.id} data-verslag style={{ border: `1px solid ${v.vervolg ? '#f2b33d' : '#232a31'}`, padding: 10, marginBottom: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ font: "500 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>{wanneer(v.tijd)} · {v.door}</div>
+          {v.tekst && <div style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{v.tekst}</div>}
+          {v.personen.map((p, i) => (
+            <div key={i} style={{ fontSize: 13 }}><b>{ROLLABEL[p.rol] ?? p.rol}</b>{p.naam ? `: ${p.naam}` : ''}{p.omschrijving ? ` · ${p.omschrijving}` : ''}</div>
+          ))}
+          {v.vervolg && <div style={{ fontSize: 13, color: '#f2b33d' }}>Vervolg nodig: {v.vervolgTekst}</div>}
+          {v.fotoIds.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {v.fotoIds.map(f => (
+                <a key={f} href={`/api/sak/meldingen/${r.id}/fotos/${f}`} target="_blank" rel="noreferrer">
+                  <img src={`/api/sak/meldingen/${r.id}/fotos/${f}`} alt="Foto bij verslag" style={{ width: 72, height: 72, objectFit: 'cover', border: '1px solid #2c343c' }} />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const KANAALWAT: Record<string, string> = {
+  notitie: 'Notitie', 'opdracht.verslag': 'Verslag', 'opdracht.status': 'Status opdracht', 'opdracht.uitgezet': 'Uitgezet',
+  in_behandeling: 'In behandeling genomen', opgelost: 'Opgelost', afgewezen: 'Afgewezen', overgedragen: 'Overgedragen',
+  'uitvraag.antwoord': 'Verslag op uitvraag', uitvraag: 'Verslag gevraagd', incident: 'Omgezet naar incident',
+};
+
+/** Herkomst (chain of custody): hoe elk stuk informatie binnenkwam, met de
+ *  vingerafdruk van elke foto en wie hem bekeek. Alleen op aanvraag geladen. */
+function HerkomstBlok({ r }: { r: MeldingDetail }) {
+  const [h, setH] = useState<Herkomst | null>(null);
+  const [open, setOpen] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => { setH(null); setOpen(false); }, [r.id]);
+  const laad = () => { setOpen(true); setFout(null); api.herkomst(r.id).then(setH).catch(e => setFout((e as ApiFout).message)); };
+  return (
+    <div>
+      <button onClick={() => open ? setOpen(false) : laad()} aria-expanded={open}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: '5px 10px', cursor: 'pointer', fontSize: 12 }}>
+        <Icoon n="fingerprint" s={15} />Herkomst van de informatie
+      </button>
+      {open && (
+        <div aria-label="Herkomst" role="region" style={{ marginTop: 6, border: '1px solid #232a31', padding: 10, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+          {fout && <div role="alert" style={{ color: '#ff5f57' }}>Herkomst kon niet worden geladen: {fout}</div>}
+          {!h && !fout && <div style={{ color: '#8a949e' }}>Laden…</div>}
+          {h?.regels.map((x, i) => (
+            <div key={i} style={{ display: 'grid', gridTemplateColumns: '92px minmax(0,1fr) minmax(0,1.2fr)', gap: 8 }}>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e' }}>{wanneer(x.tijd)}</span>
+              <span>{i === 0 ? x.wat : (KANAALWAT[x.wat] ?? x.wat)} · {x.door}</span>
+              <span style={{ color: '#c3cad1' }}>via {x.kanaal}{x.noot ? ` · ${x.noot}` : ''}</span>
+            </div>
+          ))}
+          {h && h.fotos.length > 0 && <div style={{ marginTop: 6, color: '#8a949e', font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>Foto's</div>}
+          {h?.fotos.map(f => (
+            <div key={f.id} data-herkomst-foto style={{ display: 'flex', flexDirection: 'column', gap: 2, borderTop: '1px solid #161b20', paddingTop: 4 }}>
+              <span>{wanneer(f.tijd)} · {f.door} · {Math.round(f.grootte / 1024)} kB</span>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e', wordBreak: 'break-all' }}>sha256 {f.sha256 ?? 'onbekend'}</span>
+              <span style={{ color: '#8a949e' }}>{f.bekeken.length ? 'Bekeken door ' + f.bekeken.map(b => `${b.door ?? '?'} (${wanneer(b.tijd)})`).join(', ') : 'Nog door niemand bekeken.'}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

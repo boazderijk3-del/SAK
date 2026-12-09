@@ -23,6 +23,8 @@ niets dat die keuze vastlegt — zet er een interface tussen.
 | — | 10 | logging en audit | **OPEN** | blokkeert bij M2; de tabelvorm wordt bij M0 al goed neergezet (append-only) |
 | — | 11 | white-label domeinen | **OPEN** | blokkeert pas bij de publieke meldpagina |
 | — | 12 | geocoding meldkaart | **OPEN** | blokkeert pas bij de meldkaart |
+| — | 13 | portofoon opnemen en uitschrijven | **OPEN** | wens Boaz 09-12-2026, op de lijst. Blokkeert niets voor de pilot. Open: welke portofoons, aftakken waar, opslag, bewaartermijn, melden aan wie op het kanaal zit |
+| 09-12-2026 | 14 | mergen rond live | **niet tijdens het feest; na go-live alleen op onderhoudsmomenten** | Boaz. Een merge op `main` zet Render meteen live en herstart de server |
 
 ## Waarom de meeste hier OPEN staan
 

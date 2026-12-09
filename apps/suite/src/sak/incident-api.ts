@@ -58,7 +58,7 @@ export type Incident = IncidentRij & {
 export type Voorwerp = {
   id: string; nummer: string; tijd: string; soort: string; omschrijving: string; vindplaats: string;
   fotoIds: string[]; door: string | null; projectId: string;
-  opgehaald: { tijd: string; door: string; naam: string; notitie: string } | null;
+  opgehaald: { tijd: string; door: string; naam: string; notitie: string; telefoon?: string; legitimatie?: string; bewijs?: string } | null;
 };
 
 async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
@@ -121,8 +121,8 @@ export const gevonden = {
       `/api/sak/gevonden?${new URLSearchParams({ project, q, stand })}`),
   nieuw: (b: { id: string; project: string; soort: string; omschrijving: string; vindplaats: string; fotos: string[] }) =>
     vraag<Voorwerp>('/api/sak/gevonden', zend('POST', b)),
-  opgehaald: (id: string, naam: string, notitie: string) =>
-    vraag<Voorwerp>(`/api/sak/gevonden/${id}/opgehaald`, zend('POST', { naam, notitie })),
+  opgehaald: (id: string, b: { naam: string; notitie: string; telefoon: string; legitimatie: string; bewijs: string }) =>
+    vraag<Voorwerp>(`/api/sak/gevonden/${id}/opgehaald`, zend('POST', b)),
 };
 
 export const mobielInc = {

@@ -24,7 +24,7 @@ const leeg: CSSProperties = { padding: 18, border: '1px dashed #2c343c', color: 
 const datum = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** Foto's van het toestel: camera of galerij, verkleind. */
-function FotoKnop({ fotos, setFotos, setFout, max = 6, tekst = "Foto's" }: {
+export function FotoKnop({ fotos, setFotos, setFout, max = 6, tekst = "Foto's" }: {
   fotos: string[]; setFotos: (f: string[]) => void; setFout: (f: string | null) => void; max?: number; tekst?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);

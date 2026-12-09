@@ -5,6 +5,7 @@ een nummer (G-0001) om het op terug te vinden. Bij ophalen schrijf je op aan
 wie het is meegegeven. Personeel kan vanaf de telefoon iets registreren;
 de meldkamer ziet en beheert de lijst.
 """
+import json
 import re
 import uuid
 from datetime import datetime, timezone
@@ -95,26 +96,43 @@ def nieuw(body: NieuwVoorwerp, g: dict = Depends(sak_gebruiker)):
         return _nieuw(con, body, body.project, g)
 
 
+LEGITIMATIE = ["ID-kaart", "Rijbewijs", "Paspoort", "Studentenpas / ledenpas", "Anders", "Geen"]
+
+
 class Opgehaald(BaseModel):
     naam: str = Field(min_length=1, max_length=100)
     notitie: str = Field(default="", max_length=500)
+    # Boaz 09-12-2026: altijd kunnen achterhalen aan wie het is meegegeven.
+    # Geen documentnummer: alleen wat voor legitimatie, en hoe bewezen is dat het van hem/haar is.
+    telefoon: str = Field(default="", max_length=30)
+    legitimatie: str = ""
+    bewijs: str = Field(default="", max_length=300)
 
 
-@router.post("/api/sak/gevonden/{vid}/opgehaald")
-def opgehaald(vid: uuid.UUID, body: Opgehaald, request: Request, g: dict = Depends(sak_gebruiker)):
+def _opgehaald(vid, body: Opgehaald, request: Request, g: dict, projecten=None) -> dict:
+    naam = body.naam.strip()
+    if len(naam) < 2:
+        raise HTTPException(422, {"fout": "Schrijf op aan wie je het meegeeft."})
+    if body.legitimatie not in LEGITIMATIE:
+        raise HTTPException(422, {"fout": "Kies welke legitimatie je hebt gezien (of Geen)."})
     with pool().connection() as con:
-        r = con.execute("select * from sak.gevonden where id = %s", (vid,)).fetchone()
-        if r is None:
+        r = con.execute("select * from sak.gevonden where id = %s for update", (vid,)).fetchone()
+        if r is None or (projecten is not None and r["project_id"] not in projecten):
             raise HTTPException(404, {"fout": "Dit voorwerp staat niet in de lijst."})
         if r["opgehaald"]:
-            raise HTTPException(409, {"fout": "Dit voorwerp is al opgehaald."})
-        import json
-        o = {"tijd": datetime.now(timezone.utc).isoformat(), "door": g["naam"], "naam": body.naam.strip(),
+            raise HTTPException(409, {"fout": f"Dit voorwerp is al meegegeven aan {r['opgehaald'].get('naam', 'iemand')}."})
+        o = {"tijd": datetime.now(timezone.utc).isoformat(), "door": g["naam"], "doorId": str(g["id"]), "naam": naam,
+             "telefoon": body.telefoon.strip(), "legitimatie": body.legitimatie, "bewijs": body.bewijs.strip(),
              "notitie": body.notitie.strip()}
         con.execute("update sak.gevonden set opgehaald = %s where id = %s", (json.dumps(o), vid))
         _audit(con, g["id"], "gevonden.opgehaald", _ip(request), gevonden=str(vid))
         con.execute("select pg_notify('melding', json_build_object('gevonden', %s::text)::text)", (str(vid),))
         return _uit(con.execute(f"{VELDEN} where v.id = %s", (vid,)).fetchone())
+
+
+@router.post("/api/sak/gevonden/{vid}/opgehaald")
+def opgehaald(vid: uuid.UUID, body: Opgehaald, request: Request, g: dict = Depends(sak_gebruiker)):
+    return _opgehaald(vid, body, request, g)
 
 
 @router.get("/api/sak/gevonden/{vid}/fotos/{fid}")
@@ -135,3 +153,41 @@ def mobiel_nieuw(body: NieuwVoorwerp, g: dict = Depends(personeel_gebruiker)):
         raise HTTPException(403, {"fout": "Je werkt niet in dit project."})
     with pool().connection() as con:
         return _nieuw(con, body, project, g)
+
+
+# Personeel ziet de lijst ook (Boaz 09-12-2026), en kan vastleggen aan wie iets
+# is meegegeven. Alleen van de eigen projecten.
+
+def _mijn_projecten(g) -> list:
+    return [p["project_id"] for p in g["plekken"]]
+
+
+@router.get("/api/mobiel/gevonden")
+def mobiel_lijst(q: str = "", stand: str = "open", g: dict = Depends(personeel_gebruiker)):
+    waar, args = ["v.project_id = any(%s)"], [_mijn_projecten(g)]
+    for w in [w for w in re.split(r"\s+", q.strip()) if w][:5]:
+        waar.append("('G-' || lpad(v.nummer::text, 4, '0') || ' ' || v.soort || ' ' || v.omschrijving || ' ' || v.vindplaats) ilike %s")
+        args.append(f"%{w}%")
+    if stand == "open":
+        waar.append("v.opgehaald is null")
+    elif stand == "opgehaald":
+        waar.append("v.opgehaald is not null")
+    with pool().connection() as con:
+        rijen = con.execute(f"{VELDEN} where {' and '.join(waar)} order by v.tijd desc limit 200", args).fetchall()
+    return {"voorwerpen": [_uit(r) for r in rijen], "soorten": SOORTEN, "legitimatie": LEGITIMATIE}
+
+
+@router.get("/api/mobiel/gevonden/{vid}/fotos/{fid}")
+def mobiel_foto(vid: uuid.UUID, fid: uuid.UUID, g: dict = Depends(personeel_gebruiker)):
+    with pool().connection() as con:
+        hoort = con.execute("select 1 from sak.gevonden where id = %s and %s = any(foto_ids) and project_id = any(%s)",
+                            (vid, fid, _mijn_projecten(g))).fetchone()
+        r = opslag.haal(con, fid, alleen_publiek=False) if hoort else None
+    if r is None:
+        raise HTTPException(404, {"fout": "niet gevonden"})
+    return Response(r[1], media_type=r[0], headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.post("/api/mobiel/gevonden/{vid}/opgehaald")
+def mobiel_opgehaald(vid: uuid.UUID, body: Opgehaald, request: Request, g: dict = Depends(personeel_gebruiker)):
+    return _opgehaald(vid, body, request, g, projecten=_mijn_projecten(g))

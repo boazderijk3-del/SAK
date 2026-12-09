@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever } from './api';
+import { uuid7 } from './uuid7';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -368,6 +369,8 @@ export function Beheer() {
               </button>
             </section>
 
+            <Diensten pid={d.project.id} />
+
             <Oefening pid={d.project.id} />
 
             {/* Scanlog */}
@@ -455,6 +458,66 @@ function Oefening({ pid }: { pid: string }) {
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+type Dienst = { id: string; naam: string; geopend: string; geopendDoor: string; gesloten: string | null; geslotenDoor: string | null; meldingen: number };
+
+/** Diensten (Boaz 09-12-2026): op een vaste locatie een dienst openen en
+ *  sluiten. Bij sluiten wordt het rapport van die dienst vastgelegd. */
+function Diensten({ pid }: { pid: string }) {
+  const [st, setSt] = useState<{ open: Dienst | null; diensten: Dienst[] } | null>(null);
+  const [naam, setNaam] = useState('');
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const haal = useCallback(async (pad = `/api/sak/beheer/${pid}/diensten`, init?: RequestInit) => {
+    try {
+      const r = await fetch(pad, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...init });
+      const x = await r.json().catch(() => null);
+      if (!r.ok) throw new ApiFout(r.status, x?.detail?.fout ?? `Fout ${r.status}`);
+      setSt(x); setFout(null);
+    } catch (e) { setFout(e instanceof ApiFout ? e.message : 'Geen verbinding met de server.'); }
+  }, [pid]);
+  useEffect(() => { void haal(); }, [haal]);
+  const dt = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + tijd(iso);
+  const klaar = (st?.diensten ?? []).filter(x => x.gesloten);
+  return (
+    <section style={paneel} aria-label="Diensten">
+      <div style={kop}>Diensten</div>
+      <div style={{ fontSize: 13, color: '#c3cad1', lineHeight: 1.45 }}>
+        Open een dienst aan het begin van de avond en sluit hem aan het eind. Bij sluiten wordt het rapport van die dienst vastgelegd zoals het toen was.
+      </div>
+      {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
+      {st === null && !fout && <div style={{ fontSize: 13, color: '#8a949e' }}>Laden…</div>}
+      {st?.open ? (
+        <div data-dienst-open style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', border: '1px solid #4fd18b', padding: 10 }}>
+          <span style={{ color: '#4fd18b', fontWeight: 700 }}>● Dienst open</span>
+          <span style={{ fontSize: 13 }}>{st.open.naam || 'Zonder naam'} · sinds {dt(st.open.geopend)} · {st.open.geopendDoor} · {st.open.meldingen} melding(en)</span>
+          <span style={{ flex: 1 }} />
+          <Link to={`/sak/rapport?dienst=${st.open.id}`} style={{ ...knop(), textDecoration: 'none' }}>Rapport tot nu</Link>
+          <button disabled={bezig} style={{ ...knop(), borderColor: '#ff5f57', color: '#ff5f57' }}
+            onClick={async () => { setBezig(true); await haal(`/api/sak/diensten/${st.open!.id}/sluiten`, { method: 'POST' }); setBezig(false); }}>
+            Dienst sluiten
+          </button>
+        </div>
+      ) : st && (
+        <form onSubmit={async e => { e.preventDefault(); setBezig(true); await haal(undefined, { method: 'POST', body: JSON.stringify({ id: uuid7(), naam }) }); setNaam(''); setBezig(false); }}
+          style={{ display: 'flex', gap: 6 }}>
+          <input aria-label="Naam van de dienst" value={naam} onChange={e => setNaam(e.target.value)} maxLength={100} placeholder="Bijv. vrijdagavond, dag 2" style={{ ...invoer, flex: 1 }} />
+          <button type="submit" disabled={bezig} style={knop(true)}>Dienst openen</button>
+        </form>
+      )}
+      {st && (klaar.length === 0
+        ? <div style={{ fontSize: 13, color: '#8a949e' }}>Nog geen gesloten diensten.</div>
+        : <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {klaar.map(x => (
+              <div key={x.id} data-dienst={x.id} style={{ display: 'flex', gap: 10, padding: '5px 0', borderBottom: '1px solid #1a2026', fontSize: 13, alignItems: 'center' }}>
+                <span style={{ flex: 1 }}>{x.naam || 'Dienst'} · {dt(x.geopend)} – {tijd(x.gesloten!)} · {x.meldingen} melding(en)</span>
+                <Link to={`/sak/rapport?dienst=${x.id}`} style={{ color: '#f2b33d' }}>Rapport</Link>
+              </div>
+            ))}
+          </div>)}
     </section>
   );
 }

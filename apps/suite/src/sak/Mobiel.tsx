@@ -13,6 +13,7 @@ import { HulpKnoppen, MobielBerichten, PRIO, vanAan } from './MobielHulp';
 import type { Bericht } from './api';
 import { TSC, VOLGORDE } from './Uitzetten';
 import { uuid7 } from './uuid7';
+import { GevondenLijst, OpdrachtActies } from './MobielVerslag';
 import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielExtra';
 import { mobielInc, type Uitvraag } from './incident-api';
 import { useWachtrij } from './wachtrij';
@@ -123,7 +124,7 @@ export function Mobiel() {
   const plek = ik?.plekken[0];
   const nieuw = (stand?.opdrachten ?? []).filter(o => o.status === 'Uitgezet');   // oudste eerst (server)
   const ack = nieuw[0];
-  const lopend = (stand?.opdrachten ?? []).filter(o => o.status !== 'Uitgezet');
+  const lopend = (stand?.opdrachten ?? []).filter(o => o.status !== 'Uitgezet' && o.status !== 'Afgerond');
   const stuk = fout !== null || (stand !== null && !verbonden);
   const ongelezen = (berichten ?? []).filter(b => b.vanId !== ik?.id && b.tijd > gezien);
   const aantalOngelezen = ongelezen.length;
@@ -506,7 +507,7 @@ export function Mobiel() {
           {lopend.map(t => {
             const col = TSC[t.status];
             return (
-              <div key={t.id} style={{ border: `2px solid ${col}`, background: '#12161a', padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div key={t.id} data-opdracht={t.id} style={{ border: `2px solid ${col}`, background: '#12161a', padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>{t.melding.nummer}</span>
                   <span style={{ flex: 1 }} />
@@ -525,10 +526,17 @@ export function Mobiel() {
                     );
                   })}
                 </div>
+                {t.status !== 'Uitgezet' && (
+                  <OpdrachtActies id={t.id} titel={t.titel} verstuur={wacht.verstuur} klaar={(s, wachtend, afgerond) => {
+                    if (s) setStand(s);
+                    else if (wachtend && afgerond) setStand(x => x && { ...x, opdrachten: x.opdrachten.map(o => o.id === t.id ? { ...o, status: 'Afgerond' } : o) });
+                  }} />
+                )}
               </div>
             );
           })}
           <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />
+          <GevondenLijst />
           </>}
         </main>
 

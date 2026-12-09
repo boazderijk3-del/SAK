@@ -199,9 +199,9 @@ def test_gevonden_voorwerpen_registreren_zoeken_en_meegeven(opzet):
     assert [x["id"] for x in lijst["gevonden"]] == [v["id"]]
     assert opzet["mk"].get("/api/sak/gevonden", params={"project": pid, "q": v["nummer"]}).json()["gevonden"][0]["id"] == v["id"]
     assert opzet["mk"].get(f"/api/sak/gevonden/{v['id']}/fotos/{v['fotoIds'][0]}").status_code == 200
-    o = opzet["mk"].post(f"/api/sak/gevonden/{v['id']}/opgehaald", json={"naam": "Eigenaar", "notitie": "ID gezien"}).json()
+    o = opzet["mk"].post(f"/api/sak/gevonden/{v['id']}/opgehaald", json={"naam": "Eigenaar", "notitie": "ID gezien", "legitimatie": "ID-kaart", "bewijs": "telefoon ontgrendeld"}).json()
     assert o["opgehaald"]["naam"] == "Eigenaar"
-    assert opzet["mk"].post(f"/api/sak/gevonden/{v['id']}/opgehaald", json={"naam": "x"}).status_code == 409
+    assert opzet["mk"].post(f"/api/sak/gevonden/{v['id']}/opgehaald", json={"naam": "Iemand anders", "legitimatie": "Geen"}).status_code == 409
     assert v["id"] not in [x["id"] for x in opzet["mk"].get("/api/sak/gevonden", params={"project": pid, "stand": "open"}).json()["gevonden"]]
 
 

@@ -21,6 +21,16 @@ export type MeldingDetail = Melding & {
   opdrachten: Opdracht[];
   serverTijd: string;
   incident: { id: string; nummer: string; titel: string } | null;
+  verslagen: Verslag[];
+};
+export type Verslag = {
+  id: string; opdrachtId: string; tijd: string; door: string; niets: boolean; tekst: string;
+  personen: { rol: string; naam?: string; omschrijving?: string }[]; vervolg: boolean; vervolgTekst: string; fotoIds: string[];
+};
+export type Herkomst = {
+  regels: { tijd: string; wat: string; kanaal: string; door: string; noot?: string; details?: Record<string, unknown> }[];
+  fotos: { id: string; tijd: string; mime: string; grootte: number; sha256: string | null; door: string; bekeken: { tijd: string; door: string | null }[] }[];
+  via: string[];
 };
 export type OpdrachtStatus = 'Uitgezet' | 'Ontvangen' | 'Onderweg' | 'Ter plaatse' | 'Afgerond' | 'Ingetrokken';
 export type Opdracht = {
@@ -102,8 +112,9 @@ export const api = {
     vraag<{ personeel: Personeelslid[] }>(`/api/sak/personeel?project=${project}`).then(d => d.personeel),
   uitzetten: (melding: string, o: { id: string; titel: string; toegewezen: string[] }) =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${melding}/opdrachten`, { method: 'POST', body: JSON.stringify(o) }),
-  notitie: (id: string, tekst: string) =>
-    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/notities`, { method: 'POST', body: JSON.stringify({ tekst }) }),
+  notitie: (id: string, tekst: string, via: string) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/notities`, { method: 'POST', body: JSON.stringify({ tekst, via }) }),
+  herkomst: (id: string) => vraag<Herkomst>(`/api/sak/meldingen/${id}/herkomst`),
   dashboard: (project: string) => vraag<Dashboard>(`/api/sak/dashboard/${project}`),
   info: (project: string, info: Record<string, string>) =>
     vraag<Dashboard>(`/api/sak/dashboard/${project}/info`, { method: 'PUT', body: JSON.stringify(info) }),
@@ -237,6 +248,9 @@ export function useStroom(opMelding: (soort: string, data?: string) => void, adr
 
 // Tijd zoals het prototype (sak-store.js H.time/H.when/H.ago/H.dur).
 export const tijd = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+/** Altijd met datum (Boaz 09-12-2026: berichten net als meldingen): "9 dec 00:29". */
+export const datumTijd = (iso: string) =>
+  new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }).replace('.', '') + ' ' + tijd(iso);
 export function wanneer(iso: string): string {
   const d = new Date(iso);
   return d.toDateString() === new Date().toDateString()
