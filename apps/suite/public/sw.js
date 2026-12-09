@@ -68,10 +68,10 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { titel: 'SAK', tekst: e.data ? e.data.text() : '' }; }
-  const opdracht = d.soort === 'opdracht';
+  const dringend = d.soort === 'opdracht' || d.soort === 'hulp';
   e.waitUntil(self.registration.showNotification(d.titel || 'SAK', {
-    body: d.tekst || '', tag: d.tag, renotify: true, requireInteraction: opdracht,
-    vibrate: opdracht ? [400, 150, 400, 150, 400] : [200], icon: '/icoon-192.png', badge: '/icoon-192.png',
+    body: d.tekst || '', tag: d.tag, renotify: true, requireInteraction: dringend,
+    vibrate: d.soort === 'hulp' ? [800, 200, 800, 200, 800] : dringend ? [400, 150, 400, 150, 400] : [200], icon: '/icoon-192.png', badge: '/icoon-192.png',
     data: { url: d.url || '/sak/mobiel' },
   }));
 });

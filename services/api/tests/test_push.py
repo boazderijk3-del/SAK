@@ -138,3 +138,31 @@ def test_echte_versleuteling_en_vapid_tegen_een_nep_pushdienst(app_schoon):
     assert ontvangen["kop"]["urgency"] == "high"
     klaar = http_ece.decrypt(ontvangen["body"], private_key=toestel, auth_secret=geheim, version="aes128gcm")
     assert _json.loads(klaar)["titel"] == "Nieuwe opdracht"
+
+
+def test_rood_oranje_en_ehbo_gaan_als_push_naar_de_teamleider(opzet, opnemer):
+    from sak_api import push
+    gestuurd, _ = opnemer
+    tl = _abonneer(opzet["tl"], "tl")
+    _abonneer(opzet["eva"], "eva")
+    def knop(k):
+        r = opzet["jan"].post("/api/mobiel/hulp", json={"id": str(uuid.uuid4()), "knop": k})
+        assert r.status_code == 200, r.text
+        push.wacht()
+    knop("rood")
+    assert len(gestuurd) == 1 and gestuurd[0][0] == tl
+    d = gestuurd[0][1]
+    assert d["titel"].startswith("SPOED: ") and d["soort"] == "hulp" and gestuurd[0][2] == 120
+    knop("rood")                      # in paniek nog eens: dezelfde open melding, geen tweede push
+    assert len(gestuurd) == 1
+    knop("oranje"); knop("ehbo")
+    assert [g[1]["titel"].split(":")[0] for g in gestuurd] == ["SPOED", "Assistentie", "EHBO"]
+    gestuurd.clear()
+    knop("groen")                     # geen haast: geen push
+    r = opzet["jan"].post("/api/mobiel/hulp", json={"id": str(uuid.uuid4()), "knop": "sanitair", "reden": "WC"})
+    push.wacht()
+    assert r.status_code == 200 and gestuurd == []
+    # De teamleider die zelf op rood drukt, krijgt zijn eigen melding niet.
+    opzet["tl"].post("/api/mobiel/hulp", json={"id": str(uuid.uuid4()), "knop": "rood"})
+    push.wacht()
+    assert gestuurd == []

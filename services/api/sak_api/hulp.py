@@ -39,6 +39,26 @@ REDENEN = ("Pauze", "WC", "Eten")
 ZELF_SLUITEN = ("oranje", "groen", "sanitair")
 
 
+# Bij deze knoppen krijgt de teamleider meteen een pushmelding op zijn telefoon:
+# hij staat in de buurt, de meldkamer zit achter een scherm.
+PUSH_TL = {"rood": "SPOED", "oranje": "Assistentie", "ehbo": "EHBO"}
+
+
+def _teamleiders(con, plek, ik) -> list:
+    """De teamleider(s) van de eigen groep; zonder groep-teamleider die van het project. Nooit jezelf."""
+    rijen = con.execute(
+        "select gebruiker_id, groep_id from sak.personeel where project_id = %s and rol = 'Teamleider' and actief"
+        " and gebruiker_id <> %s", (plek["project_id"], ik)).fetchall()
+    eigen = [r["gebruiker_id"] for r in rijen if plek.get("groep_id") and r["groep_id"] == plek["groep_id"]]
+    return eigen or [r["gebruiker_id"] for r in rijen]
+
+
+def _push_tl(wie, knop, naam, post, mid) -> None:
+    from . import push
+    plaats = f" bij {post}" if post else ""
+    push.stuur(wie, f"{PUSH_TL[knop]}: {naam}{plaats}", KNOPPEN[knop][2], tag=f"hulp-{mid}", soort="hulp", ttl=120)
+
+
 class Hulp(BaseModel):
     id: uuid.UUID
     knop: Literal["rood", "oranje", "groen", "sanitair", "ehbo"]
@@ -121,6 +141,10 @@ def hulp(body: Hulp, g: dict = Depends(personeel_gebruiker)):
                  plek["post"] or "", tekst, categorie)).fetchone()
             if nieuw:
                 _log(con, body.id, g, "binnengekomen", knop=body.knop)
+                if body.knop in PUSH_TL:
+                    wie = _teamleiders(con, plek, g["id"])
+                    con.commit()
+                    _push_tl(wie, body.knop, g["naam"], plek["post"], body.id)
         return {"hulp": _mijn(con, g)}
 
 
