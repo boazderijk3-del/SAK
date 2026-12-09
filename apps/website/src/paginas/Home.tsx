@@ -73,7 +73,7 @@ export function Home() {
         <div>
           <h2>Alleen en geen idee waar je heen moet?</h2>
           <p>Klop aan bij een veilige haven. Daar staat altijd een portier, en meestal iemand met EHBO.
-            Veilige havens staan binnenkort op de meldkaart.</p>
+            Op de meldkaart zie je welke veilige havens nu open zijn.</p>
         </div>
       </section>
     </>

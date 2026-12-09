@@ -7,6 +7,8 @@ import { MeldKnop } from '../Site';
 type Niveaus = { rauw: number; verifieerbaar: number; bevestigd: number };
 type Soort = { sub: string; titel: string; aantal: number };
 type Cel = { id: string; zuid: number; west: number; noord: number; oost: number; aantal: number; niveaus: Niveaus; top: Soort[] };
+type Haven = { naam: string; adres: string; lat: number; lng: number; portier: boolean; ehbo: boolean; openTot: string };
+type Havens = { s: 'laden' } | { s: 'stuk' } | { s: 'ok'; lijst: Haven[] };
 type Gegevens = {
   totaal: number; opStraat: number; blokken: number; perSoort: Soort[]; perNiveau: Niveaus;
   cellen: Cel[]; soorten: { sub: string; titel: string }[]; ververst: string;
@@ -36,10 +38,28 @@ function useKaart(dagen: number, niveau: number, soort: string | null) {
   return stand;
 }
 
-function Kaartvlak({ cellen, hoog, naar }: { cellen: Cel[]; hoog: number; naar: Cel | null }) {
+/** Veilige havens die NU open zijn (de server laat gesloten havens weg). */
+function useHavens(): Havens {
+  const [h, zetH] = useState<Havens>({ s: 'laden' });
+  useEffect(() => {
+    let weg = false;
+    fetch(`${API}/api/kaart/havens`)
+      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then((d: { havens: Haven[] }) => { if (!weg) zetH({ s: 'ok', lijst: d.havens }); })
+      .catch(() => { if (!weg) zetH({ s: 'stuk' }); });
+    return () => { weg = true; };
+  }, []);
+  return h;
+}
+
+const schild = L.divIcon({ className: 'haven-pin', html: '<span class="haven-icoon"></span>', iconSize: [26, 30], iconAnchor: [13, 28] });
+const esc = (x: string) => x.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+function Kaartvlak({ cellen, hoog, naar, havens }: { cellen: Cel[]; hoog: number; naar: Cel | null; havens: Haven[] }) {
   const doos = useRef<HTMLDivElement>(null);
   const kaart = useRef<L.Map | null>(null);
   const laag = useRef<L.LayerGroup | null>(null);
+  const havenLaag = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
     if (!doos.current || kaart.current) return;
@@ -47,6 +67,7 @@ function Kaartvlak({ cellen, hoog, naar }: { cellen: Cel[]; hoog: number; naar: 
     L.tileLayer(TEGELS.url, { maxZoom: TEGELS.maxZoom, attribution: TEGELS.bron }).addTo(m);
     m.attributionControl.setPrefix(false);
     laag.current = L.layerGroup().addTo(m);
+    havenLaag.current = L.layerGroup().addTo(m);
     kaart.current = m;
     return () => { m.remove(); kaart.current = null; };
   }, []);
@@ -75,6 +96,17 @@ function Kaartvlak({ cellen, hoog, naar }: { cellen: Cel[]; hoog: number; naar: 
   }, [cellen, naar]);
 
   useEffect(() => {
+    const g = havenLaag.current;
+    if (!g) return;
+    g.clearLayers();
+    for (const h of havens) {
+      L.marker([h.lat, h.lng], { icon: schild, title: `Veilige haven: ${h.naam}`, zIndexOffset: 1000 }).addTo(g)
+        .bindPopup(`<strong>Veilige haven: ${esc(h.naam)}</strong><br>${esc(h.adres)}<br>Nu open tot ${esc(h.openTot)}` +
+          `<div class="niveau-regel">${h.ehbo ? 'Portier en meestal iemand met EHBO' : 'Portier aanwezig'}</div>`);
+    }
+  }, [havens]);
+
+  useEffect(() => {
     if (naar && kaart.current) kaart.current.setView([(naar.zuid + naar.noord) / 2, (naar.west + naar.oost) / 2], 17);
   }, [naar]);
 
@@ -84,11 +116,12 @@ function Kaartvlak({ cellen, hoog, naar }: { cellen: Cel[]; hoog: number; naar: 
 /** De kaart zelf, ook voor op de voorpagina. Drie standen: gevuld, leeg en stuk. */
 export function KaartBlok({ compact }: { compact?: boolean }) {
   const stand = useKaart(90, 1, null);
-  return <KaartInhoud stand={stand} compact={compact} naar={null} />;
+  const havens = useHavens();
+  return <KaartInhoud stand={stand} compact={compact} naar={null} havens={havens} />;
 }
 
-function KaartInhoud({ stand, compact, naar }: {
-  stand: ReturnType<typeof useKaart>; compact?: boolean; naar: Cel | null;
+function KaartInhoud({ stand, compact, naar, havens }: {
+  stand: ReturnType<typeof useKaart>; compact?: boolean; naar: Cel | null; havens: Havens;
 }) {
   const hoog = compact ? 380 : 520;
   if (stand.s === 'stuk') {
@@ -102,13 +135,20 @@ function KaartInhoud({ stand, compact, naar }: {
   const cellen = stand.s === 'ok' ? stand.d.cellen : [];
   return (
     <div className="kaart-wrap" aria-busy={stand.s === 'laden'}>
-      <Kaartvlak cellen={cellen} hoog={hoog} naar={naar} />
+      <Kaartvlak cellen={cellen} hoog={hoog} naar={naar} havens={havens.s === 'ok' ? havens.lijst : []} />
       {stand.s === 'ok' && cellen.length === 0 && (
         <div className="kaart-leeg">
           Geen blokken met 3 of meer meldingen in deze periode en met dit filter.
           {stand.d.totaal > 0 && ` Er kwamen wel ${stand.d.totaal} meldingen binnen; losse meldingen tonen we nooit.`}
         </div>
       )}
+      <div className="haven-regel">
+        <span className="haven-icoon" aria-hidden="true" />
+        {havens.s === 'laden' ? 'Veilige havens ophalen…'
+          : havens.s === 'stuk' ? 'De veilige havens kunnen nu niet worden geladen. Zoek bij gevaar een drukke plek of bel 112.'
+          : havens.lijst.length === 0 ? 'Er is op dit moment geen veilige haven open.'
+          : `${havens.lijst.length} ${havens.lijst.length === 1 ? 'veilige haven is' : 'veilige havens zijn'} nu open. Daar staat altijd een portier.`}
+      </div>
     </div>
   );
 }
@@ -119,6 +159,7 @@ export function Kaart() {
   const [soort, zetSoort] = useState<string | null>(null);
   const [naar, zetNaar] = useState<Cel | null>(null);
   const stand = useKaart(dagen, niveau, soort);
+  const havens = useHavens();
   const d = stand.s === 'ok' ? stand.d : null;
   const getal = (n: number | undefined) => (stand.s === 'ok' ? n : stand.s === 'stuk' ? '–' : '…');
   const max = d?.cellen.reduce((a, c) => Math.max(a, c.aantal), 0) ?? 0;
@@ -164,7 +205,7 @@ export function Kaart() {
           </div>
         </div>
 
-        <KaartInhoud stand={stand} naar={naar} />
+        <KaartInhoud stand={stand} naar={naar} havens={havens} />
 
         <div className="legenda">
           <span className="schaal" aria-hidden="true">{[...SCHAAL].reverse().map(([, k]) => <i key={k} style={{ background: k }} />)}</span>

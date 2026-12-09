@@ -23,3 +23,19 @@ create table sak.contactbericht (
   gelezen      jsonb  -- {id, naam, tijd}
 );
 create index contactbericht_tijd on sak.contactbericht (tijd desc);
+
+-- Veilige havens (Boaz 09-12-2026): aangesloten zaken waar je altijd kunt
+-- aankloppen. Er is in elk geval een portier, en meestal iemand met EHBO.
+-- Op de openbare kaart alleen zolang ze open zijn.
+create table sak.veilige_haven (
+  id              uuid primary key default gen_random_uuid(),
+  naam            text not null check (length(naam) between 2 and 100),
+  adres           text not null check (length(adres) between 2 and 200),
+  lat             double precision not null check (lat between -90 and 90),
+  lng             double precision not null check (lng between -180 and 180),
+  ehbo            boolean not null default false,  -- portier is altijd: dat is de voorwaarde
+  openingstijden  jsonb not null default '{}',     -- {"vr": {"open": "22:00", "dicht": "04:00"}, ...}
+  actief          boolean not null default true,
+  gemaakt         timestamptz not null default now(),
+  gewijzigd       timestamptz not null default now()
+);

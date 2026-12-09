@@ -157,3 +157,7 @@ a { color: var(--accent); }
   .haven-blok { align-items: flex-start; }
   .voet-binnen { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Veilige havens op de kaart: teal schild, los van de meldingenblokken. */
+.haven-pin .haven-icoon { width: 26px; height: 30px; display: block; outline: 2px solid #fff; outline-offset: -2px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+.haven-regel { display: flex; gap: 10px; align-items: center; margin-top: 10px; color: var(--stil); font-size: 14px; }
