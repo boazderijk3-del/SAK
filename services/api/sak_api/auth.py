@@ -7,6 +7,7 @@ Regels uit suite/00-suite-start.md die hier zwaar wegen:
 """
 import hashlib
 import secrets
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -19,7 +20,28 @@ from pydantic import BaseModel
 from .db import pool
 
 router = APIRouter(prefix="/api/auth")
-ph = PasswordHasher()
+
+
+class _Begrensd:
+    """argon2 met een rij ervoor. Elke hash vraagt 64 MB geheugen; 60
+    dagkrachten die tegelijk de QR scannen gaven 60 hashes tegelijk, en de
+    server van 512 MB liep vol (belastingtest 09-12-2026). Nu hooguit twee
+    tegelijk; de rest wacht een fractie van een seconde."""
+
+    def __init__(self, tegelijk: int = 2) -> None:
+        self._ph = PasswordHasher()
+        self._slot = threading.BoundedSemaphore(tegelijk)
+
+    def hash(self, wachtwoord: str) -> str:
+        with self._slot:
+            return self._ph.hash(wachtwoord)
+
+    def verify(self, h: str, wachtwoord: str) -> bool:
+        with self._slot:
+            return self._ph.verify(h, wachtwoord)
+
+
+ph = _Begrensd()
 
 KOEKJE = "sak_sessie"
 SESSIEDUUR = timedelta(hours=12)

@@ -203,7 +203,7 @@ export function mmss(ms: number): string {
  *  hartslag). Een dode verbinding moet zichtbaar zijn, niet stil. */
 const STIL_MS = 25_000;
 /** `soort`: één of meer soorten gebeurtenissen; de callback krijgt mee welke ('hallo' na (her)verbinden). */
-export function useStroom(opMelding: (soort: string) => void, adres = '/api/sak/stroom', soort: string | string[] = 'melding'): boolean {
+export function useStroom(opMelding: (soort: string, data?: string) => void, adres = '/api/sak/stroom', soort: string | string[] = 'melding'): boolean {
   const soorten = (Array.isArray(soort) ? soort : [soort]).join(',');
   const [verbonden, setVerbonden] = useState(false);
   const cb = useRef(opMelding);
@@ -219,7 +219,7 @@ export function useStroom(opMelding: (soort: string) => void, adres = '/api/sak/
       // kwam niet via de stroom.
       es.addEventListener('hallo', () => { levend(); cb.current('hallo'); });
       es.addEventListener('hartslag', levend);
-      for (const s of soorten.split(',')) es.addEventListener(s, () => { levend(); cb.current(s); });
+      for (const s of soorten.split(',')) es.addEventListener(s, e => { levend(); cb.current(s, (e as MessageEvent).data); });
       // De server sluit de stroom als de toegang is ingetrokken: haal op, dan ziet het scherm dat.
       es.addEventListener('uitgelogd', () => cb.current('uitgelogd'));
       es.onerror = () => setVerbonden(false);

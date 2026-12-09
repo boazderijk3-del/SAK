@@ -5,7 +5,7 @@
 // offline wachtrij, melden, kaart, registers, terugkoppeling. De tabbalk heeft
 // daarom alleen Taken en Berichten. Een knop die niets doet is erger dan een
 // knop die er niet is. Bovenaan Taken staan de hulpknoppen (Boaz, 08-12-2026).
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSessie } from '../sessie/sessie';
 import { ApiFout, mmss, tijd, useStroom, type OpdrachtStatus } from './api';
 import { mobiel, type Hulpvraag, type Ik, type Knop, type MijnDing, type MijnStand, type MobielOpdracht } from './mobiel-api';
@@ -62,7 +62,40 @@ export function Mobiel() {
   useEffect(() => { if (stand) bewaar<MijnStand>('stand')(stand); }, [stand]);
   useEffect(() => { if (berichten) bewaar<Bericht[]>('berichten')(berichten); }, [berichten]);
   const wacht = useWachtrij(laad);
-  const verbonden = useStroom(soort => soort === 'bericht' ? laadBerichten() : laad(), '/api/mobiel/stroom', ['opdracht', 'bericht']);
+  // Seintjes komen in vlagen (de centralist zet vijf opdrachten uit): bundel ze
+  // 300 ms en haal alleen op wat veranderde. Met 80 telefoons scheelt dat
+  // honderden verzoeken per druk op een knop (belastingtest 09-12-2026).
+  const vlaag = useRef<{ t: number | null; wat: Set<string>; eerder: boolean }>({ t: null, wat: new Set(), eerder: false });
+  const opSein = useCallback((soort: string, data?: string) => {
+    let d: unknown = null;
+    try { d = data ? JSON.parse(data) : null; } catch { /* dan alles */ }
+    const o = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>;
+    const wat = vlaag.current.wat;
+    if (soort === 'bericht') wat.add('berichten');
+    else if (soort !== 'opdracht') wat.add('alles');
+    else if ('hulp' in o) wat.add('hulp');
+    else if ('materiaal' in o) wat.add('materiaal');
+    else if ('uitvraag' in o) wat.add('uitvragen');
+    else if ('toegewezen' in o) wat.add('stand');
+    else wat.add('alles');
+    if (vlaag.current.t !== null) return;
+    // Opnieuw verbonden (na een herstart van de server doen ALLE telefoons dat
+    // tegelijk): wacht een willekeurig stukje van 2 s, zodat ze niet in één klap ophalen.
+    const opnieuw = soort === 'hallo' && vlaag.current.eerder;
+    if (soort === 'hallo') vlaag.current.eerder = true;
+    vlaag.current.t = window.setTimeout(() => {
+      const w = new Set(wat);
+      wat.clear();
+      vlaag.current.t = null;
+      if (w.has('alles')) { laad(); return; }
+      if (w.has('stand')) { mobiel.stand().then(s => { setStand(s); setFout(null); }).catch(weg); setVervers(n => n + 1); }
+      if (w.has('hulp')) mobiel.hulp().then(setHulp).catch(weg);
+      if (w.has('materiaal')) mobiel.materiaal().then(m => setSpullen(m.materiaal)).catch(() => {});
+      if (w.has('uitvragen')) { mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {}); setVervers(n => n + 1); }
+      if (w.has('berichten')) laadBerichten();
+    }, opnieuw ? 300 + Math.random() * 2000 : 300);
+  }, [laad, laadBerichten]); // eslint-disable-line react-hooks/exhaustive-deps
+  const verbonden = useStroom(opSein, '/api/mobiel/stroom', ['opdracht', 'bericht']);
   useEffect(() => { if (verbonden) void wacht.leeg(); }, [verbonden]); // eslint-disable-line react-hooks/exhaustive-deps
   const laadIk = useCallback(() => { mobiel.ik().then(bewaar('ik')).then(setIk).catch(weg); }, []);
   useEffect(laadIk, [laadIk]);

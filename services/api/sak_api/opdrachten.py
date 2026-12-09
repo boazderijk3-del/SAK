@@ -13,13 +13,13 @@ import asyncio
 import json
 import uuid
 
-import psycopg
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .auth import huidige_gebruiker
-from .db import database_url, pool
+from . import omroep
+from .db import pool
 from . import meldkamer
 from .meldkamer import MELDKAMER as MELDKAMER_ROLLEN, _detail, _log, sak_gebruiker, sak_rol
 
@@ -517,29 +517,60 @@ def herverdelen_teamleider(oid: uuid.UUID, body: Toewijzen, g: dict = Depends(pe
     return mijn_opdrachten(g)
 
 
+def voor_telefoon(ik: str, plekken: list, kanaal: str, payload: str) -> bool:
+    """Is dit seintje voor deze telefoon? Bij twijfel: ja. Een seintje te veel
+    kost één ophaalactie; een seintje te weinig is een gemiste opdracht."""
+    try:
+        d = json.loads(payload)
+    except ValueError:
+        return True
+    if not isinstance(d, dict):
+        return True
+    projecten = {str(p["project_id"]) for p in plekken}
+    groepen = {str(p["groep_id"]) for p in plekken if p.get("groep_id")}
+    tl = {str(p["project_id"]) for p in plekken if p.get("rol") == "Teamleider"}
+    project = d.get("project")
+    if project is not None and project not in projecten:
+        return False
+    if kanaal == "bericht":
+        if "aan" not in d:
+            return True
+        aan = d["aan"]
+        return (aan == "iedereen" or aan == "samen" or d.get("van") == ik
+                or (aan == "persoon" and d.get("aan_id") == ik)
+                or (aan == "groep" and d.get("aan_id") in groepen))
+    if "hulp" in d:
+        return "door" not in d or d["door"] == ik or project in tl
+    if "materiaal" in d:
+        return "aan" not in d or d["aan"] is None or d["aan"] == ik
+    if "toegewezen" in d and "project" in d:
+        betrokken = [*(d.get("toegewezen") or []), *(d.get("was") or []), d.get("doorgezet_naar")]
+        return ik in betrokken or project in tl
+    return True
+
+
 @router.get("/api/mobiel/stroom")
 async def stroom(request: Request, g: dict = Depends(personeel_gebruiker),
                  sak_sessie: str | None = Cookie(default=None)):
     """Een seintje bij elke opdrachtwijziging; het toestel haalt zelf op wat het
     mag zien. De stroom draagt alleen ids, dus er lekt niets naar andere projecten."""
 
-    async def gebeurtenissen():
-        con = await psycopg.AsyncConnection.connect(database_url(), autocommit=True)
+    ik = {"plekken": g["plekken"]}
+
+    async def ingetrokken():
+        # Ingetrokken? Dan stopt de stroom bij de volgende hartslag,
+        # niet pas als het toestel zelf ophangt.
+        # Rol, groep of project kan in de dienst veranderen: elke hartslag opnieuw.
         try:
-            await con.execute("listen opdracht")
-            await con.execute("listen bericht")
-            yield "event: hallo\ndata: {}\n\n"
-            while not await request.is_disconnected():
-                async for n in con.notifies(timeout=meldkamer.HARTSLAG):
-                    yield f"event: {n.channel}\ndata: {n.payload}\n\n"
-                # Ingetrokken? Dan stopt de stroom bij de volgende hartslag,
-                # niet pas als het toestel zelf ophangt.
-                if await asyncio.to_thread(huidige_gebruiker, sak_sessie) is None:
-                    yield "event: uitgelogd\ndata: {}\n\n"
-                    return
-                yield "event: hartslag\ndata: {}\n\n"
-        finally:
-            await con.close()
+            ik["plekken"] = (await asyncio.to_thread(personeel_gebruiker, sak_sessie))["plekken"]
+        except HTTPException as e:
+            if e.status_code == 401:
+                return "event: uitgelogd\ndata: {}\n\n"
+            ik["plekken"] = []
+        return None
+
+    gebeurtenissen = lambda: omroep.stroom(request, ("opdracht", "bericht"), meldkamer.HARTSLAG, ingetrokken,
+                                           lambda k, p: voor_telefoon(str(g["id"]), ik["plekken"], k, p))
 
     return StreamingResponse(gebeurtenissen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

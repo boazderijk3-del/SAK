@@ -172,7 +172,10 @@ def innemen(mid: uuid.UUID, body: Innemen, request: Request, g: dict = Depends(b
 
 def _sein(con, mid) -> None:
     """Telefoons luisteren op 'opdracht' en halen dan alles opnieuw op, ook "Mijn spullen"."""
-    con.execute("select pg_notify('opdracht', json_build_object('materiaal', %s::text)::text)", (str(mid),))
+    # 'aan': wie hem heeft of als laatste had; alleen die telefoon hoeft te verversen.
+    con.execute("select pg_notify('opdracht', json_build_object('materiaal', %s::text, 'aan',"
+                " (select gebruiker_id from sak.uitgifte where materiaal_id = %s order by uitgegeven_op desc limit 1))::text)",
+                (str(mid), mid))
 
 
 def _defect(con, m, g, omschrijving, melding_id, opdracht_id) -> None:
