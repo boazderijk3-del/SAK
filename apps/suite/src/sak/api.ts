@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 
 export type Melding = {
   id: string; nummer: string; tijd: string; voorvalTijd: string;
-  bron: 'publiek' | 'medewerker'; soort: string; plaats: 'club' | 'onderweg' | null;
+  bron: 'publiek' | 'medewerker' | 'whatsapp'; soort: string; plaats: 'club' | 'onderweg' | null;
   geo: { lat: number; lng: number } | null;
   type: string; prioriteit: 'P1' | 'P2' | 'P3'; locatie: string; tekst: string;
   status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen';
@@ -14,6 +14,7 @@ export type Melding = {
   opgelost: { naam: string; tijd: string; notitie: string; via?: 'medewerker' } | null;
   afgewezen: { naam: string; tijd: string } | null;
   afloop: string | null; afloopNaam: string | null;
+  ongelezen?: number;
 };
 export type Afloop = { sleutel: string; naam: string; afsluitbaar: boolean };
 export type MeldingDetail = Melding & {
@@ -24,6 +25,7 @@ export type MeldingDetail = Melding & {
   serverTijd: string;
   incident: { id: string; nummer: string; titel: string } | null;
   verslagen: Verslag[];
+  gesprekken?: Gesprek[];
 };
 export type Verslag = {
   id: string; opdrachtId: string; tijd: string; door: string; niets: boolean; tekst: string;
@@ -271,3 +273,29 @@ export function duur(ms: number): string {
   const m = Math.max(0, Math.round(ms / 6e4));
   return m < 60 ? m + ' min' : Math.floor(m / 60) + ' u ' + (m % 60) + ' min';
 }
+
+// ---------------------------------------------------------------- gesprekken (melders, WhatsApp)
+export type GesprekBericht = {
+  id: string; tijd: string; richting: 'in' | 'uit'; door: string | null; tekst: string; snelknop: string | null;
+  status: 'ontvangen' | 'wacht' | 'verstuurd' | 'afgeleverd' | 'gelezen' | 'mislukt'; fout: string | null;
+};
+export type Gesprek = {
+  id: string; kanaal: 'web' | 'whatsapp'; meldingId: string | null; soort: 'melding' | 'informatie' | 'bericht' | null;
+  naam: string; gemaakt: string; laatstIn: string | null; gesloten: string | null; ongelezen: number; telefoon: string | null;
+  venster?: { open: boolean; tot: string | null; sjabloon: boolean }; berichten?: GesprekBericht[]; laatst?: string | null;
+};
+export type Snelknop = { sleutel: string; tekst: string; antwoorden?: string[] };
+export type WhatsappStand = { aangesloten: boolean; sjabloon: boolean; project: { id: string; naam: string } | null };
+export const gesprekApi = {
+  lijst: (project: string | null) =>
+    vraag<{ gesprekken: Gesprek[]; snel: Snelknop[]; whatsapp: WhatsappStand }>(`/api/sak/gesprekken${project ? `?project=${project}` : ''}`),
+  een: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}`),
+  stuur: (id: string, body: { id: string; tekst?: string; snelknop?: string }) =>
+    vraag<Gesprek>(`/api/sak/gesprekken/${id}/berichten`, { method: 'POST', body: JSON.stringify(body) }),
+  gelezen: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/gelezen`, { method: 'POST' }),
+  indelen: (id: string, body: { soort: 'melding' | 'informatie' | 'bericht'; melding?: string; type?: string; prioriteit?: Prio; locatie?: string }) =>
+    vraag<Gesprek & { melding?: MeldingDetail }>(`/api/sak/gesprekken/${id}/indelen`, { method: 'POST', body: JSON.stringify(body) }),
+  sluiten: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/sluiten`, { method: 'POST' }),
+  whatsapp: () => vraag<WhatsappStand>('/api/sak/whatsapp'),
+  koppel: (project: string | null) => vraag<WhatsappStand>('/api/sak/whatsapp', { method: 'PUT', body: JSON.stringify({ project }) }),
+};

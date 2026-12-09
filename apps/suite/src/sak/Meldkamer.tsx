@@ -13,8 +13,10 @@ import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
+import { api, ApiFout, duur, gesprekApi, geleden, tijd, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
+import { GesprekBlok, GesprekkenPaneel } from './Gesprek';
+
 import { uuid7 } from './uuid7';
 
 const MEDISCH = '#5cc8ff';
@@ -83,6 +85,8 @@ export function Meldkamer() {
   // Berichten horen bij één evenement.
   const projectId = keuze !== 'all' && !keuze.startsWith('o:') ? keuze : null;
   const [berOpen, setBerOpen] = useState(() => localStorage.getItem('sak-berichten-open') === '1');
+  const [gesOpen, setGesOpen] = useState(false);
+  const [gesNieuw, setGesNieuw] = useState(0);
   const [berichten, setBerichten] = useState<Bericht[] | null>(null);
   const [samen, setSamen] = useState<Samenvoeging[]>([]);
   const [personeel, setPersoneel] = useState<Personeelslid[]>([]);
@@ -119,6 +123,11 @@ export function Meldkamer() {
     if (soort === 'hallo') laadBerichten();
     laad(); setVerversDetail(x => x + 1);
   }, '/api/sak/stroom', ['melding', 'bericht']);
+  // Ongelezen in gesprekken (melders, WhatsApp): op de knop links, ook als het paneel dicht is.
+  useEffect(() => {
+    if (!projectId) { setGesNieuw(0); return; }
+    gesprekApi.lijst(projectId).then(d => setGesNieuw(d.gesprekken.reduce((n, g) => n + g.ongelezen, 0))).catch(() => {});
+  }, [projectId, verversDetail]);
 
   useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); }, []);
   useEffect(laad, [laad]);
@@ -212,7 +221,7 @@ export function Meldkamer() {
         </div>
       )}
 
-      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '210px minmax(300px,1fr) minmax(0,1.6fr)' + (berOpen ? ' minmax(300px,380px)' : ''), background: '#0a0c0e' }}>
+      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '210px minmax(300px,1fr) minmax(0,1.6fr)' + (berOpen && projectId ? ' minmax(300px,380px)' : '') + (gesOpen && projectId ? ' minmax(300px,380px)' : ''), background: '#0a0c0e' }}>
         <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '10px 8px', borderRight: '1px solid #232a31', background: '#0d1013', minHeight: 0, overflowY: 'auto' }}>
           <button style={{ display: 'flex', alignItems: 'center', gap: 10, border: 0, borderLeft: '2px solid #f2b33d', background: 'rgba(242,179,61,.08)', color: '#f2b33d', padding: 10, cursor: 'pointer', textAlign: 'left', fontSize: 14 }}>
             <Icoon n="notifications" s={19} />
@@ -229,6 +238,13 @@ export function Meldkamer() {
             <Icoon n="forum" s={19} />
             <span style={{ flex: 1 }}>Berichten</span>
             {ongelezen > 0 && <span style={{ minWidth: 20, padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{ongelezen}</span>}
+          </button>
+          <button onClick={() => setGesOpen(!gesOpen)} aria-pressed={gesOpen} disabled={!projectId}
+            title={projectId ? 'Gesprekken met melders en via WhatsApp' : 'Kies eerst één evenement bovenaan'}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, border: 0, borderLeft: `2px solid ${gesOpen ? '#f2b33d' : 'transparent'}`, background: gesOpen ? 'rgba(242,179,61,.08)' : 'transparent', color: !projectId ? '#5b646d' : gesOpen ? '#f2b33d' : '#c3cad1', padding: 10, cursor: projectId ? 'pointer' : 'default', textAlign: 'left', fontSize: 14 }}>
+            <Icoon n="chat" s={19} />
+            <span style={{ flex: 1 }}>Gesprekken</span>
+            {gesNieuw > 0 && <span style={{ minWidth: 20, padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{gesNieuw}</span>}
           </button>
           {projectId && (
             <Link to={`/sak/rapport?project=${projectId}`}
@@ -304,6 +320,8 @@ export function Meldkamer() {
                     <Icoon n={icon} s={17} st={{ color: col }} />
                     <span style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.type}</span>
                     {m.bron === 'publiek' && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', padding: '1px 5px', background: '#c792ea', color: '#0a0c0e' }}>PUBLIEK</span>}
+                    {m.bron === 'whatsapp' && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', padding: '1px 5px', background: '#c792ea', color: '#0a0c0e' }}>WHATSAPP</span>}
+                    {(m.ongelezen ?? 0) > 0 && <span data-ongelezen title="Nieuw bericht van de melder" style={{ display: 'flex', alignItems: 'center', gap: 2, font: "700 11px 'JetBrains Mono',monospace", padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e' }}><Icoon n="chat" s={12} />{m.ongelezen}</span>}
                     <span style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e' }}>{geleden(m.tijd, nu)}</span>
                   </div>
                   <div style={{ fontSize: 12, color: '#8a949e' }}>{m.nummer} · {waar(m)}</div>
@@ -335,6 +353,9 @@ export function Meldkamer() {
             stuur={stuurBericht} sluit={() => setBerOpen(false)}
             samenvoegen={(groepen, naam) => berDoe(() => api.samenvoegen(projectId, groepen, naam))}
             splitsen={id => berDoe(() => api.splitsen(id))} />
+        )}
+        {gesOpen && projectId && (
+          <GesprekkenPaneel project={projectId} meldingen={lijst ?? []} ververs={verversDetail} kies={id => zet('m', id)} sluit={() => setGesOpen(false)} />
         )}
       </div>
     </div>
@@ -381,6 +402,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       'sanitair.akkoord': ['check_circle', '#4fd18b', 'Akkoord gegeven', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       'sanitair.wachten': ['hourglass_top', '#ff9f43', 'Even wachten', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
+      'gesprek.in': ['chat', '#f2b33d', l.details.kanaal === 'whatsapp' ? 'Bericht via WhatsApp' : 'Bericht van de melder', 'zie Gesprek met de melder'],
+      'gesprek.uit': ['reply', '#8a949e', l.details.kanaal === 'whatsapp' ? 'Antwoord via WhatsApp' : 'Antwoord aan de melder', l.door ?? ''],
+      'gesprek.gekoppeld': ['link', '#8a949e', 'Gesprek gekoppeld als informatie', l.door ?? ''],
       opgelost: ['task_alt', '#4fd18b', l.details.via === 'medewerker' ? 'Afgerond door medewerker' : 'Opgelost',
         `${l.door ?? ''}${l.details.afloop ? ': ' + (keuzes.find(k => k.sleutel === l.details.afloop)?.naam ?? String(l.details.afloop)) : ''}${l.details.notitie && l.details.via !== 'medewerker' ? ': ' + String(l.details.notitie) : ''}`],
       heropend: ['restart_alt', '#f2b33d', 'Heropend', `${l.door ?? ''}: ${String(l.details.reden ?? '')}`],
@@ -534,6 +558,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         </div>
 
         <NotitieInvoer bezig={bezig} opslaan={(t, via) => doe(() => api.notitie(r.id, t, via))} />
+
+        <GesprekBlok gesprekken={r.gesprekken ?? []} sectiekop={sectiekop} sectietitel={sectietitel}
+          ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
 
         <Verslagen r={r} />
 

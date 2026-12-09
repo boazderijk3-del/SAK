@@ -5,6 +5,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { PinKiezer, type Geo } from './PinKiezer';
 import { uuid7 } from './uuid7';
+import { MelderGesprek, bewaarSleutel, bewaardeSleutel } from './Gesprek';
 
 type Thema = {
   naam: string;
@@ -131,6 +132,9 @@ function Formulier({ d }: { d: PaginaData }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [done, setDone] = useState<string | null>(null);
+  // Chat na het melden: de sleutel staat alleen op deze telefoon (Gesprek.tsx).
+  const [gesprek, setGesprek] = useState<{ sleutel: string; nummer: string } | null>(bewaardeSleutel);
+  const [gesprekOpen, setGesprekOpen] = useState(false);
   const [doneRoute, setDoneRoute] = useState(false);
   const [doneContact, setDoneContact] = useState(true);
   const [tried, setTried] = useState(false);
@@ -173,6 +177,7 @@ function Formulier({ d }: { d: PaginaData }) {
         return;
       }
       setDone(j.nummer); setDoneRoute(place === 'onderweg'); setDoneContact(contact); setTried(false);
+      if (j.gesprek) { bewaarSleutel(j.gesprek, j.nummer); setGesprek({ sleutel: j.gesprek, nummer: j.nummer }); }
       window.scrollTo(0, 0);
     } catch {
       // Netwerk weg. De melding is NIET verstuurd en dat moet de melder weten.
@@ -196,8 +201,8 @@ function Formulier({ d }: { d: PaginaData }) {
   const after = [
     { icon: 'visibility', text: 'De beveiliging heeft je melding binnen en kijkt wat er nodig is.' },
     doneContact
-      ? { icon: 'call', text: 'Hebben we nog vragen? Dan nemen we contact met je op via het nummer dat je gaf.' }
-      : { icon: 'visibility_off', text: 'Je hebt anoniem gemeld. We kunnen je daarom niet terugbellen.' },
+      ? { icon: 'call', text: 'Hebben we nog vragen? Dan nemen we contact met je op via het nummer dat je gaf, of via de chat hieronder.' }
+      : { icon: 'visibility_off', text: gesprek ? 'Je hebt anoniem gemeld. We kunnen je niet terugbellen, maar je kunt hieronder wel met ons chatten.' : 'Je hebt anoniem gemeld. We kunnen je daarom niet terugbellen.' },
     doneRoute
       ? { icon: 'map', text: 'Je melding telt anoniem mee op de meldkaart. Zo ziet iedereen welke plekken je beter kunt mijden.' }
       : { icon: 'shield', text: 'Ben je nog in de club en voel je je niet veilig? Loop naar de beveiliging of de bar.' },
@@ -239,6 +244,17 @@ function Formulier({ d }: { d: PaginaData }) {
             ? <>Je melding gaat direct naar de beveiliging van {t.beveiliging}, die hier vanavond rondloopt.</>
             : <>De crew van {clubName} leest elke melding.</>}
         </div>
+
+        {!done && gesprek && (gesprekOpen
+          ? <MelderGesprek key={gesprek.sleutel} sleutel={gesprek.sleutel} k={k} beveiliging={t.beveiliging} />
+          : (
+            <button onClick={() => setGesprekOpen(true)}
+              style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14, border: `2px solid ${NAVY}`, background: '#fff', color: NAVY, cursor: 'pointer', fontSize: 16, textAlign: 'left' }}>
+              <span aria-hidden="true" style={ms(24, { color: BLUE })}>forum</span>
+              <span style={{ flex: 1 }}>Verder met je gesprek over melding {gesprek.nummer}</span>
+              <span aria-hidden="true" style={ms(22)}>chevron_right</span>
+            </button>
+          ))}
 
         {t.toon112 && (
           // PU2: alleen met toon112 = true, onder de intro, als tel:112-link.
@@ -431,6 +447,7 @@ function Formulier({ d }: { d: PaginaData }) {
                 </div>
               ))}
             </div>
+            {gesprek && <MelderGesprek key={gesprek.sleutel} sleutel={gesprek.sleutel} k={k} beveiliging={t.beveiliging} />}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8 }}>
               {/* "Bekijk de meldkaart" komt terug zodra de meldkaart er is (M3c). */}
               <button onClick={again}
