@@ -106,7 +106,7 @@ def test_shift_staat_in_het_beveiligersrapport_en_niet_bij_de_klant(opzet):
     opzet["jan"].post("/api/mobiel/shift/begin", json={"id": sid, "project": pid})
     opzet["jan"].post(f"/api/mobiel/shift/{sid}/einde")
     r = opzet["mk"].get(f"/api/sak/rapport/{pid}").json()
-    jan = next(p for p in r["personeel"] if p["naam"] == "Jan Beveiliger" and p["shifts"])
+    jan = next(p for p in r["personeel"] if p["id"] == opzet["jan_id"])
     assert sid in [s["id"] for s in jan["shifts"]]
     assert any(t["wat"] == "Einde shift Jan Beveiliger" for t in r["tijdlijn"])
     # Klant: nergens een begin- of eindtijd, en de naam ook niet.

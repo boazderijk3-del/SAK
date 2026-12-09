@@ -67,7 +67,9 @@ LIJST_VELDEN = """
   m.id, m.nummer, m.tijd, m.voorval_tijd, m.bron, m.soort, m.plaats, m.geo_lat, m.geo_lng,
   m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.contact, m.project_id,
   m.in_behandeling, m.opgelost, m.afgewezen, m.verifieerbaar, m.bevestigd, cardinality(m.foto_ids) as fotos,
-  m.afloop, g.naam as door_naam
+  m.afloop, g.naam as door_naam,
+  (select count(*) from sak.gesprek_bericht gb join sak.gesprek gs on gs.id = gb.gesprek_id
+    where gs.melding_id = m.id and gb.richting = 'in' and gb.tijd > coalesce(gs.gelezen_tot, '-infinity'::timestamptz)) as ongelezen
 """
 
 
@@ -86,6 +88,8 @@ def _rij(r: dict) -> dict:
         "inBehandeling": r["in_behandeling"], "opgelost": r["opgelost"], "afgewezen": r["afgewezen"],
         "verifieerbaar": r["verifieerbaar"], "bevestigd": r["bevestigd"],
         "afloop": r.get("afloop"), "afloopNaam": _afloop_naam(r.get("afloop")),
+        # Berichten van de melder die de meldkamer nog niet las (gesprek.py).
+        "ongelezen": r.get("ongelezen", 0),
     }
 
 
@@ -132,6 +136,8 @@ def _detail(con, mid: uuid.UUID) -> dict:
     d["opdrachten"] = opdrachten_bij(con, mid)
     from .verslag import verslagen_bij
     d["verslagen"] = verslagen_bij(con, mid)
+    from .gesprek import bij_melding
+    d["gesprekken"] = bij_melding(con, mid)
     inc = con.execute("select i.id, i.jaar, i.nummer, i.titel from sak.incident_melding im"
                       " join sak.incident i on i.id = im.incident_id where im.melding_id = %s", (mid,)).fetchone()
     d["incident"] = ({"id": str(inc["id"]), "nummer": f"INC-{inc['jaar']}-{inc['nummer']:04d}", "titel": inc["titel"]}
@@ -242,7 +248,7 @@ def afwijzen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         if r["status"] not in ("Nieuw", "In behandeling"):
             _bezet(r)
         bron = con.execute("select bron from sak.melding where id = %s", (mid,)).fetchone()["bron"]
-        if bron != "publiek":
+        if bron not in ("publiek", "whatsapp"):
             raise HTTPException(409, {"fout": "Alleen een publieke melding kan worden afgewezen."})
         con.execute("update sak.melding set status = 'Afgewezen',"
                     " afgewezen = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"

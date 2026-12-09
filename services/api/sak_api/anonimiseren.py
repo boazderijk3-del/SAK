@@ -84,6 +84,8 @@ def _melding(con, r, nu) -> None:
     _media_weg(con, r["foto_ids"])
     con.execute("update sak.melding set contact = %s, tekst = %s, foto_ids = '{}', geanonimiseerd = %s where id = %s",
                 (json.dumps(contact) if contact is not None else None, schoon(r["tekst"]), nu, r["id"]))
+    for gs in con.execute("select id from sak.gesprek where melding_id = %s and geanonimiseerd is null", (r["id"],)).fetchall():
+        _gesprek(con, gs["id"], nu)
     # Verslagen van medewerkers bij deze melding: namen en foto's eruit, de rol blijft (statistiek).
     for v in con.execute("select id, tekst, personen, vervolg_tekst, foto_ids from sak.verslag where melding_id = %s",
                          (r["id"],)).fetchall():
@@ -94,10 +96,19 @@ def _melding(con, r, nu) -> None:
                      json.dumps([{"rol": p.get("rol")} for p in v["personen"]]), v["id"]))
 
 
+def _gesprek(con, gid, nu) -> None:
+    """Gesprek met de melder (web of WhatsApp): nummer, naam en sleutel eraf, tekst geschoond."""
+    namen = [r["naam"] for r in con.execute("select naam from sak.gesprek where id = %s", (gid,)).fetchall()]
+    for b in con.execute("select id, tekst from sak.gesprek_bericht where gesprek_id = %s", (gid,)).fetchall():
+        con.execute("update sak.gesprek_bericht set tekst = %s where id = %s", (schoon(b["tekst"], namen) or WEG, b["id"]))
+    con.execute("update sak.gesprek set telefoon = null, naam = '', token_hash = null, gesloten = coalesce(gesloten, %s),"
+                " geanonimiseerd = %s where id = %s", (nu, nu, gid))
+
+
 def draai(nu: datetime | None = None) -> dict:
     nu = nu or datetime.now(timezone.utc)
     grens = jaargrens(nu)
-    tel = {"publiek": 0, "meldingen": 0, "incidenten": 0, "personen": 0, "gevonden": 0}
+    tel = {"publiek": 0, "meldingen": 0, "incidenten": 0, "personen": 0, "gevonden": 0, "gesprekken": 0}
     with pool().connection() as con:
         con.execute("select pg_advisory_xact_lock(hashtext('sak.anonimiseren'))")
         bewaard_inc, bewaard_mel = _bewaard(con)
@@ -106,12 +117,19 @@ def draai(nu: datetime | None = None) -> dict:
 
         # 1. publieke meldingen na de termijn
         for r in con.execute("select id, opdrachtgever_id, tijd, contact, tekst, foto_ids from sak.melding"
-                             " where bron = 'publiek' and geanonimiseerd is null").fetchall():
+                             " where bron in ('publiek', 'whatsapp') and geanonimiseerd is null").fetchall():
             if r["id"] in bewaard_mel:
                 continue
             m = termijn.get(r["opdrachtgever_id"], 3)
             if r["tijd"] < nu - timedelta(days=round(m * 30.44)):
                 _melding(con, r, nu); tel["publiek"] += 1
+
+        # 1b. gesprekken zonder melding (een vraag via WhatsApp): dezelfde termijn
+        for r in con.execute("select gs.id, gs.gemaakt, p.opdrachtgever_id from sak.gesprek gs join ssot.project p"
+                             " on p.id = gs.project_id where gs.melding_id is null and gs.geanonimiseerd is null").fetchall():
+            m = termijn.get(r["opdrachtgever_id"], 3)
+            if r["gemaakt"] < nu - timedelta(days=round(m * 30.44)):
+                _gesprek(con, r["id"], nu); tel["gesprekken"] += 1
 
         # 2. alles uit een afgesloten verenigingsjaar
         for r in con.execute("select id, tijd, contact, tekst, foto_ids from sak.melding"

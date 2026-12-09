@@ -184,7 +184,11 @@ def melden(org: str, proj: str, m: NieuweMelding, request: Request):
         # terug, zonder te tellen voor de rate limit.
         al = con.execute("select nummer from sak.melding where id = %s", (m.id,)).fetchone()
         if al:
-            return {"nummer": f"M-{al['nummer']:04d}"}
+            # Het eerste antwoord kwam niet aan (anders stuurde de pagina niet opnieuw):
+            # een nieuwe sleutel voor het gesprek. Alleen dit toestel kent het id van de melding.
+            from .gesprek import nieuwe_sleutel
+            gesprek = nieuwe_sleutel(con, m.id)
+            return {"nummer": f"M-{al['nummer']:04d}", **({"gesprek": gesprek} if gesprek else {})}
         if _te_vaak(_afzender(request)):
             raise HTTPException(429, {"fout": "Je hebt net al een paar meldingen gedaan. Probeer het over een paar minuten opnieuw, of loop naar de beveiliging."})
         try:
@@ -208,9 +212,14 @@ def melden(org: str, proj: str, m: NieuweMelding, request: Request):
              m.geo.lng if (m.geo and m.plaats == "onderweg") else None,
              type_, prio, loc, f"[{titel}] " + (m.tekst.strip() or "(alleen foto)"),
              foto_ids, json.dumps(contact), not m.contact.anon)).fetchone()
+        gesprek = None
         if r is None:  # tegelijk binnengekomen; de andere won
             r = con.execute("select nummer from sak.melding where id = %s", (m.id,)).fetchone()
         else:
             con.execute("insert into sak.melding_log (melding_id, actie, details) values (%s, 'binnengekomen', %s)",
                         (m.id, json.dumps({"bron": "publiek"})))
-    return {"nummer": f"M-{r['nummer']:04d}"}
+            # De melder kan daarna op deze pagina met de beveiliging chatten (gesprek.py).
+            # De sleutel staat alleen op zijn telefoon; wij bewaren een hash.
+            from .gesprek import nieuw_web
+            gesprek = nieuw_web(con, p["project_id"], m.id)
+    return {"nummer": f"M-{r['nummer']:04d}", **({"gesprek": gesprek} if gesprek else {})}

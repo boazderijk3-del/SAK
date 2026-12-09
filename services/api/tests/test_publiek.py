@@ -56,7 +56,10 @@ def test_opnieuw_versturen_geeft_geen_tweede_melding(klant):
     m = melding()
     a = klant.post("/api/publiek/voorbeeld/demo/melding", json=m).json()
     b = klant.post("/api/publiek/voorbeeld/demo/melding", json=m).json()
-    assert a == b
+    assert a["nummer"] == b["nummer"]
+    # Kwam het eerste antwoord niet aan, dan geldt de nieuwe sleutel voor het gesprek.
+    assert klant.get("/api/publiek/gesprek", headers={"X-Gesprek": b["gesprek"]}).status_code == 200
+    assert klant.get("/api/publiek/gesprek", headers={"X-Gesprek": a["gesprek"]}).status_code == 404
 
 
 def test_op_straat_met_pin(klant):
