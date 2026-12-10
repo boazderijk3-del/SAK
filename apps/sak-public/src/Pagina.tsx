@@ -211,7 +211,7 @@ function Formulier({ d }: { d: PaginaData }) {
     { icon: 'lock', text: t.beveiliging ? `Alleen ${t.beveiliging}, de beveiliging van ${clubName}, ziet je melding en je gegevens.` : `Alleen de beveiliging van ${clubName} ziet je melding en je gegevens.` },
     { icon: 'visibility_off', text: 'Anoniem melden? Dan slaan we geen naam, nummer of locatie van je telefoon op.' },
     { icon: 'map', text: 'Op de openbare meldkaart staat nooit je precieze plek. Meldingen worden samengevoegd per blok van ongeveer 150 meter en pas getoond vanaf 3 meldingen.' },
-    { icon: 'schedule', text: `Na ${t.bewaartermijn} halen we je naam en nummer van de melding af. De melding zelf bewaren we, voor statistiek en om van te leren.` },
+    { icon: 'schedule', text: `Na ${t.bewaartermijn} halen we je naam en nummer van de melding en uit de chat. Het rapport van de beveiliging bewaren we zoals de wet dat vraagt; de melding zelf gebruiken we voor statistiek en om van te leren.` },
   ];
 
   return (
@@ -256,15 +256,7 @@ function Formulier({ d }: { d: PaginaData }) {
             </button>
           ))}
 
-        {t.toon112 && (
-          // PU2: alleen met toon112 = true, onder de intro, als tel:112-link.
-          // Stijl uit specs/SAK Publiek melden.md (de neutrale versie heeft hem).
-          <a href="tel:112" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14, background: '#16191c', color: '#fff', textDecoration: 'none', fontSize: 16 }}>
-            <span aria-hidden="true" style={ms(26, { color: '#ff6b5e' })}>call</span>
-            <span style={{ flex: 1 }}>Levensgevaar? Bel eerst <strong>112</strong>.</span>
-            <span aria-hidden="true" style={ms(22, { color: '#8a8f94' })}>chevron_right</span>
-          </a>
-        )}
+        {t.toon112 && <Bel112 />}
 
         {!done && <>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -343,6 +335,8 @@ function Formulier({ d }: { d: PaginaData }) {
                 <input value={t.plekken.length > 8 && t.plekken.includes(loc) ? '' : loc} onChange={e => setLoc(e.target.value)} placeholder="Of beschrijf de plek" style={invoer} />
               </>}
               {place === 'onderweg' && <>
+                {/* Audit 11 (Boaz, 10-12-2026): buiten de feestlocatie wél 112, binnen loopt het via de beveiliging. */}
+                {!t.toon112 && <Bel112 />}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ fontSize: 14, lineHeight: 1.45, color: k.tekst2 }}>Tik op de kaart waar het gebeurde. Ongeveer is goed genoeg.</div>
                   <PinKiezer midden={t.kaartMidden} geo={geo} kleur={BLUE} onKies={g => { setGeo(g); setGpsErr(''); }} />
@@ -473,5 +467,18 @@ function Formulier({ d }: { d: PaginaData }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// PU2: tel:112-link, stijl uit specs/SAK Publiek melden.md (de neutrale versie heeft hem).
+// Met toon112 = true altijd onder de intro; anders alleen bij een melding op straat
+// (Boaz: niet elke dronken student hoeft binnen een ambulance te bellen, de beveiliging is er).
+function Bel112() {
+  return (
+    <a href="tel:112" data-bel112 style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14, background: '#16191c', color: '#fff', textDecoration: 'none', fontSize: 16 }}>
+      <span aria-hidden="true" style={ms(26, { color: '#ff6b5e' })}>call</span>
+      <span style={{ flex: 1 }}>Levensgevaar? Bel eerst <strong>112</strong>.</span>
+      <span aria-hidden="true" style={ms(22, { color: '#8a8f94' })}>chevron_right</span>
+    </a>
   );
 }

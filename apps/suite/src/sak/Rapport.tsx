@@ -5,6 +5,7 @@
 // Alles komt uit /api/sak/rapport: tellingen zijn tellingen, tijden zijn
 // vastgelegde tijden. Geen score, geen oordeel (CLAUDE.md, regel 5).
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Vingerafdruk, type VA } from './Vingerafdruk';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiFout, type MeldingDetail, type Bericht } from './api';
 
@@ -19,9 +20,13 @@ type RPersoon = {
     vergeten: boolean; minuten: number | null; correcties: { naam: string; veld: string; oud: string | null; nieuw: string; reden: string }[] }[];
 };
 type R = {
+  vingerafdruk?: VA;
   project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string>; beveiliging: string | null };
   gemaakt: { tijd: string; door: string };
-  dienst?: { id: string; naam: string; geopend: string; gesloten: string | null; geslotenDoor?: string } | null;
+  dienst?: { id: string; naam: string; geopend: string; gesloten: string | null; geslotenDoor?: string;
+    openBijSluiten?: { reden: string; meldingen: { id: string; nummer: string; type: string; locatie: string; status: string }[];
+      shifts: { id: string; naam: string; begin: string }[]; materiaal: { soort: string; code: string; aan: string }[];
+      uitvragen: { id: string; aan: string; over: string }[] } } | null;
   meldingen: RMelding[]; personeel: RPersoon[];
   materiaal: {
     uitgiftes: { soort: string; code: string; aan: string; uitgegeven: string; uitgegevenDoor: string; ingenomen: string | null; ingenomenDoor: string | null; staatBijInname: string | null }[];
@@ -98,8 +103,10 @@ export function Rapport() {
     </div>
   );
 
-  const ehbo = r.meldingen.filter(m => m.medisch);
-  const onveilig = r.meldingen.filter(m => m.type === 'Onveilige situatie');
+  // Dubbel gemeld en samengevoegd (audit punt 3) staat in de lijst, maar telt niet apart.
+  const echt = r.meldingen.filter(m => !m.hoortBij);
+  const ehbo = echt.filter(m => m.medisch);
+  const onveilig = echt.filter(m => m.type === 'Onveilige situatie');
   const opdrachten = r.meldingen.flatMap(m => m.opdrachten);
   const info = r.project.info;
   const dag = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : v;
@@ -132,11 +139,23 @@ export function Rapport() {
           </div>
         )}
         <div style={{ fontSize: 12, color: '#5b646d', marginTop: 2 }}>Samengesteld op {t(r.gemaakt.tijd)} door {r.gemaakt.door}. Alle tijden zoals vastgelegd in SAK.</div>
+        {r.dienst?.openBijSluiten && (
+          <div data-open-bij-sluiten className="blok" style={{ border: `2px solid ${GOUD}`, padding: '8px 12px', marginTop: 10, fontSize: 13 }}>
+            <strong>Open bij het sluiten van de dienst</strong> · reden: {r.dienst.openBijSluiten.reden}
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {r.dienst.openBijSluiten.meldingen.map(m => <li key={m.id}>{m.nummer} · {m.type} · {m.locatie || 'plek onbekend'} · {m.status}</li>)}
+              {r.dienst.openBijSluiten.shifts.map(x => <li key={x.id}>{x.naam}: nog in dienst sinds {t(x.begin)}</li>)}
+              {r.dienst.openBijSluiten.materiaal.map((x, i) => <li key={i}>{x.soort} {x.code} nog bij {x.aan}</li>)}
+              {r.dienst.openBijSluiten.uitvragen.map(x => <li key={x.id}>Verslag van {x.aan} over {x.over} nog niet binnen</li>)}
+            </ul>
+          </div>
+        )}
 
         <Sectie n={1} titel="Samenvatting" id="samenvatting">
           <Tabel kop={['', 'Aantal']} leeg="" rijen={[
-            ['Meldingen', r.meldingen.length],
-            ['waarvan via de publieke meldpagina', r.meldingen.filter(m => m.bron === 'publiek').length],
+            ['Meldingen', echt.length],
+            ['waarvan via de publieke meldpagina', echt.filter(m => m.bron === 'publiek').length],
+            ['Dubbel gemeld en samengevoegd (niet apart geteld)', r.meldingen.length - echt.length],
             ['EHBO / medisch', ehbo.length],
             ['Onveilige situaties', onveilig.length],
             ['waarvan nog niet overgedragen aan de organisatie', <span style={{ color: onveilig.some(m => !m.overdracht) ? GOUD : undefined, fontWeight: 700 }}>{onveilig.filter(m => !m.overdracht).length}</span>],
@@ -172,12 +191,13 @@ export function Rapport() {
               <div key={m.id} id={m.nummer} className="blok" style={{ border: `1px solid ${m.medisch ? '#2b8fc4' : '#c5ccd5'}`, borderLeft: `4px solid ${m.medisch ? '#2b8fc4' : m.prioriteit === 'P1' ? '#c0362c' : m.prioriteit === 'P2' ? '#d27a1f' : '#2f9e62'}`, padding: '10px 12px', marginBottom: 12 }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: 16 }}>{m.nummer} · {m.type}</strong>
-                  <span style={{ fontSize: 12 }}>{m.prioriteit} · {m.status}</span>
+                  <span style={{ fontSize: 12 }}>{m.prioriteit} · {m.status}{m.hoortBij ? ` bij ${m.hoortBij.nummer}` : ''}{(m.aantal ?? 1) > 1 ? ` · ${m.aantal}× gemeld` : ''}</span>
                   <span style={{ flex: 1 }} />
                   <span style={{ fontSize: 12, color: '#5b646d' }}>{t(m.tijd)}</span>
                 </div>
                 <div style={{ fontSize: 12, color: '#5b646d', margin: '2px 0 6px' }}>
                   {m.bron === 'publiek' ? `Publiek · ${c?.anon ? 'anoniem' : `${c?.naam || 'onbekend'}, ${c?.telefoon ?? ''}`}` : `Door ${m.door ?? 'meldkamer'}`}
+                  {' · '}{m.categorieNaam ?? 'geen soort'}{m.kanaalNaam ? ` · via ${m.kanaalNaam.toLowerCase()}` : ''}
                   {' · '}{m.locatie || 'plek onbekend'}{m.geo ? ` (${m.geo.lat.toFixed(5)}, ${m.geo.lng.toFixed(5)})` : ''}
                 </div>
                 <div style={{ fontSize: 14, marginBottom: 6, whiteSpace: 'pre-wrap' }}>{m.tekst}</div>
@@ -267,6 +287,7 @@ export function Rapport() {
           <Tabel kop={['Tijd', 'Wie', 'Wat', 'Details']} leeg="Nog niets gebeurd."
             rijen={r.tijdlijn.map(x => [t(x.tijd), x.wie ?? '–', x.wat.replace(/: ([a-z_.]+)$/, (_, a) => ': ' + (ACTIE[a] ?? a)), details(x.details)])} />
         </Sectie>
+        <Vingerafdruk v={r.vingerafdruk} />
       </main>
     </div>
   );

@@ -32,10 +32,12 @@ function schrijf(k: string, v: unknown[]) {
 /** Een tijdelijke storing: opnieuw proberen. Al het andere is een antwoord. */
 export const tijdelijk = (e: ApiFout) => e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500;
 
-async function post(pad: string, body: unknown): Promise<unknown> {
+/** `getikt`: wanneer de medewerker tikte. Met `X-Verstuurd` erbij rekent de server
+ *  alleen met het verschil, dus een verkeerde klok op de telefoon maakt niet uit (getikt.py). */
+async function post(pad: string, body: unknown, getikt: string): Promise<unknown> {
   let r: Response;
   try {
-    r = await fetch(pad, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    r = await fetch(pad, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Getikt': getikt, 'X-Verstuurd': new Date().toISOString() }, body: JSON.stringify(body) });
   } catch {
     throw new ApiFout(0, 'Geen verbinding met de server.');
   }
@@ -67,7 +69,7 @@ export function useWachtrij(gelukt: () => void) {
       while (ref.current.length) {
         const it = ref.current[0];
         try {
-          await post(it.pad, it.body);
+          await post(it.pad, it.body, it.tijd);
           iets = true;
           zet(ref.current.slice(1));
         } catch (e) {
@@ -102,12 +104,13 @@ export function useWachtrij(gelukt: () => void) {
   }, [leeg]);
 
   const verstuur = useCallback(async <T,>(pad: string, body: unknown, label: string): Promise<Uitkomst<T>> => {
+    const getikt = new Date().toISOString();
     // Staat er al iets in de wachtrij, dan erachter aan: de volgorde blijft zoals getikt.
     if (!ref.current.length) {
-      try { return { klaar: true, data: await post(pad, body) as T }; }
+      try { return { klaar: true, data: await post(pad, body, getikt) as T }; }
       catch (e) { if (!tijdelijk(e as ApiFout)) throw e; }
     }
-    zet([...ref.current, { id: uuid7(), pad, body, label, tijd: new Date().toISOString(), pogingen: 0 }]);
+    zet([...ref.current, { id: uuid7(), pad, body, label, tijd: getikt, pogingen: 0 }]);
     return { klaar: false };
   }, []);
 

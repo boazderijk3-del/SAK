@@ -40,3 +40,6 @@ maakt voordat je het probleem hebt, maak je op een aanname. Elk OPEN punt dat
 later code raakt, krijgt nu een interface, zodat de aanbieder kan wisselen
 zonder het scherm te verbouwen. Dat is wat het pakket zelf voorstelt voor
 taalmodel en OCR, en het geldt net zo goed voor opslag en kaarttegels.
+| 10-12-2026 | 18 | rapporten en anonimiseren | **rapporten nooit anonimiseren; alleen site en live informatie** | Boaz 10-12 (audit 6): *"dat zou rampzalig zijn"*. Vastgelegd dienstrapport, incidentrapport en uitdraai van een overdracht blijven staan (bewaarplicht). De bestaande termijnen gelden voor de melding in de meldkamer, het gesprek, foto's, personenregister en verhalen. De meldpagina zegt dat nu ook |
+| 10-12-2026 | 19 | 112 op de meldpagina | **alleen bij een melding op straat** (`toon112: true` blijft: altijd) | Boaz 10-12 (audit 11): binnen loopt het via de beveiliging, niet elke dronken student hoeft een ambulance te bellen |
+| 10-12-2026 | 20 | teamleider en letsel | **teamleider ziet geen letsel** | Boaz 10-12 (audit 16). Geen zorgvragers en hun verhalen, geen ambulance/vervoerd/ziekenhuis, bij een medisch incident geen foto's van het incident. De API dwingt het af (`zicht = 'teamleider'`) |

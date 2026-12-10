@@ -2,6 +2,7 @@
 // verzekeraar of gemeente (03-datamodel.md, Incident.rapport). Openen IS
 // exporteren: de server legt vast wie, wanneer en welk incident.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Vingerafdruk, type VA } from './Vingerafdruk';
 import { useSearchParams } from 'react-router-dom';
 import { ApiFout } from './api';
 import { inc, LOGTEKST, ROLNAAM, type Incident } from './incident-api';
@@ -125,6 +126,7 @@ export function IncidentRapport() {
             {d.log.map((l, i) => <tr key={i}><td style={{ ...td, width: 140 }}>{t(l.tijd)}</td><td style={td}>{LOGTEKST[l.actie] ?? l.actie}{l.details.via ? ` (${String(l.details.via)})` : ''}</td><td style={td}>{l.door ?? 'systeem'}</td></tr>)}
           </tbody></table>
         </Blok>
+        <Vingerafdruk v={(d as Incident & { vingerafdruk?: VA }).vingerafdruk} />
       </main>
     </div>
   );

@@ -1,5 +1,5 @@
 {
-  "_uitleg": "Pilot februari 2027, feest Sine Regno. Logo: Minerva (wit gemaakt uit het navy logo). Kleuren afgeleid van het navy van het logo. Plekken van Boaz (08-12-2026), in zijn volgorde. Categorieën van Boaz (08-12-2026); 'Meldingen via de website' telt vanzelf mee (bron publiek). Info: datum en tijden nog invullen.",
+  "_uitleg": "Pilot februari 2027, feest Sine Regno. Logo: Minerva (wit gemaakt uit het navy logo). Kleuren afgeleid van het navy van het logo. Plekken van Boaz (08-12-2026), in zijn volgorde. Categorieën van Boaz (08-12-2026); Hoe een melding binnenkwam (website, WhatsApp, portofoon) staat apart als kanaal. Info: datum en tijden nog invullen. 'publiek' per categorie: welke knoppen van de meldpagina als die soort tellen (audit punt 4, mijn voorstel 10-12-2026); de andere knoppen tellen als eigen soort.",
   "slug": "minerva",
   "naam": "L.S.V. Minerva",
   "soort": "Studentenvereniging",
@@ -84,7 +84,10 @@
       "naam": "EHBO",
       "icoon": "medical_services",
       "type": "Onwel",
-      "prioriteit": "P1"
+      "prioriteit": "P1",
+      "publiek": [
+        "Onwel"
+      ]
     },
     {
       "sleutel": "lichaamssappen",
@@ -105,7 +108,10 @@
       "naam": "Vechten",
       "icoon": "sports_mma",
       "type": "Vechtpartij",
-      "prioriteit": "P1"
+      "prioriteit": "P1",
+      "publiek": [
+        "Ruzie of agressie"
+      ]
     },
     {
       "sleutel": "baldadigheid",
@@ -119,7 +125,11 @@
       "naam": "Ongewenst gedrag",
       "icoon": "front_hand",
       "type": "Agressie",
-      "prioriteit": "P2"
+      "prioriteit": "P2",
+      "publiek": [
+        "Lastiggevallen",
+        "Nageroepen of gevolgd"
+      ]
     }
   ]
 }

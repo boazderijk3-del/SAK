@@ -21,9 +21,14 @@ test('PU3 · acht soorten in de volgorde uit 09-…, iconen als symbool en niet 
   expect(await page.evaluate(() => document.fonts.check("28px 'Material Symbols Sharp'", 'front_hand'))).toBe(true);
 });
 
-test('PU2 · standaard geen 112-balk', async ({ page }) => {
+test('PU2 · standaard geen 112-balk, wel bij een melding op straat (audit 11)', async ({ page }) => {
   await page.goto(PAD);
   await expect(page.getByText('Melding versturen')).toBeVisible();
+  await expect(page.locator('a[href="tel:112"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Op straat', exact: true }).click();
+  await expect(page.locator('a[href="tel:112"]')).toHaveCount(1);
+  await expect(page.locator('a[href="tel:112"]')).toContainText('Levensgevaar? Bel eerst 112.');
+  await page.getByRole('button', { name: 'In de club', exact: true }).click();
   await expect(page.locator('a[href="tel:112"]')).toHaveCount(0);
 });
 
@@ -44,7 +49,7 @@ test('PU8 · in de club, anoniem: meldnummer en de bijbehorende regels', async (
   await page.getByRole('button', { name: 'Melding versturen' }).click();
   await expect(page.getByText('Dankjewel voor je melding')).toBeVisible();
   await expect(page.getByText(/^Meldnummer M-\d{4}$/)).toBeVisible();
-  await expect(page.getByText('Je hebt anoniem gemeld. We kunnen je daarom niet terugbellen.')).toBeVisible();
+  await expect(page.getByText('Je hebt anoniem gemeld. We kunnen je niet terugbellen, maar je kunt hieronder wel met ons chatten.')).toBeVisible();
   await expect(page.getByText('Ben je nog in de club en voel je je niet veilig? Loop naar de beveiliging of de bar.')).toBeVisible();
   await page.getByRole('button', { name: 'Nog iets melden' }).click();
   await expect(page.getByRole('button', { name: 'Melding versturen' })).toBeVisible();
@@ -59,7 +64,7 @@ test('PU8 · op straat met contact: de straatregel en de terugbelregel', async (
   await page.getByPlaceholder('06-nummer').fill('0612345678');
   await geenHorizontaleScroll(page);
   await page.getByRole('button', { name: 'Melding versturen' }).click();
-  await expect(page.getByText('Hebben we nog vragen? Dan nemen we contact met je op via het nummer dat je gaf.')).toBeVisible();
+  await expect(page.getByText('Hebben we nog vragen? Dan nemen we contact met je op via het nummer dat je gaf, of via de chat hieronder.')).toBeVisible();
   await expect(page.getByText(/Je melding telt anoniem mee op de meldkaart/)).toBeVisible();
 });
 

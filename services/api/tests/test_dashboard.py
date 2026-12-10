@@ -21,11 +21,11 @@ def sine_regno(mk):
                 for p in o["projecten"] if p["naam"] == "Sine Regno")
 
 
-def test_categorieen_van_boaz_plus_website(mk, sine_regno):
+def test_categorieen_van_boaz_en_de_website_is_een_kanaal_geen_soort(mk, sine_regno):
     d = mk.get(f"/api/sak/dashboard/{sine_regno}").json()
-    assert [c["naam"] for c in d["statistiek"]["perCategorie"]] == [
-        "EHBO", "Lichaamssappen / te dronken", "Roken", "Vechten", "Baldadigheid / slopen",
-        "Ongewenst gedrag", "Meldingen via de website"]
+    namen = [c["naam"] for c in d["statistiek"]["perCategorie"]]
+    assert namen[:6] == ["EHBO", "Lichaamssappen / te dronken", "Roken", "Vechten", "Baldadigheid / slopen", "Ongewenst gedrag"]
+    assert "Meldingen via de website" not in namen
     assert d["project"]["info"]["adres"] == "Breestraat 50, Leiden"
     assert len(d["plekken"]) == 36
 
@@ -63,7 +63,10 @@ def test_registreren_telt_per_categorie_en_afgehandeld_is_opgelost(mk, sine_regn
     d = mk.get(f"/api/sak/dashboard/{sine_regno}").json()
     na = {c["sleutel"]: c["aantal"] for c in d["statistiek"]["perCategorie"]}
     assert na["roken"] == voor["roken"] + 1 and na["vechten"] == voor["vechten"] + 1
-    assert na["website"] == voor["website"] + 1
+    # Audit punt 4: een publieke melding "Onwel" telt als EHBO, met de website als kanaal.
+    assert na["ehbo"] == voor["ehbo"] + 1
+    ehbo = next(c for c in d["statistiek"]["perCategorie"] if c["sleutel"] == "ehbo")
+    assert ehbo["kanalen"].get("Website", 0) >= 1
     rook = mk.get(f"/api/sak/meldingen/{rid}").json()
     assert (rook["status"], rook["type"], rook["prioriteit"], rook["tekst"]) == ("Opgelost", "Overlast", "P3", "[Roken]")
     assert d["laatste"][0]["bron"] == "publiek"

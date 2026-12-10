@@ -28,7 +28,9 @@ from pydantic import BaseModel, Field
 from .afloop import naam
 from .anonimiseren import schoon
 from .auth import _audit, _ip, huidige_gebruiker, ph
-from .dashboard import WEBSITE, _project, dashboard as _dashboard
+from .dashboard import _project, dashboard as _dashboard
+from . import soorten
+from . import vingerafdruk
 from .db import pool
 from .meldkamer import sak_gebruiker, sak_rol
 from .opdrachtgevers import beheerder
@@ -107,25 +109,25 @@ def _eind(r):
 
 def klantrapport(con, pid) -> dict:
     p = _project(con, pid)
-    cats = {c["sleutel"]: c["naam"] for c in [*p["categorieen"], WEBSITE]}
     rijen = con.execute(
         "select m.id, m.nummer, m.tijd, m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.bron, m.soort,"
-        " m.categorie, m.opgelost, m.afgewezen, m.afloop,"
+        " m.categorie, m.kanaal, m.opgelost, m.afgewezen, m.afloop,"
         " (select l.details from sak.melding_log l where l.melding_id = m.id and l.actie = 'overgedragen'"
         "   order by l.tijd desc limit 1) as overdracht,"
         " (select l.tijd from sak.melding_log l where l.melding_id = m.id and l.actie = 'overgedragen'"
         "   order by l.tijd desc limit 1) as overdracht_tijd"
         " from sak.melding m where m.project_id = %s and m.soort <> all(%s) and m.type <> 'Taak'"
-        " order by m.tijd", (pid, list(INTERN))).fetchall()
+        # Samengevoegd (dubbel gemeld) telt niet mee (audit punt 3).
+        " and m.hoort_bij is null order by m.tijd", (pid, list(INTERN))).fetchall()
     meldingen = []
     for r in rijen:
         eind = _eind(r)
         medisch = r["type"] == "Onwel" or r["categorie"] == "ehbo" or r["soort"] == "hulp-ehbo"
-        cat = "website" if r["bron"] == "publiek" else r["categorie"]
         meldingen.append({
             "nummer": f"M-{r['nummer']:04d}", "tijd": r["tijd"].isoformat(), "type": r["type"],
-            "categorie": cats.get(cat or "", None), "prioriteit": r["prioriteit"], "locatie": r["locatie"] or "",
+            "categorie": soorten.naam(p["categorieen"], r["categorie"]), "prioriteit": r["prioriteit"], "locatie": r["locatie"] or "",
             "status": r["status"], "medisch": medisch, "viaWebsite": r["bron"] == "publiek",
+            "kanaal": soorten.KANALEN.get(r["kanaal"] or "", "Niet vastgelegd"),
             "afhandelMinuten": _minuten(r["tijd"], eind),
             # Hoe het afliep, als vaste keuze: geen namen, geen tekst.
             "afloop": naam(r["afloop"]),
@@ -135,13 +137,14 @@ def klantrapport(con, pid) -> dict:
             if r["overdracht_tijd"] else None,
         })
 
-    per_type, per_status, per_cat, per_afloop = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
+    per_type, per_status, per_cat, per_afloop, per_kanaal = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
     for m in meldingen:
         if m["afloop"]:
             per_afloop[m["afloop"]] += 1
         per_type[m["type"]] += 1
         per_status[m["status"]] += 1
-        per_cat[m["categorie"] or "Zonder categorie"] += 1
+        per_cat[m["categorie"] or "Nog geen soort"] += 1
+        per_kanaal[m["kanaal"]] += 1
     duur = [m["afhandelMinuten"] for m in meldingen if m["afhandelMinuten"] is not None]
 
     # Terugkerend in DIT evenement: dezelfde plek, hetzelfde soort voorval, twee keer of vaker.
@@ -160,7 +163,7 @@ def klantrapport(con, pid) -> dict:
         " count(*) as aantal, count(distinct m.project_id) as evenementen,"
         " array_agg(distinct pr.naam order by pr.naam) as namen"
         " from sak.melding m join ssot.project pr on pr.id = m.project_id"
-        " where m.opdrachtgever_id = %s and trim(m.locatie) <> '' and m.soort <> all(%s) and m.type <> 'Taak'"
+        " where m.opdrachtgever_id = %s and trim(m.locatie) <> '' and m.soort <> all(%s) and m.type <> 'Taak' and m.hoort_bij is null"
         " group by 1, 3 having count(distinct m.project_id) >= 2 order by count(*) desc, 2 limit 30",
         (p["opdrachtgever_id"], list(INTERN))).fetchall()
 
@@ -185,6 +188,7 @@ def klantrapport(con, pid) -> dict:
             "onveiligOvergedragen": sum(1 for m in onveilig if m["overgedragen"]),
             "perType": dict(sorted(per_type.items(), key=lambda x: -x[1])),
             "perCategorie": dict(sorted(per_cat.items(), key=lambda x: -x[1])),
+            "perKanaal": dict(sorted(per_kanaal.items(), key=lambda x: -x[1])),
             "perStatus": dict(per_status),
             "perAfloop": dict(sorted(per_afloop.items(), key=lambda x: -x[1])),
             "mediaanAfhandelMinuten": round(median(duur)) if duur else None,
@@ -205,8 +209,8 @@ def klantrapport(con, pid) -> dict:
 def rapport_klant(pid: uuid.UUID, request: Request, g: dict = Depends(klant_gebruiker)):
     with pool().connection() as con:
         _mag(con, g, pid)
-        r = klantrapport(con, pid)
-        _audit(con, g["id"], "klantrapport.bekeken", _ip(request), project=str(pid))
+        r = vingerafdruk.stempel(klantrapport(con, pid), "klantrapport")
+        _audit(con, g["id"], "klantrapport.bekeken", _ip(request), project=str(pid), sha256=r["vingerafdruk"]["sha256"])
     return r
 
 
@@ -214,8 +218,8 @@ def rapport_klant(pid: uuid.UUID, request: Request, g: dict = Depends(klant_gebr
 def rapport_meldkamer(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
     """Dezelfde versie als de klant ziet, om na te lezen voordat hij gaat."""
     with pool().connection() as con:
-        r = klantrapport(con, pid)
-        _audit(con, g["id"], "klantrapport.bekeken", _ip(request), project=str(pid))
+        r = vingerafdruk.stempel(klantrapport(con, pid), "klantrapport")
+        _audit(con, g["id"], "klantrapport.bekeken", _ip(request), project=str(pid), sha256=r["vingerafdruk"]["sha256"])
     return r
 
 

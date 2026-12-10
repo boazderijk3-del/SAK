@@ -121,7 +121,7 @@ export function Gevonden() {
           <label style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
             {ms('add_a_photo', 17)}{nieuw.fotos.length ? `${nieuw.fotos.length} foto('s)` : 'Foto maken'}
             <input type="file" accept="image/*" capture="environment" multiple hidden
-              onChange={async e => { const f = await Promise.all(Array.from(e.target.files ?? []).slice(0, 4).map(x => fotoNaarData(x))); setNieuw({ ...nieuw, fotos: [...nieuw.fotos, ...f].slice(0, 4) }); }} />
+              onChange={async e => { const f = await Promise.all(Array.from(e.target.files ?? []).slice(0, 4).map(x => fotoNaarData(x, 1600, { origineel: true }))); setNieuw({ ...nieuw, fotos: [...nieuw.fotos, ...f].slice(0, 4) }); }} />
           </label>
           <button disabled={bezig || !pid || !(nieuw.omschrijving.trim() || nieuw.fotos.length)}
             onClick={() => doe(() => gv.nieuw({ id: uuid7(), project: pid!, ...nieuw }), () => setNieuw({ soort: nieuw.soort, omschrijving: '', vindplaats: '', fotos: [] }))}

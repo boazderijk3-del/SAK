@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .db import pool
+from .getikt import getikt
 from .meldkamer import _detail, _log, _open, sak_gebruiker
 from .opdrachten import personeel_gebruiker
 from .berichten import verstuur
@@ -122,7 +123,8 @@ def hulp(body: Hulp, g: dict = Depends(personeel_gebruiker)):
                 " left join sak.instelling i on i.opdrachtgever_id = p.opdrachtgever_id where p.id = %s",
                 (plek["project_id"],)).fetchone()
             type_, prio, tekst = KNOPPEN[body.knop]
-            categorie = None
+            # Rood, oranje, groen: hulp voor het eigen personeel is een eigen soort (soorten.ASSISTENTIE).
+            categorie = None if body.knop in ("sanitair", "ehbo") else "assistentie"
             if body.knop == "ehbo":
                 # De EHBO-categorie van de opdrachtgever, zodat hij op het dashboard meetelt.
                 cat = next((c for c in p["categorieen"] if c["sleutel"] == "ehbo"), None)
@@ -134,10 +136,11 @@ def hulp(body: Hulp, g: dict = Depends(personeel_gebruiker)):
             tekst = f"{tekst} · {extra}" if extra else tekst
             nieuw = con.execute(
                 "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
-                " type, prioriteit, locatie, tekst, categorie)"
-                " values (%s, %s, %s, now(), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s)"
+                " type, prioriteit, locatie, tekst, categorie, kanaal)"
+                " values (%s, %s, %s, coalesce(%s, now()), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s, 'app')"
                 " on conflict (id) do nothing returning id",
-                (body.id, p["opdrachtgever_id"], plek["project_id"], soort, g["id"], type_, prio,
+                # voorval_tijd = de tik op de knop, ook als hij minuten in de wachtrij stond.
+                (body.id, p["opdrachtgever_id"], plek["project_id"], getikt(), soort, g["id"], type_, prio,
                  plek["post"] or "", tekst, categorie)).fetchone()
             if nieuw:
                 _log(con, body.id, g, "binnengekomen", knop=body.knop)

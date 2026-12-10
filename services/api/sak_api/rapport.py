@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from .auth import _audit, _ip
 from .dashboard import _project
+from . import vingerafdruk
 from .db import pool
 from .meldkamer import LIJST_VELDEN, _detail, _log, _open, _rij, sak_gebruiker
 
@@ -40,7 +41,7 @@ def _is_medisch(m: dict) -> bool:
 
 def _meldingen(con, pid) -> list[dict]:
     rijen = con.execute(
-        f"select {LIJST_VELDEN}, m.categorie, m.foto_ids from sak.melding m"
+        f"select {LIJST_VELDEN}, m.foto_ids from sak.melding m"
         " left join auth.gebruiker g on g.id = m.door"
         " where m.project_id = %s and m.soort <> 'hulp-sanitair' order by m.tijd", (pid,)).fetchall()
     uit = []
@@ -249,8 +250,8 @@ def _venster(van: str, tot: str, meldingen, personeel, materiaal, berichten, san
 @router.get("/api/sak/rapport/{pid}")
 def rapport(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
-        r = bouw(con, pid, g)
-        _audit(con, g["id"], "rapport.bekeken", _ip(request), project=str(pid))
+        r = vingerafdruk.stempel(bouw(con, pid, g), "beveiligersrapport")
+        _audit(con, g["id"], "rapport.bekeken", _ip(request), project=str(pid), sha256=r["vingerafdruk"]["sha256"])
     return r
 
 

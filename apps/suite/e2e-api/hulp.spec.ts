@@ -52,10 +52,11 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Hoof
   await expect(balk).toContainText('Spoed: hulp nodig');
   await expect(balk).toContainText('Hoofdingang');
   await shot(page, 'meldkamer-noodbalk');
-  await balk.click();
+  // Oppakken in één klik vanaf de balk (audit punt 14); de balk blijft, rustig, met wie hem heeft.
+  await balk.getByRole('button', { name: 'Oppakken' }).click();
   await expect(page.getByText('Hulpknop rood (spoed)')).toBeVisible();
-  await page.getByRole('button', { name: 'In behandeling nemen' }).click();
-  await expect(balk).toHaveCount(0);
+  await expect(balk).toContainText('Opgepakt · Sam Centralist');
+  await expect(balk.getByRole('button', { name: 'Oppakken' })).toHaveCount(0);
   await expect(rood).toContainText('Opgepakt door Sam Centralist');
 
   // ---- sanitair

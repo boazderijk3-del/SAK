@@ -492,9 +492,9 @@ def taak_uitzetten(body: Taak, g: dict = Depends(personeel_gebruiker)):
         og = con.execute("select opdrachtgever_id from ssot.project where id = %s", (project,)).fetchone()["opdrachtgever_id"]
         nieuw = con.execute(
             "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
-            " type, prioriteit, locatie, tekst, status, in_behandeling)"
+            " type, prioriteit, locatie, tekst, status, in_behandeling, kanaal)"
             " values (%s, %s, %s, now(), 'medewerker', 'taak', 'club', %s, 'Taak', 'P3', %s, %s, 'In behandeling',"
-            "         jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now()))"
+            "         jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now()), 'app')"
             " on conflict (id) do nothing returning id",
             (body.meldingId, og, project, g["id"], body.locatie.strip(), titel, str(g["id"]), g["naam"])).fetchone()
         if nieuw:

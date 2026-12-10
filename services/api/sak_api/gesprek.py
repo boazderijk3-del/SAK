@@ -309,7 +309,7 @@ def indelen(gid: uuid.UUID, body: Indelen, request: Request, g: dict = Depends(s
             mid = uuid.uuid4()
             contact = {"anon": False, "naam": gs["naam"], "telefoon": "+" + gs["telefoon"]} if gs["telefoon"] else {"anon": True}
             con.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, type, prioriteit,"
-                        " locatie, tekst, contact, verifieerbaar) values (%s, %s, %s, %s, 'whatsapp', 'whatsapp', %s, %s, %s, %s, %s, %s)",
+                        " locatie, tekst, contact, verifieerbaar, kanaal) values (%s, %s, %s, %s, 'whatsapp', 'whatsapp', %s, %s, %s, %s, %s, %s, 'whatsapp')",
                         (mid, p["opdrachtgever_id"], gs["project_id"], voorval, body.type.strip() or "Overig", body.prioriteit,
                          body.locatie.strip(), tekst, json.dumps(contact), bool(gs["telefoon"])))
             con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, 'binnengekomen', %s)",

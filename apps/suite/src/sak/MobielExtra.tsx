@@ -34,7 +34,7 @@ export function FotoKnop({ fotos, setFotos, setFout, max = 6, tekst = "Foto's" }
         onChange={async e => {
           const lijst = Array.from(e.target.files ?? []).slice(0, max - fotos.length);
           e.target.value = '';
-          try { setFotos([...fotos, ...(await Promise.all(lijst.map(f => fotoNaarData(f))))]); setFout(null); }
+          try { setFotos([...fotos, ...(await Promise.all(lijst.map(f => fotoNaarData(f, 1600, { origineel: true }))))]); setFout(null); }
           catch (x) { setFout((x as Error).message); }
         }} />
       <button type="button" disabled={fotos.length >= max} onClick={() => ref.current?.click()}
@@ -123,7 +123,7 @@ export function UitvraagKaarten({ uitvragen, bijgewerkt, verstuur }: { uitvragen
 
 // ---------------------------------------------------------------- incidenten
 
-/** Teamleider: alle incidenten van zijn evenement. EHBO: alleen de medische, en daarvan alleen de zorgvragers. */
+/** Teamleider: alle incidenten van zijn evenement, zonder letsel (geen zorgvragers). EHBO: alleen de medische, en daarvan alleen de zorgvragers. */
 export function MobielIncidenten({ team, ikId, ververs }: { team: Teamlid[] | null; ikId: string | null; ververs: number }) {
   const [lijst, setLijst] = useState<IncidentRij[] | null>(null);
   const [fout, setFout] = useState<string | null>(null);
@@ -178,6 +178,7 @@ function IncidentOpen({ inc, setInc, team, ikId, terug }: {
       </div>
       {!ehbo && inc.toedracht && <div style={{ fontSize: 15, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{inc.toedracht}</div>}
       {ehbo && <div style={{ fontSize: 13, color: '#8a949e' }}>Als EHBO zie je alleen de zorgvragers en hun verhaal.</div>}
+      {inc.zicht === 'teamleider' && <div style={{ fontSize: 13, color: '#8a949e' }}>Letsel en zorgvragers zie je niet: dat is voor EHBO en de meldkamer.</div>}
 
       <div style={kop}>{ehbo ? 'Zorgvragers' : 'Betrokkenen'}</div>
       {inc.personen.length === 0 && <div style={leeg}>Nog niemand aan dit incident gekoppeld.</div>}

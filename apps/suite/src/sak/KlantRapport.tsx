@@ -4,6 +4,7 @@
 // Dezelfde pagina voor de klant (/klant/rapport) en voor de meldkamer om na te
 // lezen (/sak/klantrapport). Alleen tellingen en vastgelegde tijden (regel 5).
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Vingerafdruk, type VA } from './Vingerafdruk';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ApiFout } from './api';
 
@@ -13,11 +14,12 @@ type KMelding = {
   overgedragen: { aan: string | null; tijd: string } | null;
 };
 type KR = {
+  vingerafdruk?: VA;
   project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string>; beveiliging: string | null };
   gemaakt: string;
   samenvatting: {
     meldingen: number; medisch: number; viaWebsite: number; onveilig: number; onveiligOvergedragen: number;
-    perType: Record<string, number>; perCategorie: Record<string, number>; perStatus: Record<string, number>; perAfloop?: Record<string, number>;
+    perType: Record<string, number>; perCategorie: Record<string, number>; perKanaal?: Record<string, number>; perStatus: Record<string, number>; perAfloop?: Record<string, number>;
     mediaanAfhandelMinuten: number | null; incidenten: { soort: string; aantal: number }[];
     piekBinnen: { aantal: number; tijd: string } | null;
   };
@@ -104,8 +106,11 @@ export function KlantRapport() {
             ['Hoogste aantal binnen (telling)', s.piekBinnen ? `${s.piekBinnen.aantal} om ${t(s.piekBinnen.tijd)}` : 'Niet geteld'],
           ]} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 12 }}>
-            <Tabel kop={['Soort melding', 'Aantal']} leeg="Geen meldingen." rijen={Object.entries(s.perType).map(([k, v]) => [k, v])} />
+            <Tabel kop={['Soort melding', 'Aantal']} leeg="Geen meldingen." rijen={Object.entries(s.perCategorie).map(([k, v]) => [k, v])} />
             <Tabel kop={['Incidenten', 'Aantal']} leeg="Geen incidenten." rijen={s.incidenten.map(i => [i.soort, i.aantal])} />
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <Tabel kop={['Binnengekomen via', 'Aantal']} leeg="Geen meldingen." rijen={Object.entries(s.perKanaal ?? {}).map(([k, v]) => [k, v])} />
           </div>
           <div style={{ marginTop: 12 }}>
             <Tabel kop={['Hoe het afliep', 'Aantal']} leeg="Bij geen enkele melding is een afloop gekozen."
@@ -138,6 +143,7 @@ export function KlantRapport() {
             rijen={r.meldingen.map(m => [m.nummer, t(m.tijd), m.medisch ? `${m.type} (medisch)` : m.type, m.categorie ?? '–', m.locatie || '–', m.status, m.afloop ?? '–',
               m.afhandelMinuten !== null ? `${m.afhandelMinuten} min` : '–'])} />
         </Sectie>
+        <Vingerafdruk v={r.vingerafdruk} />
       </main>
     </div>
   );

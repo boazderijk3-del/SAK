@@ -8,8 +8,13 @@ export type Melding = {
   bron: 'publiek' | 'medewerker' | 'whatsapp'; soort: string; plaats: 'club' | 'onderweg' | null;
   geo: { lat: number; lng: number } | null;
   type: string; prioriteit: 'P1' | 'P2' | 'P3'; locatie: string; tekst: string;
-  status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen';
-  projectId: string; fotos: number; door: string | null; melder: string | null;
+  status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen' | 'Samengevoegd';
+  projectId: string; fotos: number; door: string | null; doorId?: string | null; melder: string | null;
+  categorie?: string | null;
+  /** Soort en kanaal (audit punt 4). Geen soort = goud: daar moet een mens naar kijken. */
+  categorieNaam?: string | null; kanaal?: string | null; kanaalNaam?: string | null;
+  /** Samenvoegen (audit punt 3): hoe vaak gemeld (zichzelf + erbij), en waar hij bij hoort. */
+  aantal?: number; hoortBij?: { id: string; nummer: string } | null;
   inBehandeling: { naam: string; tijd: string } | null;
   opgelost: { naam: string; tijd: string; notitie: string; via?: 'medewerker' } | null;
   afgewezen: { naam: string; tijd: string } | null;
@@ -26,6 +31,7 @@ export type MeldingDetail = Melding & {
   incident: { id: string; nummer: string; titel: string } | null;
   verslagen: Verslag[];
   gesprekken?: Gesprek[];
+  erbij?: Melding[];
 };
 export type Verslag = {
   id: string; opdrachtId: string; tijd: string; door: string; niets: boolean; tekst: string;
@@ -34,8 +40,10 @@ export type Verslag = {
 };
 export type Herkomst = {
   regels: { tijd: string; wat: string; kanaal: string; door: string; noot?: string; details?: Record<string, unknown> }[];
-  fotos: { id: string; tijd: string; mime: string; grootte: number; sha256: string | null; door: string; bekeken: { tijd: string; door: string | null }[] }[];
+  fotos: { id: string; tijd: string; mime: string; grootte: number; sha256: string | null; door: string;
+    origineel: { sha256: string; grootte: number; mime: string } | null; opname: string | null; opnameBron: 'exif' | 'bestand' | null; bekeken: { tijd: string; door: string | null }[] }[];
   via: string[];
+  keten?: { ok: boolean; lengte: number; kop: string | null; fouten: { id: number; volgnr?: number; fout: string }[] };
 };
 export type OpdrachtStatus = 'Uitgezet' | 'Ontvangen' | 'Onderweg' | 'Ter plaatse' | 'Afgerond' | 'Ingetrokken';
 export type Opdracht = {
@@ -58,7 +66,8 @@ export type Dashboard = {
   statistiek: {
     vanaf: string; standaardUren: number | null; binnengekomen: number; opgelost: number; afgewezen: number; open: number;
     afgehandeldBinnenGrens: number; grensS: number; mediaanAfhandelS: number | null;
-    perCategorie: { sleutel: string; naam: string; icoon: string; aantal: number }[]; overig: number;
+    perCategorie: { sleutel: string; naam: string; icoon: string; aantal: number; kanalen?: Record<string, number> }[]; overig: number;
+    zonderSoort?: number; samengevoegd?: number;
   };
   categorieen: Categorie[]; plekken: string[]; serverTijd: string;
 };
@@ -129,7 +138,14 @@ export const api = {
     vraag<Dashboard>(`/api/sak/dashboard/${project}/info`, { method: 'PUT', body: JSON.stringify(info) }),
   telling: (project: string, totaalIn: number, totaalUit: number) =>
     vraag<Telling>('/api/sak/telling', { method: 'POST', body: JSON.stringify({ project, totaalIn, totaalUit }) }),
-  registreer: (r: { id: string; project: string; categorie: string; locatie: string; tekst: string; afgehandeld: boolean }) =>
+  soorten: (id: string) => vraag<{ soorten: { sleutel: string; naam: string; icoon: string }[] }>(`/api/sak/meldingen/${id}/soorten`).then(d => d.soorten),
+  soortZetten: (id: string, categorie: string) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/soort`, { method: 'POST', body: JSON.stringify({ categorie }) }),
+  dubbel: (id: string) => vraag<{ kandidaten: (Melding & { redenen: string[] })[] }>(`/api/sak/meldingen/${id}/dubbel`).then(d => d.kandidaten),
+  hoortBij: (id: string, bij: string) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/samenvoegen`, { method: 'POST', body: JSON.stringify({ bij }) }),
+  losmaken: (id: string) => vraag<MeldingDetail>(`/api/sak/meldingen/${id}/losmaken`, { method: 'POST' }),
+  registreer: (r: { id: string; project: string; categorie: string; locatie: string; tekst: string; afgehandeld: boolean; kanaal?: string }) =>
     vraag<{ id: string }>('/api/sak/registraties', { method: 'POST', body: JSON.stringify(r) }),
   opdrachtStatus: (opdracht: string, status: OpdrachtStatus) =>
     vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
@@ -160,6 +176,8 @@ export type Bericht = {
   /** Het eerste bericht van de draad waar dit een reactie op is. */
   antwoordOp: string | null;
   media: { id: string; mime: string }[];
+  /** Getikt op de telefoon, als dat merkbaar eerder was dan binnen (wachtrij). */
+  getikt?: string | null;
 };
 /** Groepen die samen aan één opdracht werken: een bericht gaat naar allemaal. */
 export type Samenvoeging = { id: string; naam: string; groepIds: string[]; groepen: string[]; titel: string; gemaakt: string };
@@ -257,6 +275,14 @@ export function useStroom(opMelding: (soort: string, data?: string) => void, adr
 
 // Tijd zoals het prototype (sak-store.js H.time/H.when/H.ago/H.dur).
 export const tijd = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+/** Met seconden (audit punt 1): om later naast camerabeelden te leggen. */
+export const tijdSec = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/** "getikt 23:41:07 · binnen 23:45:12" als de tik merkbaar eerder was (wachtrij), anders null. */
+export function getiktBinnen(getikt: unknown, binnen: string): string | null {
+  if (typeof getikt !== 'string') return null;
+  if (Math.abs(new Date(binnen).getTime() - new Date(getikt).getTime()) < 2000) return null;
+  return `getikt ${tijdSec(getikt)} · binnen ${tijdSec(binnen)}`;
+}
 /** Altijd met datum (Boaz 09-12-2026: berichten net als meldingen): "9 dec 00:29". */
 export const datumTijd = (iso: string) =>
   new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }).replace('.', '') + ' ' + tijd(iso);

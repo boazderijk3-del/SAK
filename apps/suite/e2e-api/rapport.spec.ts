@@ -95,6 +95,8 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", ""))`
   await expect(page.getByRole('region', { name: 'Chat', exact: true })).toContainText(`Samen naar de foyer ${k}`);
   await expect(page.getByRole('region', { name: 'Personeel: inloggen, posities en wisselingen' })).toContainText(`Deur ${k}`);
   await expect(page.getByRole('link', { name: 'Chat exporteren (CSV)' })).toHaveAttribute('href', `/api/sak/rapport/${pid}/berichten.csv`);
+  // Audit 13: hash en versie onder het rapport.
+  await expect(page.locator('footer[data-vingerafdruk]')).toContainText(/beveiligersrapport · SAK versie .+sha256 [0-9a-f]{64}/);
   await page.setViewportSize({ width: 1100, height: 1400 });
   await shot(page, 'rapport');
 

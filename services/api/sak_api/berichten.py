@@ -29,13 +29,14 @@ from pydantic import BaseModel, Field
 from . import opslag
 from .auth import huidige_gebruiker
 from .db import pool
+from .getikt import getikt, wachtte
 from .meldkamer import sak_gebruiker, sak_rol
 from .opdrachten import OP_SHIFT, personeel_gebruiker
 
 router = APIRouter()
 
 VELDEN = """
-  b.id, b.tijd, b.van, b.van_meldkamer, b.aan, b.aan_id, b.tekst, b.prioriteit, b.antwoord_op,
+  b.id, b.tijd, b.getikt, b.van, b.van_meldkamer, b.aan, b.aan_id, b.tekst, b.prioriteit, b.antwoord_op,
   (select coalesce(json_agg(json_build_object('id', md.id, 'mime', md.mime) order by array_position(b.media_ids, md.id)), '[]')
      from sak.media md where md.id = any(b.media_ids)) as media,
   v.naam as van_naam, coalesce(gr.naam, ontv.naam) as aan_naam,
@@ -57,7 +58,8 @@ def _uit(r) -> dict:
         aan = _samen_naam(r["samen_groepen"], r["samen_naam"])
     else:
         aan = {"iedereen": "Iedereen", "meldkamer": "Meldkamer"}.get(r["aan"]) or r["aan_naam"] or "onbekend"
-    return {"id": str(r["id"]), "tijd": r["tijd"].isoformat(), "van": r["van_naam"], "vanId": str(r["van"]),
+    return {"id": str(r["id"]), "tijd": r["tijd"].isoformat(),
+            "getikt": r["getikt"].isoformat() if r.get("getikt") else None, "van": r["van_naam"], "vanId": str(r["van"]),
             "vanMeldkamer": r["van_meldkamer"], "aan": r["aan"], "aanId": str(r["aan_id"]) if r["aan_id"] else None,
             "aanNaam": aan, "tekst": r["tekst"], "prioriteit": r["prioriteit"],
             "gesplitst": r["samen_gesplitst"] is not None if r["aan"] == "samen" else None,
@@ -66,9 +68,10 @@ def _uit(r) -> dict:
 
 def verstuur(con, bid, project, g, aan, aan_id, tekst, prioriteit, antwoord_op=None, media=()) -> None:
     nieuw = con.execute(
-        "insert into sak.bericht (id, project_id, van, van_meldkamer, aan, aan_id, tekst, prioriteit, antwoord_op, media_ids)"
-        " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
-        (bid, project, g["id"], aan != "meldkamer", aan, aan_id, tekst, prioriteit, antwoord_op, list(media))).fetchone()
+        "insert into sak.bericht (id, project_id, van, van_meldkamer, aan, aan_id, tekst, prioriteit, antwoord_op, media_ids, getikt)"
+        " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
+        (bid, project, g["id"], aan != "meldkamer", aan, aan_id, tekst, prioriteit, antwoord_op, list(media),
+         getikt() if wachtte() else None)).fetchone()
     if nieuw and aan != "meldkamer":
         from . import push
         wie = ontvangers(con, project, aan, aan_id)

@@ -155,18 +155,26 @@ export function Dashboard() {
                 const max = Math.max(1, ...d.statistiek.perCategorie.map(c => c.aantal));
                 return d.statistiek.perCategorie.map(c => (
                   <div key={c.sleutel} style={{ display: 'grid', gridTemplateColumns: '22px minmax(0,1fr) 40px', gap: 8, alignItems: 'center' }}>
-                    {ms(c.icoon, 18, { color: c.sleutel === 'ehbo' ? '#5cc8ff' : c.sleutel === 'website' ? '#c792ea' : '#8a949e' })}
+                    {ms(c.icoon, 18, { color: c.sleutel === 'ehbo' ? '#5cc8ff' : '#8a949e' })}
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 13 }}>{c.naam}</div>
                       <div style={{ height: 6, background: '#161b20', marginTop: 3 }}>
-                        <div style={{ height: '100%', width: `${(c.aantal / max) * 100}%`, background: c.sleutel === 'ehbo' ? '#5cc8ff' : c.sleutel === 'website' ? '#c792ea' : '#c9d1d9' }} />
+                        <div style={{ height: '100%', width: `${(c.aantal / max) * 100}%`, background: c.sleutel === 'ehbo' ? '#5cc8ff' : '#c9d1d9' }} />
                       </div>
+                      {/* Per kanaal (audit punt 4): hoe het binnenkwam, naast wat het is. */}
+                      {c.kanalen && Object.keys(c.kanalen).length > 0 && (
+                        <div data-kanalen style={{ fontSize: 11, color: '#8a949e', marginTop: 2 }}>
+                          {Object.entries(c.kanalen).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(' · ')}
+                        </div>
+                      )}
                     </div>
                     <span style={{ font: "700 16px 'JetBrains Mono',monospace", textAlign: 'right' }}>{c.aantal}</span>
                   </div>
                 ));
               })()}
               {d.statistiek.overig > 0 && <div style={{ fontSize: 12, color: '#8a949e' }}>Plus {d.statistiek.overig} met een categorie die niet meer in de lijst staat.</div>}
+              {(d.statistiek.zonderSoort ?? 0) > 0 && <div style={{ fontSize: 12, color: '#f2b33d' }}>Plus {d.statistiek.zonderSoort} nog zonder soort: kies die in de meldkamer.</div>}
+              {(d.statistiek.samengevoegd ?? 0) > 0 && <div style={{ fontSize: 12, color: '#8a949e' }}>{d.statistiek.samengevoegd} dubbel gemeld en samengevoegd: die tellen hierboven niet apart.</div>}
             </div>
           </section>
         </main>

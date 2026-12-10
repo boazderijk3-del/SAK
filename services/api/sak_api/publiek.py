@@ -151,6 +151,12 @@ def _voorval(m: NieuweMelding) -> datetime:
     return t
 
 
+def _soort_publiek(con, oid, sub: str) -> str:
+    from .soorten import voor_publiek
+    r = con.execute("select categorieen from sak.instelling where opdrachtgever_id = %s", (oid,)).fetchone()
+    return voor_publiek((r or {}).get("categorieen") or [], sub)
+
+
 @router.post("/{org}/{proj}/melding")
 def melden(org: str, proj: str, m: NieuweMelding, request: Request):
     if m.sub not in SOORTEN or m.plaats not in ("club", "onderweg") or m.wanneer not in ("nu", "vannacht", "anders"):
@@ -204,14 +210,16 @@ def melden(org: str, proj: str, m: NieuweMelding, request: Request):
         import json
         r = con.execute(
             "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats,"
-            " geo_lat, geo_lng, type, prioriteit, locatie, tekst, foto_ids, contact, verifieerbaar)"
-            " values (%s, %s, %s, %s, 'publiek', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " geo_lat, geo_lng, type, prioriteit, locatie, tekst, foto_ids, contact, verifieerbaar, categorie, kanaal)"
+            " values (%s, %s, %s, %s, 'publiek', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'website')"
             " on conflict (id) do nothing returning nummer",
             (m.id, p["opdrachtgever_id"], p["project_id"], voorval, m.sub, m.plaats,
              m.geo.lat if (m.geo and m.plaats == "onderweg") else None,
              m.geo.lng if (m.geo and m.plaats == "onderweg") else None,
              type_, prio, loc, f"[{titel}] " + (m.tekst.strip() or "(alleen foto)"),
-             foto_ids, json.dumps(contact), not m.contact.anon)).fetchone()
+             foto_ids, json.dumps(contact), not m.contact.anon,
+             # Soort (audit punt 4): een medische melding telt op het dashboard als medisch.
+             _soort_publiek(con, p["opdrachtgever_id"], m.sub))).fetchone()
         gesprek = None
         if r is None:  # tegelijk binnengekomen; de andere won
             r = con.execute("select nummer from sak.melding where id = %s", (m.id,)).fetchone()

@@ -17,7 +17,7 @@ test('dashboard · alleen kijken; telling via Beheer, registreren via de meldkam
   // Alleen kijken: geen invoervelden en geen knoppen op het dashboard zelf.
   await expect(page.locator('main').locator('input, textarea, select, button')).toHaveCount(0);
   await expect(page.getByText('Breestraat 50, Leiden')).toBeVisible();
-  for (const c of ['EHBO', 'Lichaamssappen / te dronken', 'Roken', 'Vechten', 'Baldadigheid / slopen', 'Ongewenst gedrag', 'Meldingen via de website'])
+  for (const c of ['EHBO', 'Lichaamssappen / te dronken', 'Roken', 'Vechten', 'Baldadigheid / slopen', 'Ongewenst gedrag'])
     await expect(page.getByLabel('Statistiek').getByText(c, { exact: true })).toBeVisible();
   await page.waitForTimeout(400);   // stroom open
 
@@ -64,7 +64,10 @@ test('dashboard · alleen kijken; telling via Beheer, registreren via de meldkam
 
   const na = await (await page.request.get(`/api/sak/dashboard/${pid}`)).json();
   expect(aantal(na, 'roken')).toBe(aantal(voor, 'roken') + 1);
-  expect(aantal(na, 'website')).toBe(aantal(voor, 'website') + 1);
+  // Audit 4: een publieke melding telt bij haar soort (ruzie = vechten), met de website als kanaal.
+  expect(aantal(na, 'vechten')).toBe(aantal(voor, 'vechten') + 1);
+  const viaWeb = (d: typeof voor) => d.statistiek.perCategorie.find((c: { sleutel: string }) => c.sleutel === 'vechten').kanalen.Website ?? 0;
+  expect(viaWeb(na)).toBe(viaWeb(voor) + 1);
   const breed = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(breed).toBeLessThanOrEqual(1440);
   if (process.env.SCHERMAFDRUK_MAP) await page.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/dashboard.png', fullPage: true });

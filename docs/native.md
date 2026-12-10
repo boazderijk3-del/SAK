@@ -227,3 +227,31 @@ regels die vanaf nu gelden:
 
 Daarmee verandert de bouwvolgorde niet. SAK M3 (Mobiel) is het moment waarop de
 schil erbij komt — dan is er iets om in te schillen.
+
+---
+
+## Beoordeling 10-12-2026 (audit 21): Android-schil vóór de pilot?
+
+**Advies: nee, na de pilot.** Niet omdat het niet kan, maar omdat het de pilot
+niets oplevert en wel aan het inloggen van de live versie zou komen.
+
+- **Wat de pilot nodig heeft, heeft Android al zonder schil.** Chrome op
+  Android doet Web Push ook op een vergrendeld scherm, mét geluid, zodra de
+  app aan het beginscherm is toegevoegd (PR 14, `push.py`). De wachtrij voor
+  slecht bereik draait in de browser (PR 9).
+- **Wat de schil extra geeft, gebruikt de pilot niet.** Achtergrond-GPS wacht op
+  locatie binnen (Boaz: vijf verdiepingen, eerst plattegrond). Geluid door de
+  stille stand heen vraagt een eigen meldingskanaal via FCM, dus een tweede
+  pushweg naast Web Push in `push.py`.
+- **Het risico zit in het inloggen.** Meegebakken (de enige goede vorm, zie
+  hierboven) draait de app op `https://localhost` in de webview. De API zit dan
+  op een ander adres: CORS, en het sessiekoekje moet `SameSite=None` worden.
+  Dat is een wijziging aan het inloggen van de live versie, vlak voor de pilot.
+  "Op afstand" (de schil laadt de live site) vraagt dat niet, maar geeft niets
+  wat Chrome al niet geeft.
+
+**Volgorde na de pilot:** (1) `apps/android` met Capacitor, meegebakken bouw,
+eigen apiadres; (2) CORS + koekje alleen voor de app-oorsprong, getest op een
+staging-omgeving, nooit eerst live; (3) FCM als tweede pushweg in `push.py`,
+met een eigen kanaal (geluid, ook in de stille stand voor P1); (4) APK
+rechtstreeks uitdelen, Play Store pas als het nodig is.

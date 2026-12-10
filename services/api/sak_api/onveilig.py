@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from .anonimiseren import schoon
 from .auth import _audit, _ip
 from .dashboard import _project
+from . import vingerafdruk
 from .db import pool
 from .meldkamer import _log, sak_gebruiker
 
@@ -52,7 +53,7 @@ def _venster(con, dienst):
 
 def situaties(con, pid, dienst=None) -> list[dict]:
     p = _project(con, pid)
-    waar, args = ["m.project_id = %s", "m.type = %s"], [pid, ONVEILIG]
+    waar, args = ["m.project_id = %s", "m.type = %s", "m.hoort_bij is null"], [pid, ONVEILIG]
     if dienst:
         waar.append("m.tijd >= %s and (%s::timestamptz is null or m.tijd <= %s)")
         args += [dienst["geopend"], dienst["gesloten"], dienst["gesloten"]]
@@ -67,7 +68,7 @@ def situaties(con, pid, dienst=None) -> list[dict]:
     plekken = con.execute(
         "select lower(trim(locatie)) as plek, count(*) filter (where project_id = %s) as hier, count(*) as totaal,"
         " count(distinct project_id) as evenementen from sak.melding"
-        " where opdrachtgever_id = %s and type = %s and trim(locatie) <> '' group by 1",
+        " where opdrachtgever_id = %s and type = %s and trim(locatie) <> '' and hoort_bij is null group by 1",
         (pid, p["opdrachtgever_id"], ONVEILIG)).fetchall()
     plek = {r["plek"]: r for r in plekken}
     uit = []
@@ -181,8 +182,9 @@ def uitdraai(oid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker))
         r = con.execute(f"{VELDEN} where o.id = %s", (oid,)).fetchone()
         if not r:
             raise HTTPException(404, {"fout": "Deze overdracht bestaat niet."})
-        _audit(con, g["id"], "onveilig.uitdraai_bekeken", _ip(request), overdracht=str(oid))
-    return {**_kort(r), "inhoud": r["inhoud"]}
+        u = vingerafdruk.stempel({**_kort(r), "inhoud": r["inhoud"]}, "overdracht onveilige situaties")
+        _audit(con, g["id"], "onveilig.uitdraai_bekeken", _ip(request), overdracht=str(oid), sha256=u["vingerafdruk"]["sha256"])
+    return u
 
 
 class Ontvangen(BaseModel):

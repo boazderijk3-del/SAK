@@ -119,10 +119,12 @@ def versturen() -> int:
             titel, type_, prio = SOORTEN[s["sub"]]
             nieuw = con.execute(
                 "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats,"
-                " type, prioriteit, locatie, tekst, contact) values (%s, %s, %s, now(), 'publiek', %s, 'club', %s, %s, %s, %s, %s)"
+                " type, prioriteit, locatie, tekst, contact, kanaal, categorie) values (%s, %s, %s, now(), 'publiek', %s, 'club', %s, %s, %s, %s, %s, 'website',"
+                "   (select coalesce((select c->>'sleutel' from sak.instelling i, jsonb_array_elements(i.categorieen) c"
+                "     where i.opdrachtgever_id = %s and c->'publiek' ? %s limit 1), 'p-' || %s)))"
                 " on conflict (id) do nothing returning id",
                 (s["id"], s["opdrachtgever_id"], s["project_id"], s["sub"], type_, prio, s["locatie"],
-                 f"[{titel}] OEFENING · {s['tekst']}", json.dumps({"anon": True}))).fetchone()
+                 f"[{titel}] OEFENING · {s['tekst']}", json.dumps({"anon": True}), s["opdrachtgever_id"], s["sub"], s["sub"])).fetchone()
             if nieuw:
                 con.execute("insert into sak.melding_log (melding_id, actie, details) values (%s, 'binnengekomen', %s)",
                             (s["id"], json.dumps({"bron": "publiek", "oefening": str(s["oefening_id"])})))

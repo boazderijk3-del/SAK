@@ -13,11 +13,12 @@ import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, gesprekApi, geleden, tijd, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
+import { api, ApiFout, duur, gesprekApi, geleden, getiktBinnen, tijdSec, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
 import { GesprekBlok, GesprekkenPaneel } from './Gesprek';
 
 import { uuid7 } from './uuid7';
+import { useGeluid } from './geluid';
 
 const MEDISCH = '#5cc8ff';
 // Taken (komen met uitzetten) worden grijs: #8a949e.
@@ -45,7 +46,7 @@ const NEUTRAAL = '#c9d1d9';
 const isMedisch = (m: { type: string; soort?: string }) => m.type === 'Onwel' || m.soort === 'hulp-ehbo';
 const randKleur = (m: { type: string; prioriteit: string; soort?: string }) => isMedisch(m) ? MEDISCH : m.type === 'Taak' ? '#8a949e' : PRC[m.prioriteit];
 const RST: Record<string, string> = {
-  Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d',
+  Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d', Samengevoegd: '#5b646d',
 };
 const isOpen = (m: Melding) => m.status === 'Nieuw' || m.status === 'In behandeling';
 const MF: Record<string, [string, (m: Melding) => boolean]> = {
@@ -61,7 +62,42 @@ const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={ms(s, st)}>{n}</span>;
 
 const waar = (m: Melding) => m.locatie || 'Locatie onbekend';
+
+// Volgorde "belangrijkst eerst" (audit punt 3), zoals de wachtrij van een meldkamersysteem:
+// eerst prioriteit, dan hoe vaak het gemeld is, dan wie het langst wacht. Wat door
+// VEEL of meer meldingen samen gemeld is, staat één prioriteit hoger in de lijst (niet in
+// de melding zelf) en zegt dat er ook bij. Geen score: elke stap is te zien.
+export const VEEL = 3;
+const PRIO_N: Record<string, number> = { P1: 0, P2: 1, P3: 2 };
+const veel = (m: Melding) => (m.aantal ?? 1) >= VEEL;
+const rang = (m: Melding) => Math.max(0, (PRIO_N[m.prioriteit] ?? 2) - (veel(m) && m.prioriteit !== 'P1' ? 1 : 0));
+const opBelang = (a: Melding, b: Melding) =>
+  rang(a) - rang(b) || (b.aantal ?? 1) - (a.aantal ?? 1) || a.tijd.localeCompare(b.tijd);
 const doorTekst = (m: Melding) => m.bron === 'publiek' ? (m.melder ? 'Publiek · ' + m.melder : 'Publiek · anoniem') : (m.door ?? 'Meldkamer');
+
+type Nood = { sleutel: string; naam: string; waar: string; extra: string; spoed: boolean; ehbo: boolean; opgepakt: string | null; meldingen: Melding[] };
+/** Open hulpvragen rood en EHBO, één regel per persoon. Niet opgepakt eerst, dan de oudste.
+ *  "Opgepakt" alleen als ALLES van die persoon in behandeling is. */
+function noodPerPersoon(lijst: Melding[]): Nood[] {
+  const per = new Map<string, Melding[]>();
+  for (const m of lijst) {
+    if (!isOpen(m) || (m.soort !== 'hulp-rood' && m.soort !== 'hulp-ehbo')) continue;
+    const k = m.doorId ?? m.door ?? m.id;
+    per.set(k, [...(per.get(k) ?? []), m]);
+  }
+  const uit: Nood[] = [...per.entries()].map(([k, ms]) => {
+    const nieuw = ms.filter(m => m.status === 'Nieuw');
+    const extra = [...new Set(ms.map(m => m.tekst).filter(t => t && !['Met spoed hulp nodig', 'EHBO nodig'].includes(t)))].join(' · ');
+    return {
+      sleutel: k, naam: ms[0].door ?? 'Personeel', waar: [...new Set(ms.map(waar))].join(', '), extra,
+      spoed: ms.some(m => m.soort === 'hulp-rood'), ehbo: ms.some(m => m.soort === 'hulp-ehbo'),
+      opgepakt: nieuw.length ? null : [...new Set(ms.map(m => m.inBehandeling?.naam).filter(Boolean))].join(', ') || 'in behandeling',
+      meldingen: ms,   // lijst is nieuwste eerst
+    };
+  });
+  const oudste = (n: Nood) => n.meldingen[n.meldingen.length - 1].tijd;
+  return uit.sort((a, b) => Number(!!a.opgepakt) - Number(!!b.opgepakt) || oudste(a).localeCompare(oudste(b)));
+}
 
 export function Meldkamer() {
   const { gebruiker } = useSessie();
@@ -69,6 +105,7 @@ export function Meldkamer() {
   const keuze = zoek.get('project') ?? 'all';           // 'all' | 'o:<id>' | <project-id>
   const gekozen = zoek.get('m');
   const filter = zoek.get('filter') ?? 'open';
+  const volgorde = zoek.get('volgorde') ?? 'belang';   // 'belang' | 'tijd'
   const zet = (k: string, v: string | null) => setZoek(z => { const n = new URLSearchParams(z); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
 
   const [ogs, setOgs] = useState<Opdrachtgever[] | null>(null);
@@ -135,11 +172,28 @@ export function Meldkamer() {
 
   const openN = lijst?.filter(isOpen).length ?? 0;
   const pubN = lijst?.filter(m => m.bron === 'publiek' && m.status === 'Nieuw').length ?? 0;
-  // Een hulpknop rood of EHBO die nog niemand heeft opgepakt: bovenaan, niet te missen.
-  const nood = (lijst ?? []).filter(m => m.status === 'Nieuw' && (m.soort === 'hulp-rood' || m.soort === 'hulp-ehbo'));
-  useEffect(() => { document.title = (nood.length ? '(SPOED) ' : '') + (pubN ? `(${pubN}) ` : '') + 'SAK · Meldkamer'; }, [pubN, nood.length]);
+  // Een hulpknop rood of EHBO die nog open staat: bovenaan, niet te missen. Eén balk
+  // per persoon (audit punt 14): drie keer drukken in paniek, of rood én EHBO, is
+  // één mens die hulp nodig heeft. Opgepakt blijft de balk staan, maar rustig.
+  const nood = useMemo(() => noodPerPersoon(lijst ?? []), [lijst]);
+  const noodNieuw = nood.filter(n => !n.opgepakt).length;
+  useEffect(() => { document.title = (noodNieuw ? '(SPOED) ' : '') + (pubN ? `(${pubN}) ` : '') + 'SAK · Meldkamer'; }, [pubN, noodNieuw]);
+  const geluid = useGeluid(lijst);
+  const [oppakFout, setOppakFout] = useState<string | null>(null);
+  async function oppakken(n: Nood) {
+    setOppakFout(null);
+    // Alles van deze persoon dat nog niemand had, in één klik. Een 409 is "al opgepakt".
+    for (const m of n.meldingen.filter(x => x.status === 'Nieuw')) {
+      try { await api.behandelen(m.id); }
+      catch (e) { if ((e as ApiFout).status !== 409) setOppakFout((e as ApiFout).message); }
+    }
+    laad(); zet('m', n.meldingen[0].id);
+  }
 
-  const rijen = useMemo(() => (lijst ?? []).filter(MF[filter]?.[1] ?? MF.open[1]), [lijst, filter]);
+  const rijen = useMemo(() => {
+    const r = (lijst ?? []).filter(MF[filter]?.[1] ?? MF.open[1]);
+    return volgorde === 'belang' && filter !== 'alle' ? [...r].sort(opBelang) : r;
+  }, [lijst, filter, volgorde]);
   const projectPad = useMemo(() => {
     const p = ogs?.flatMap(o => o.projecten).find(p => p.id === keuze);
     return p?.pad ?? ogs?.[0]?.projecten[0]?.pad ?? null;
@@ -185,6 +239,12 @@ export function Meldkamer() {
             {label}
           </button>
         ))}
+        <button onClick={geluid.wissel} aria-pressed={geluid.aan} aria-label={geluid.aan ? 'Geluid uitzetten' : 'Geluid aanzetten'}
+          title={!geluid.aan ? 'Geluid staat uit' : geluid.toegestaan ? 'Geluid bij SPOED, EHBO en nieuwe publieke meldingen' : 'Klik ergens op de pagina om geluid toe te staan'}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${geluid.aan && !geluid.toegestaan ? '#f2b33d' : '#2c343c'}`, background: 'transparent', color: !geluid.aan ? '#8a949e' : geluid.toegestaan ? '#c3cad1' : '#f2b33d', padding: '5px 8px', cursor: 'pointer', fontSize: 12 }}>
+          <Icoon n={geluid.aan ? 'volume_up' : 'volume_off'} s={18} />
+          {!geluid.aan ? 'Geluid uit' : geluid.toegestaan ? 'Geluid aan' : 'Klik voor geluid'}
+        </button>
         <button onClick={() => window.open(location.pathname + location.search, 'sak-scherm-2', 'width=1920,height=1080')}
           title="Open een tweede venster (blijft gesynchroniseerd)"
           style={{ border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: 6, cursor: 'pointer' }}>
@@ -202,24 +262,38 @@ export function Meldkamer() {
         </div>
       )}
 
-      {/* Hooguit drie balken; de rest staat in de lijst (en wordt hier geteld). */}
-      {nood.slice(0, 3).map(m => {
-        const ehbo = m.soort === 'hulp-ehbo', c = ehbo ? MEDISCH : '#ff5f57';
+      {/* Hooguit drie balken; de rest staat in de lijst (en wordt hier geteld). Eerst wat niemand oppakte. */}
+      {nood.slice(0, 3).map(n => {
+        const ehbo = n.ehbo && !n.spoed, c = ehbo ? MEDISCH : '#ff5f57';
+        const kop = n.spoed && n.ehbo ? 'Spoed en EHBO' : ehbo ? 'EHBO gevraagd' : 'Spoed: hulp nodig';
+        const eerste = n.meldingen[n.meldingen.length - 1];
         return (
-          <button key={m.id} data-nood={m.id} onClick={() => zet('m', m.id)}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', border: 0, borderBottom: `2px solid ${c}`, background: ehbo ? 'rgba(92,200,255,.14)' : 'rgba(255,95,87,.16)', color: '#e6e9ec', cursor: 'pointer', textAlign: 'left', flex: 'none' }}>
-            <Icoon n={ehbo ? 'medical_services' : 'e911_emergency'} s={22} st={{ color: c }} />
-            <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: c }}>{ehbo ? 'EHBO gevraagd' : 'Spoed: hulp nodig'}</span>
-            <span style={{ flex: 1, fontSize: 14 }}>{m.door ?? 'Personeel'} · {waar(m)}{m.tekst && !['Met spoed hulp nodig', 'EHBO nodig'].includes(m.tekst) ? ' · ' + m.tekst : ''}</span>
-            <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#c3cad1' }}>{m.nummer} · {geleden(m.tijd, nu)}</span>
-          </button>
+          <div key={n.sleutel} data-nood={n.meldingen[0].id} data-nood-persoon={n.naam} data-opgepakt={n.opgepakt || undefined}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: n.opgepakt ? '4px 14px' : '8px 14px', borderBottom: `2px solid ${c}`, background: n.opgepakt ? 'rgba(255,255,255,.03)' : ehbo ? 'rgba(92,200,255,.14)' : 'rgba(255,95,87,.16)', color: '#e6e9ec', flex: 'none' }}>
+            <button onClick={() => zet('m', n.meldingen[0].id)} aria-label={`${kop}: ${n.naam}`}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left', padding: 0 }}>
+              <Icoon n={ehbo ? 'medical_services' : 'e911_emergency'} s={n.opgepakt ? 18 : 22} st={{ color: c }} />
+              <span style={{ font: `700 ${n.opgepakt ? 12 : 14}px 'Barlow Condensed',sans-serif`, letterSpacing: '.12em', textTransform: 'uppercase', color: c }}>{kop}</span>
+              <span style={{ flex: 1, minWidth: 0, fontSize: n.opgepakt ? 13 : 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {n.naam} · {n.waar}{n.extra ? ' · ' + n.extra : ''}{n.meldingen.length > 1 ? ` · ${n.meldingen.length}× gedrukt` : ''}
+              </span>
+              <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#c3cad1' }}>{n.meldingen.map(m => m.nummer).join(', ')} · {geleden(eerste.tijd, nu)}</span>
+            </button>
+            {n.opgepakt
+              ? <span data-opgepakt-door style={{ font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', padding: '3px 8px', border: `1px solid ${NEUTRAAL}`, color: NEUTRAAL, whiteSpace: 'nowrap' }}>Opgepakt · {n.opgepakt}</span>
+              : <button onClick={() => oppakken(n)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5, border: 0, background: c, color: '#0a0c0e', padding: '6px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                  <Icoon n="pan_tool" s={16} />Oppakken
+                </button>}
+          </div>
         );
       })}
       {nood.length > 3 && (
         <div role="alert" style={{ padding: '4px 14px', borderBottom: '2px solid #ff5f57', background: 'rgba(255,95,87,.16)', color: '#ff5f57', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 'none' }}>
-          Nog {nood.length - 3} hulpvragen die niemand heeft opgepakt: zie de lijst
+          Nog {nood.length - 3} {nood.length - 3 === 1 ? 'persoon' : 'personen'} met een open hulpvraag: zie de lijst
         </div>
       )}
+      {oppakFout && <div role="alert" style={{ padding: '4px 14px', color: '#ff5f57', fontSize: 13, flex: 'none' }}>Oppakken lukte niet: {oppakFout}</div>}
 
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '210px minmax(300px,1fr) minmax(0,1.6fr)' + (berOpen && projectId ? ' minmax(300px,380px)' : '') + (gesOpen && projectId ? ' minmax(300px,380px)' : ''), background: '#0a0c0e' }}>
         <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '10px 8px', borderRight: '1px solid #232a31', background: '#0d1013', minHeight: 0, overflowY: 'auto' }}>
@@ -301,6 +375,14 @@ export function Meldkamer() {
                 {label} <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e' }}>{lijst ? lijst.filter(f).length : '–'}</span>
               </button>
             ))}
+            <span style={{ flex: 1 }} />
+            {filter !== 'alle' && (
+              <button onClick={() => zet('volgorde', volgorde === 'belang' ? 'tijd' : null)} aria-label="Volgorde"
+                title={volgorde === 'belang' ? `Belangrijkst eerst: prioriteit, dan hoe vaak gemeld (${VEEL}× of meer staat een prioriteit hoger), dan wie het langst wacht` : 'Nieuwste eerst'}
+                style={{ display: 'flex', alignItems: 'center', gap: 3, border: 0, background: 'transparent', color: '#8a949e', padding: '4px 6px', cursor: 'pointer', fontSize: 12 }}>
+                <Icoon n={volgorde === 'belang' ? 'sort' : 'schedule'} s={15} />{volgorde === 'belang' ? 'Belangrijkst eerst' : 'Nieuwste eerst'}
+              </button>
+            )}
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             {lijst === null && !fout && <div style={{ padding: '16px 4px', fontSize: 13, color: '#8a949e' }}>Meldingen laden…</div>}
@@ -321,14 +403,22 @@ export function Meldkamer() {
                     <span style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.type}</span>
                     {m.bron === 'publiek' && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', padding: '1px 5px', background: '#c792ea', color: '#0a0c0e' }}>PUBLIEK</span>}
                     {m.bron === 'whatsapp' && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', padding: '1px 5px', background: '#c792ea', color: '#0a0c0e' }}>WHATSAPP</span>}
+                    {(m.aantal ?? 1) > 1 && (
+                      <span data-aantal={m.aantal} title={veel(m) ? `${m.aantal} meldingen over hetzelfde: staat hoger in de lijst` : `${m.aantal} meldingen over hetzelfde`}
+                        style={{ display: 'flex', alignItems: 'center', gap: 2, font: "700 11px 'JetBrains Mono',monospace", padding: '1px 5px', border: `1px solid ${veel(m) ? '#f2b33d' : '#5b646d'}`, color: veel(m) ? '#f2b33d' : '#c3cad1' }}>
+                        {veel(m) && <Icoon n="arrow_upward" s={12} />}{m.aantal}× gemeld
+                      </span>
+                    )}
                     {(m.ongelezen ?? 0) > 0 && <span data-ongelezen title="Nieuw bericht van de melder" style={{ display: 'flex', alignItems: 'center', gap: 2, font: "700 11px 'JetBrains Mono',monospace", padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e' }}><Icoon n="chat" s={12} />{m.ongelezen}</span>}
                     <span style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e' }}>{geleden(m.tijd, nu)}</span>
                   </div>
-                  <div style={{ fontSize: 12, color: '#8a949e' }}>{m.nummer} · {waar(m)}</div>
+                  <div style={{ fontSize: 12, color: '#8a949e' }}>
+                    {m.nummer} · {waar(m)} · <span style={{ color: m.categorieNaam ? '#c3cad1' : '#f2b33d' }}>{m.categorieNaam ?? 'Nog geen soort'}</span>
+                  </div>
                   <div style={{ fontSize: 13, color: '#c3cad1', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{m.tekst}</div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <span style={{ font: "600 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: RST[m.status] }}>{m.status}</span>
-                    <span style={{ fontSize: 11, color: '#6b757f' }}>{doorTekst(m)}</span>
+                    <span style={{ fontSize: 11, color: '#6b757f' }}>{doorTekst(m)}{m.kanaalNaam ? ` · via ${m.kanaalNaam.toLowerCase()}` : ''}{m.hoortBij ? ` · hoort bij ${m.hoortBij.nummer}` : ''}</span>
                   </div>
                 </button>
               );
@@ -339,7 +429,7 @@ export function Meldkamer() {
         <section style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid #232a31', background: '#0a0c0e', position: 'relative' }}>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {gekozen
-              ? <Detail key={gekozen} id={gekozen} ververs={verversDetail} naam={gebruiker?.naam ?? ''} opGewijzigd={laad} />
+              ? <Detail key={gekozen} id={gekozen} ververs={verversDetail} naam={gebruiker?.naam ?? ''} opGewijzigd={laad} opKies={id => zet('m', id)} />
               : (
                 <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#6b757f', padding: 40, textAlign: 'center' }}>
                   <Icoon n="touch_app" s={40} />
@@ -365,7 +455,7 @@ export function Meldkamer() {
 const sectiekop: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #232a31', paddingBottom: 6, marginBottom: 8 };
 const sectietitel: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 };
 
-function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: number; naam: string; opGewijzigd: () => void }) {
+function Detail({ id, ververs, naam, opGewijzigd, opKies }: { id: string; ververs: number; naam: string; opGewijzigd: () => void; opKies: (id: string) => void }) {
   const [r, setR] = useState<MeldingDetail | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [notitie, setNotitie] = useState('');
@@ -434,12 +524,20 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       incident: ['create_new_folder', '#f2b33d', `Omgezet naar ${String(l.details.nummer ?? 'incident')}`, l.door ?? ''],
       uitvraag: ['rate_review', '#f2b33d', 'Verslag gevraagd', l.door ?? ''],
       'uitvraag.antwoord': ['rate_review', '#4fd18b', 'Verslag ontvangen', l.door ?? ''],
+      soort: ['category', '#e6e9ec', 'Soort gewijzigd', `${l.door ?? ''}: ${String(l.details.van ?? 'geen')} → ${String(l.details.naar ?? '')}`],
+      samengevoegd: ['call_merge', '#8a949e', `Hoort bij ${String(l.details.nummer ?? '')}`, `${l.door ?? ''}${l.details.via ? ' · via ' + String(l.details.via) : ''}`],
+      erbij: ['call_merge', '#f2b33d', `${String(l.details.nummer ?? '')} erbij gevoegd${Number(l.details.mee) ? ` (met ${String(l.details.mee)} die daarbij hoorden)` : ''}`, l.door ?? ''],
+      losgemaakt: ['call_split', '#e6e9ec', `Losgemaakt van ${String(l.details.van ?? '')}`, l.door ?? ''],
+      eraf: ['call_split', '#8a949e', `${String(l.details.nummer ?? '')} losgemaakt`, l.door ?? ''],
+      prioriteit: ['priority_high', '#ff9f43', `Prioriteit ${String(l.details.van ?? '')} → ${String(l.details.naar ?? '')}`, `${l.door ?? ''}${l.details.door_melding ? ' · door ' + String(l.details.door_melding) : ''}`],
       'opdracht.persoon_ingetrokken': ['person_off', '#ff5f57', `${String(l.details.wie ?? '')} ingetrokken`,
         `Stond op: ${String(l.details.titel ?? '')}. Zet de opdracht opnieuw uit.`],
     };
     const [ic, c, label, sub] = map[l.actie] ?? ['info', '#8a949e', l.actie, l.door ?? ''];
     const ts = new Date(l.tijd).getTime();
-    return { ic, c, label, sub, time: tijd(l.tijd), rel: ts - start < 1000 ? '' : '+' + duur(ts - start) };
+    // Getikt op de telefoon en pas later binnen (slecht bereik): beide tijden, met seconden.
+    const tik = getiktBinnen(l.details.getikt, l.tijd);
+    return { ic, c, label, sub: tik ? `${sub}${sub ? ' · ' : ''}${tik}` : sub, tik: !!tik, time: tijdSec(l.tijd), rel: ts - start < 1000 ? '' : '+' + duur(ts - start) };
   });
   const eind = r.opgelost?.tijd ?? r.afgewezen?.tijd ?? null;
   const metrics: [string, string | null][] = [
@@ -481,10 +579,18 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
             </a>
           )}
         </div>
+        {r.bron === 'medewerker' && getiktBinnen(r.voorvalTijd, r.tijd) && (
+          <div data-getikt style={{ display: 'flex', alignItems: 'center', gap: 6, font: "600 13px 'JetBrains Mono',monospace", color: '#f2b33d' }}>
+            <Icoon n="schedule" s={16} />{getiktBinnen(r.voorvalTijd, r.tijd)!.replace('getikt', 'Getikt')}
+            <span style={{ fontFamily: 'Barlow, sans-serif', fontWeight: 400, color: '#8a949e' }}>(stond in de wachtrij van de telefoon)</span>
+          </div>
+        )}
         {r.bron === 'publiek' && r.voorvalTijd && Math.abs(new Date(r.voorvalTijd).getTime() - start) > 5 * 60_000 && (
           <div style={{ fontSize: 13, color: '#f2d64b' }}>Gebeurd: {wanneer(r.voorvalTijd)} (gemeld {wanneer(r.tijd)})</div>
         )}
+        <SoortRegel r={r} bezig={bezig} doe={doe} />
         <div style={{ fontSize: 16, lineHeight: 1.45, textWrap: 'pretty' } as CSSProperties}>{r.tekst}</div>
+        <Samenvoegen r={r} bezig={bezig} doe={doe} kies={opKies} />
         {r.fotoIds.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             {r.fotoIds.map(f => (
@@ -522,6 +628,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       </div>
 
       <div style={{ padding: '0 18px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        {/* Uitzetten bovenaan (audit punt 9: minder klikken en scrollen): dat is wat de centralist het eerst doet. */}
+        <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} />
+
         <div>
           <div style={sectiekop}>
             <span style={sectietitel}>Tijdlijn</span>
@@ -544,7 +653,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
           </div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {tl.map((e, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '44px 20px minmax(0,1fr) auto', gap: 8, alignItems: 'start', padding: '6px 0', borderBottom: '1px solid #161b20' }}>
+              <div key={i} data-tik={e.tik || undefined} style={{ display: 'grid', gridTemplateColumns: '62px 20px minmax(0,1fr) auto', gap: 8, alignItems: 'start', padding: '6px 0', borderBottom: '1px solid #161b20' }}>
                 <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#e6e9ec' }}>{e.time}</span>
                 <Icoon n={e.ic} s={17} st={{ color: e.c }} />
                 <span style={{ minWidth: 0 }}>
@@ -577,8 +686,6 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         )}
 
         {r.soort === 'hulp-sanitair' && open && <SanitairAntwoord bezig={bezig} antwoord={(ok, t) => doe(() => api.sanitair(r.id, ok, t))} />}
-
-        <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} />
 
         {open && (
           <div>
@@ -620,6 +727,81 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
           </div>
         )}
       </div>
+    </>
+  );
+}
+
+type Doe = (f: () => Promise<MeldingDetail>) => Promise<void>;
+
+/** Soort en kanaal (audit punt 4). Elke melding heeft een soort; zonder is goud. */
+function SoortRegel({ r, bezig, doe }: { r: MeldingDetail; bezig: boolean; doe: Doe }) {
+  const [keuze, setKeuze] = useState<{ sleutel: string; naam: string }[] | null>(null);
+  useEffect(() => { setKeuze(null); }, [r.id]);
+  const open = () => { if (!keuze) api.soorten(r.id).then(setKeuze).catch(() => setKeuze([])); };
+  return (
+    <div data-soort style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 13, color: '#c3cad1' }}>
+      <Icoon n="category" s={17} st={{ color: r.categorieNaam ? '#8a949e' : '#f2b33d' }} />
+      <span style={{ color: '#8a949e' }}>Soort</span>
+      <select aria-label="Soort" value={r.categorie ?? ''} disabled={bezig} onFocus={open} onMouseDown={open}
+        onChange={e => { if (e.target.value) doe(() => api.soortZetten(r.id, e.target.value)); }}
+        style={{ background: '#0a0c0e', border: `1px solid ${r.categorieNaam ? '#2c343c' : '#f2b33d'}`, color: r.categorieNaam ? '#e6e9ec' : '#f2b33d', padding: '4px 6px', fontSize: 13 }}>
+        {!r.categorie && <option value="">Nog geen soort: kies</option>}
+        {r.categorie && !keuze && <option value={r.categorie}>{r.categorieNaam ?? r.categorie}</option>}
+        {keuze?.map(s => <option key={s.sleutel} value={s.sleutel}>{s.naam}</option>)}
+      </select>
+      <span style={{ color: '#8a949e' }}>· via {r.kanaalNaam ? r.kanaalNaam.toLowerCase() : 'niet vastgelegd'}</span>
+    </div>
+  );
+}
+
+/** Samenvoegen (audit punt 3): dubbel gemeld hoort bij één melding. Hoort hij al
+ *  ergens bij: dat, met Losmaken. Is hij de hoofdmelding: wat erbij hoort. Anders,
+ *  als hij open is: voorstellen met de reden erbij, één klik. */
+function Samenvoegen({ r, bezig, doe, kies }: { r: MeldingDetail; bezig: boolean; doe: Doe; kies: (id: string) => void }) {
+  const [kand, setKand] = useState<(Melding & { redenen: string[] })[] | null>(null);
+  const open = r.status === 'Nieuw' || r.status === 'In behandeling';
+  useEffect(() => {
+    setKand(null);
+    if (open && !r.hoortBij) api.dubbel(r.id).then(setKand).catch(() => setKand([]));
+  }, [r.id, open, r.hoortBij, r.aantal]);
+  if (r.hoortBij) return (
+    <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: '1px solid #5b646d', fontSize: 13 }}>
+      <Icoon n="call_merge" s={18} st={{ color: '#8a949e' }} />
+      <span style={{ flex: 1 }}>Hoort bij <button onClick={() => kies(r.hoortBij!.id)} style={{ border: 0, background: 'transparent', color: '#f2b33d', padding: 0, cursor: 'pointer', fontSize: 13 }}>{r.hoortBij.nummer}</button>: telt daar mee, niet apart.</span>
+      <button disabled={bezig} onClick={() => doe(() => api.losmaken(r.id))}
+        style={{ border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '4px 9px', cursor: 'pointer', fontSize: 12 }}>Losmaken</button>
+    </div>
+  );
+  return (
+    <>
+      {(r.erbij?.length ?? 0) > 0 && (
+        <div aria-label="Erbij gemeld" role="region" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 10px', border: `1px solid ${(r.aantal ?? 1) >= VEEL ? '#f2b33d' : '#2c343c'}` }}>
+          <div style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: (r.aantal ?? 1) >= VEEL ? '#f2b33d' : '#8a949e' }}>
+            {r.aantal}× gemeld{(r.aantal ?? 1) >= VEEL ? ' · staat hoger in de lijst' : ''}
+          </div>
+          {r.erbij!.map(e => (
+            <button key={e.id} onClick={() => kies(e.id)} style={{ display: 'flex', gap: 8, border: 0, background: 'transparent', color: '#c3cad1', padding: 0, cursor: 'pointer', fontSize: 12, textAlign: 'left' }}>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e' }}>{e.nummer} · {tijdSec(e.tijd)}</span>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doorTekst(e)}{e.kanaalNaam ? ` · via ${e.kanaalNaam.toLowerCase()}` : ''} · {e.tekst}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {open && kand && kand.length > 0 && (
+        <div role="group" aria-label="Mogelijk dezelfde" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 12, color: '#8a949e' }}>Gaat dit over hetzelfde als een open melding? Dan hoort hij erbij en telt hij niet apart.</div>
+          {kand.slice(0, 3).map(k => (
+            <div key={k.id} data-kandidaat={k.nummer} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+              <button disabled={bezig} onClick={() => doe(() => api.hoortBij(r.id, k.id)).then(() => kies(k.id))}
+                style={{ display: 'flex', alignItems: 'center', gap: 4, border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '3px 8px', cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap' }}>
+                <Icoon n="call_merge" s={14} />Hoort bij {k.nummer}
+              </button>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#c3cad1' }}>{k.type} · {waar(k)} · {k.tekst}</span>
+              <span style={{ color: '#8a949e', whiteSpace: 'nowrap' }}>{k.redenen.join(' · ')}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -802,11 +984,23 @@ function HerkomstBlok({ r }: { r: MeldingDetail }) {
               <span style={{ color: '#c3cad1' }}>via {x.kanaal}{x.noot ? ` · ${x.noot}` : ''}</span>
             </div>
           ))}
+          {h?.keten && (
+            // Audit 22: de hashketen van het logboek. Gebroken = rood, en welke regel.
+            <div data-keten={h.keten.ok ? 'ok' : 'gebroken'} style={{ marginTop: 6, color: h.keten.ok ? '#8a949e' : '#ff5f57' }}>
+              {h.keten.ok
+                ? <>Logboek: {h.keten.lengte} regels, hashketen klopt · kop <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{h.keten.kop?.slice(0, 16)}…</span></>
+                : <>Logboek: hashketen GEBROKEN, {h.keten.fouten.map(f => `regel ${f.volgnr ?? f.id}: ${f.fout}`).join('; ')}</>}
+            </div>
+          )}
           {h && h.fotos.length > 0 && <div style={{ marginTop: 6, color: '#8a949e', font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>Foto's</div>}
           {h?.fotos.map(f => (
             <div key={f.id} data-herkomst-foto style={{ display: 'flex', flexDirection: 'column', gap: 2, borderTop: '1px solid #161b20', paddingTop: 4 }}>
               <span>{wanneer(f.tijd)} · {f.door} · {Math.round(f.grootte / 1024)} kB</span>
-              <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e', wordBreak: 'break-all' }}>sha256 {f.sha256 ?? 'onbekend'}</span>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e', wordBreak: 'break-all' }}>{f.origineel ? 'kopie ' : ''}sha256 {f.sha256 ?? 'onbekend'}</span>
+              {f.origineel
+                ? <span data-origineel style={{ fontFamily: "'JetBrains Mono',monospace", color: '#c3cad1', wordBreak: 'break-all' }}>origineel sha256 {f.origineel.sha256} · {Math.round(f.origineel.grootte / 1024)} kB</span>
+                : <span style={{ color: '#8a949e' }}>Origineel niet bewaard (alleen de verkleinde kopie).</span>}
+              {f.opname && <span data-opname>Opgenomen {new Date(f.opname).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam' })} · {f.opnameBron === 'exif' ? 'volgens de camera (EXIF)' : 'bestandstijd van het toestel'}</span>}
               <span style={{ color: '#8a949e' }}>{f.bekeken.length ? 'Bekeken door ' + f.bekeken.map(b => `${b.door ?? '?'} (${wanneer(b.tijd)})`).join(', ') : 'Nog door niemand bekeken.'}</span>
             </div>
           ))}

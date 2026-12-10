@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp
+from . import getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp
 
 
 @asynccontextmanager
@@ -22,6 +22,11 @@ async def levensduur(app: FastAPI):
     if gedraaid:
         print("migraties gedraaid:", ", ".join(gedraaid), flush=True)
     print("klanten:", ", ".join(klanten.synchroniseer()) or "geen", flush=True)
+    # Publieke meldingen van vóór de soort-indeling krijgen alsnog hun soort (soorten.py).
+    with db.pool().connection() as con:
+        from . import soorten
+        if n := soorten.vul_aan(con):
+            print("soort aangevuld bij", n, "publieke meldingen", flush=True)
     # Doorzetten naar de teamleider na de termijn: de server bepaalt het (08-…).
     stop = asyncio.Event()
     lus = asyncio.create_task(opdrachten.doorzet_lus(stop))
@@ -38,7 +43,10 @@ async def levensduur(app: FastAPI):
 
 
 app = FastAPI(title="SAK API", lifespan=levensduur, docs_url="/api/docs", openapi_url="/api/openapi.json")
+# Tiktijd van de telefoon (X-Getikt, X-Verstuurd): zie getikt.py.
+app.add_middleware(getikt.TiktijdMiddleware)
 app.include_router(auth.router)
+app.include_router(media.router)
 app.include_router(publiek.router)
 app.include_router(meldkamer.router)
 app.include_router(opdrachten.router)

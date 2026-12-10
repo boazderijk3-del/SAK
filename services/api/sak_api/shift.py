@@ -241,3 +241,56 @@ def correctie(sid: uuid.UUID, body: Correctie, request: Request, g: dict = Depen
         _audit(con, g["id"], "shift.gecorrigeerd", _ip(request), project=str(s["project_id"]), shift=str(sid),
                wie=str(s["gebruiker_id"]), wijzigingen=nieuw)
         return {"shifts": shifts_van(con, s["project_id"])}
+
+
+# ---------------------------------------------------------------- urenoverzicht (audit 19)
+
+def uren_van(con, pid) -> list[dict]:
+    """Per medewerker: aantal shifts en de gewerkte minuten van AFGESLOTEN shifts.
+
+    Voor het beveiligingsbedrijf (Boaz 10-12-2026: tarief of vast bedrag is hun
+    zaak), nooit voor de klant. Een shift die nog loopt of vergeten is, telt
+    niet mee in het totaal maar staat er apart bij: geen verzonnen uren
+    (CLAUDE.md, regel 5)."""
+    rijen = con.execute(
+        "select g.id, g.naam, max(p.rol) as rol, count(s.id) as shifts,"
+        " count(s.id) filter (where s.einde is not null) as af,"
+        " coalesce(sum(extract(epoch from s.einde - s.begin)) filter (where s.einde is not null), 0) as sec,"
+        " count(s.id) filter (where s.einde is null and not s.vergeten) as lopend,"
+        " count(s.id) filter (where s.einde is null and s.vergeten) as vergeten,"
+        " min(s.begin) as eerste, max(s.einde) as laatste"
+        " from sak.shift s join auth.gebruiker g on g.id = s.gebruiker_id"
+        " left join sak.personeel p on p.gebruiker_id = g.id and p.project_id = s.project_id"
+        " where s.project_id = %s group by g.id, g.naam order by g.naam", (pid,)).fetchall()
+    return [{"gebruikerId": str(r["id"]), "naam": r["naam"], "rol": r["rol"], "shifts": r["shifts"],
+             "afgesloten": r["af"], "minuten": round(float(r["sec"]) / 60), "lopend": r["lopend"],
+             "vergeten": r["vergeten"], "eerste": _iso(r["eerste"]), "laatste": _iso(r["laatste"])} for r in rijen]
+
+
+@router.get("/api/sak/beheer/{pid}/uren")
+def uren(pid: uuid.UUID, request: Request, g: dict = Depends(beheer_gebruiker)):
+    with pool().connection() as con:
+        _audit(con, g["id"], "uren.bekeken", _ip(request), project=str(pid))
+        return {"uren": uren_van(con, pid)}
+
+
+@router.get("/api/sak/beheer/{pid}/uren.csv")
+def uren_csv(pid: uuid.UUID, request: Request, g: dict = Depends(beheer_gebruiker)):
+    import csv
+    import io
+    from fastapi import Response
+    with pool().connection() as con:
+        p = con.execute("select naam from ssot.project where id = %s", (pid,)).fetchone()
+        if p is None:
+            raise HTTPException(404, {"fout": "Dit project bestaat niet."})
+        rijen = uren_van(con, pid)
+        _audit(con, g["id"], "uren.export", _ip(request), project=str(pid))
+    uit = io.StringIO()
+    w = csv.writer(uit, delimiter=";")
+    w.writerow(["naam", "rol", "shifts", "afgesloten", "uren", "minuten", "loopt nog", "vergeten af te sluiten", "eerste begin", "laatste einde"])
+    for r in rijen:
+        w.writerow([r["naam"], r["rol"] or "", r["shifts"], r["afgesloten"], f"{r['minuten'] / 60:.2f}".replace(".", ","),
+                    r["minuten"], r["lopend"], r["vergeten"], r["eerste"] or "", r["laatste"] or ""])
+    naam = f"uren-{p['naam'].lower().replace(' ', '-')}.csv"
+    return Response("﻿" + uit.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{naam}"'})
