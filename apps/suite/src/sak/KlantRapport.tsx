@@ -4,6 +4,7 @@
 // Dezelfde pagina voor de klant (/klant/rapport) en voor de meldkamer om na te
 // lezen (/sak/klantrapport). Alleen tellingen en vastgelegde tijden (regel 5).
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Vingerafdruk, type VA } from './Vingerafdruk';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ApiFout } from './api';
 
@@ -13,6 +14,7 @@ type KMelding = {
   overgedragen: { aan: string | null; tijd: string } | null;
 };
 type KR = {
+  vingerafdruk?: VA;
   project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string>; beveiliging: string | null };
   gemaakt: string;
   samenvatting: {
@@ -141,6 +143,7 @@ export function KlantRapport() {
             rijen={r.meldingen.map(m => [m.nummer, t(m.tijd), m.medisch ? `${m.type} (medisch)` : m.type, m.categorie ?? '–', m.locatie || '–', m.status, m.afloop ?? '–',
               m.afhandelMinuten !== null ? `${m.afhandelMinuten} min` : '–'])} />
         </Sectie>
+        <Vingerafdruk v={r.vingerafdruk} />
       </main>
     </div>
   );

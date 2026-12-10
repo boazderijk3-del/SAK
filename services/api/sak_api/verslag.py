@@ -181,14 +181,22 @@ def herkomst(mid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker))
             regels.append({"tijd": l["tijd"].isoformat(), "wat": l["actie"], "kanaal": k or "Meldkamer",
                            "door": l["naam"] or "systeem", "details": d})
         fotos = []
-        for f in con.execute("select md.id, md.mime, md.aangemaakt, md.sha256, length(md.data) as grootte, g.naam"
-                             " from sak.media md left join auth.gebruiker g on g.id = md.door"
-                             " where md.id = any(%s) order by md.aangemaakt", (m["foto_ids"],)).fetchall():
+        # Foto's bij de melding én bij de verslagen van medewerkers, met het origineel (audit 12).
+        ids = list(m["foto_ids"]) + [f for v in con.execute("select foto_ids from sak.verslag where melding_id = %s",
+                                                               (mid,)).fetchall() for f in v["foto_ids"]]
+        for f in con.execute("select md.id, md.mime, md.aangemaakt, md.sha256, length(md.data) as grootte, g.naam,"
+                             " md.opname, md.opname_bron, o.sha256 as o_sha256, length(o.data) as o_grootte, o.mime as o_mime"
+                             " from sak.media md left join sak.media o on o.id = md.origineel_id"
+                             " left join auth.gebruiker g on g.id = coalesce(md.door, o.door)"
+                             " where md.id = any(%s) order by md.aangemaakt", (ids,)).fetchall():
             bekeken = con.execute("select a.tijd, g.naam from audit.log a left join auth.gebruiker g on g.id = a.gebruiker_id"
                                   " where a.actie = 'melding.foto_bekeken' and a.details->>'foto' = %s order by a.tijd",
                                   (str(f["id"]),)).fetchall()
             fotos.append({"id": str(f["id"]), "tijd": f["aangemaakt"].isoformat(), "mime": f["mime"],
                           "grootte": f["grootte"], "sha256": f["sha256"],
+                          "origineel": {"sha256": f["o_sha256"], "grootte": f["o_grootte"], "mime": f["o_mime"]}
+                          if f["o_sha256"] else None,
+                          "opname": f["opname"].isoformat() if f["opname"] else None, "opnameBron": f["opname_bron"],
                           "door": f["naam"] or ("melder (meldpagina)" if m["bron"] == "publiek" else "onbekend"),
                           "bekeken": [{"tijd": b["tijd"].isoformat(), "door": b["naam"]} for b in bekeken]})
         _audit(con, g["id"], "melding.herkomst_bekeken", _ip(request), melding=str(mid))

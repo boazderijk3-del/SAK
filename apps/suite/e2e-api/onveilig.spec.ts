@@ -54,6 +54,7 @@ test('onveilige situaties: vastleggen aan wie, uitdraai, ontvangst en terugzien'
   await expect(kop).toContainText('Laten oplossen door de organisatie');
   await expect(page.getByRole('region', { name: 'Steeds dezelfde plek' })).toContainText(`Trap ${k}`);
   await expect(page.locator('body')).not.toContainText('0612345678');
+  await expect(page.locator('footer[data-vingerafdruk]')).toContainText(/overdracht onveilige situaties · SAK versie .+sha256 [0-9a-f]{64}/);
   await page.getByLabel('Notitie bij ontvangst').fill('getekend op papier');
   await page.getByRole('button', { name: 'Ontvangst vastleggen' }).click();
   await expect(page.locator('[data-ontvangst]')).toContainText('Bevestigd op');

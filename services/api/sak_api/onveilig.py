@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from .anonimiseren import schoon
 from .auth import _audit, _ip
 from .dashboard import _project
+from . import vingerafdruk
 from .db import pool
 from .meldkamer import _log, sak_gebruiker
 
@@ -181,8 +182,9 @@ def uitdraai(oid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker))
         r = con.execute(f"{VELDEN} where o.id = %s", (oid,)).fetchone()
         if not r:
             raise HTTPException(404, {"fout": "Deze overdracht bestaat niet."})
-        _audit(con, g["id"], "onveilig.uitdraai_bekeken", _ip(request), overdracht=str(oid))
-    return {**_kort(r), "inhoud": r["inhoud"]}
+        u = vingerafdruk.stempel({**_kort(r), "inhoud": r["inhoud"]}, "overdracht onveilige situaties")
+        _audit(con, g["id"], "onveilig.uitdraai_bekeken", _ip(request), overdracht=str(oid), sha256=u["vingerafdruk"]["sha256"])
+    return u
 
 
 class Ontvangen(BaseModel):

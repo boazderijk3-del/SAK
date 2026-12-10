@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import getikt, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp
+from . import getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp
 
 
 @asynccontextmanager
@@ -46,6 +46,7 @@ app = FastAPI(title="SAK API", lifespan=levensduur, docs_url="/api/docs", openap
 # Tiktijd van de telefoon (X-Getikt, X-Verstuurd): zie getikt.py.
 app.add_middleware(getikt.TiktijdMiddleware)
 app.include_router(auth.router)
+app.include_router(media.router)
 app.include_router(publiek.router)
 app.include_router(meldkamer.router)
 app.include_router(opdrachten.router)

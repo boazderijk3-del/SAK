@@ -140,8 +140,31 @@ export const mobielInc = {
     vraag<Voorwerp>('/api/mobiel/gevonden', zend('POST', b)),
 };
 
-/** Een foto van het toestel, verkleind tot hoogstens 1600 px als jpeg (onder de 3 MB van de server). */
-export async function fotoNaarData(bestand: File, max = 1600): Promise<string> {
+/** Audit 12: het onveranderde origineel eerst naar de server (eigen sha256, EXIF-opnametijd).
+ *  Lukt dat niet (geen bereik, te groot), dan null: de foto gaat dan zonder, en de herkomst zegt dat. */
+async function bewaarOrigineel(bestand: File): Promise<string | null> {
+  try {
+    const r = await fetch('/api/media/origineel', {
+      method: 'POST', credentials: 'same-origin', body: bestand,
+      headers: { 'content-type': 'application/octet-stream', ...(bestand.lastModified ? { 'x-bestandstijd': new Date(bestand.lastModified).toISOString() } : {}) },
+    });
+    return r.ok ? ((await r.json()) as { id: string }).id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Een foto van het toestel, verkleind tot hoogstens 1600 px als jpeg (onder de 3 MB van de server).
+ *  Met origineel: true wordt ook het origineel bewaard, en draagt de data-URL zijn id
+ *  (data:image/jpeg;origineel=<id>;base64,…). */
+export async function fotoNaarData(bestand: File, max = 1600, opties: { origineel?: boolean } = {}): Promise<string> {
+  const orig = opties.origineel ? bewaarOrigineel(bestand) : Promise.resolve(null);
+  const kopie = await verklein(bestand, max);
+  const id = await orig;
+  return id ? kopie.replace(/^data:image\/jpeg;/, `data:image/jpeg;origineel=${id};`) : kopie;
+}
+
+async function verklein(bestand: File, max: number): Promise<string> {
   const url = URL.createObjectURL(bestand);
   try {
     const img = await new Promise<HTMLImageElement>((ok, mis) => {

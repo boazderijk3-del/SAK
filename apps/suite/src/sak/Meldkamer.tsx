@@ -988,7 +988,11 @@ function HerkomstBlok({ r }: { r: MeldingDetail }) {
           {h?.fotos.map(f => (
             <div key={f.id} data-herkomst-foto style={{ display: 'flex', flexDirection: 'column', gap: 2, borderTop: '1px solid #161b20', paddingTop: 4 }}>
               <span>{wanneer(f.tijd)} · {f.door} · {Math.round(f.grootte / 1024)} kB</span>
-              <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e', wordBreak: 'break-all' }}>sha256 {f.sha256 ?? 'onbekend'}</span>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e', wordBreak: 'break-all' }}>{f.origineel ? 'kopie ' : ''}sha256 {f.sha256 ?? 'onbekend'}</span>
+              {f.origineel
+                ? <span data-origineel style={{ fontFamily: "'JetBrains Mono',monospace", color: '#c3cad1', wordBreak: 'break-all' }}>origineel sha256 {f.origineel.sha256} · {Math.round(f.origineel.grootte / 1024)} kB</span>
+                : <span style={{ color: '#8a949e' }}>Origineel niet bewaard (alleen de verkleinde kopie).</span>}
+              {f.opname && <span data-opname>Opgenomen {new Date(f.opname).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam' })} · {f.opnameBron === 'exif' ? 'volgens de camera (EXIF)' : 'bestandstijd van het toestel'}</span>}
               <span style={{ color: '#8a949e' }}>{f.bekeken.length ? 'Bekeken door ' + f.bekeken.map(b => `${b.door ?? '?'} (${wanneer(b.tijd)})`).join(', ') : 'Nog door niemand bekeken.'}</span>
             </div>
           ))}

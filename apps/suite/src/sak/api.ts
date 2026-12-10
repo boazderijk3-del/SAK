@@ -40,7 +40,8 @@ export type Verslag = {
 };
 export type Herkomst = {
   regels: { tijd: string; wat: string; kanaal: string; door: string; noot?: string; details?: Record<string, unknown> }[];
-  fotos: { id: string; tijd: string; mime: string; grootte: number; sha256: string | null; door: string; bekeken: { tijd: string; door: string | null }[] }[];
+  fotos: { id: string; tijd: string; mime: string; grootte: number; sha256: string | null; door: string;
+    origineel: { sha256: string; grootte: number; mime: string } | null; opname: string | null; opnameBron: 'exif' | 'bestand' | null; bekeken: { tijd: string; door: string | null }[] }[];
   via: string[];
 };
 export type OpdrachtStatus = 'Uitgezet' | 'Ontvangen' | 'Onderweg' | 'Ter plaatse' | 'Afgerond' | 'Ingetrokken';

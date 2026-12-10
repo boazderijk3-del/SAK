@@ -9,6 +9,7 @@
 //
 // Geen namen van melders, geen telefoonnummers (de API schoont), geen score.
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { Vingerafdruk, type VA } from './Vingerafdruk';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiFout } from './api';
 import { Leeg, Sectie, Tabel, t } from './Rapport';
@@ -26,6 +27,7 @@ type Overdracht = {
   ontvangen: string | null; ontvangenDoor: string | null; ontvangenNotitie: string;
 };
 type Uitdraai = Overdracht & {
+  vingerafdruk?: VA;
   inhoud: {
     project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string> };
     dienst: { naam: string; geopend: string; gesloten: string | null } | null;
@@ -308,6 +310,7 @@ function UitdraaiPagina({ id }: { id: string }) {
             {fout && <span role="alert" style={{ color: '#c0362c', fontSize: 13 }}>{fout}</span>}
           </form>
         )}
+        <Vingerafdruk v={u.vingerafdruk} />
       </main>
     </div>
   );

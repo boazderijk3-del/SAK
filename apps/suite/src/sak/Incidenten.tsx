@@ -33,7 +33,7 @@ function Sectie({ titel, rechts, children }: { titel: string; rechts?: ReactNode
 }
 
 async function fotos(lijst: FileList | null): Promise<string[]> {
-  return Promise.all(Array.from(lijst ?? []).slice(0, 6).map(f => fotoNaarData(f)));
+  return Promise.all(Array.from(lijst ?? []).slice(0, 6).map(f => fotoNaarData(f, 1600, { origineel: true })));
 }
 
 export function Incidenten() {

@@ -65,7 +65,13 @@ def schoon(tekst: str, namen: list[str] = ()) -> str:
 def _media_weg(con, ids) -> None:
     ids = [i for i in ids if i]
     if ids:
+        # Het origineel (audit 12) gaat met de kopie mee.
+        orig = [r["origineel_id"] for r in con.execute(
+            "select origineel_id from sak.media where id = any(%s) and origineel_id is not null", (ids,)).fetchall()]
         con.execute("delete from sak.media where id = any(%s) and not publiek", (ids,))
+        if orig:
+            con.execute("delete from sak.media where id = any(%s) and origineel"
+                        " and not exists (select 1 from sak.media k where k.origineel_id = sak.media.id)", (orig,))
 
 
 # Een sanctie die nog loopt (of een royement) houdt de persoon en zijn incidenten vast:

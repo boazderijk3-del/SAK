@@ -34,7 +34,7 @@ export function FotoKnop({ fotos, setFotos, setFout, max = 6, tekst = "Foto's" }
         onChange={async e => {
           const lijst = Array.from(e.target.files ?? []).slice(0, max - fotos.length);
           e.target.value = '';
-          try { setFotos([...fotos, ...(await Promise.all(lijst.map(f => fotoNaarData(f))))]); setFout(null); }
+          try { setFotos([...fotos, ...(await Promise.all(lijst.map(f => fotoNaarData(f, 1600, { origineel: true }))))]); setFout(null); }
           catch (x) { setFout((x as Error).message); }
         }} />
       <button type="button" disabled={fotos.length >= max} onClick={() => ref.current?.click()}

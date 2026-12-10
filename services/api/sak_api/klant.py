@@ -30,6 +30,7 @@ from .anonimiseren import schoon
 from .auth import _audit, _ip, huidige_gebruiker, ph
 from .dashboard import _project, dashboard as _dashboard
 from . import soorten
+from . import vingerafdruk
 from .db import pool
 from .meldkamer import sak_gebruiker, sak_rol
 from .opdrachtgevers import beheerder
@@ -208,8 +209,8 @@ def klantrapport(con, pid) -> dict:
 def rapport_klant(pid: uuid.UUID, request: Request, g: dict = Depends(klant_gebruiker)):
     with pool().connection() as con:
         _mag(con, g, pid)
-        r = klantrapport(con, pid)
-        _audit(con, g["id"], "klantrapport.bekeken", _ip(request), project=str(pid))
+        r = vingerafdruk.stempel(klantrapport(con, pid), "klantrapport")
+        _audit(con, g["id"], "klantrapport.bekeken", _ip(request), project=str(pid), sha256=r["vingerafdruk"]["sha256"])
     return r
 
 
@@ -217,8 +218,8 @@ def rapport_klant(pid: uuid.UUID, request: Request, g: dict = Depends(klant_gebr
 def rapport_meldkamer(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
     """Dezelfde versie als de klant ziet, om na te lezen voordat hij gaat."""
     with pool().connection() as con:
-        r = klantrapport(con, pid)
-        _audit(con, g["id"], "klantrapport.bekeken", _ip(request), project=str(pid))
+        r = vingerafdruk.stempel(klantrapport(con, pid), "klantrapport")
+        _audit(con, g["id"], "klantrapport.bekeken", _ip(request), project=str(pid), sha256=r["vingerafdruk"]["sha256"])
     return r
 
 

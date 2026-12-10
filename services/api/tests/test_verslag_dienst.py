@@ -131,7 +131,17 @@ def test_dienst_openen_sluiten_en_het_rapport_blijft_zoals_het_was(opzet):
     with psycopg.connect(os.environ["DATABASE_URL"]) as c:
         c.execute("update sak.melding set tijd = now() - interval '500 days' where id = %s", (mid,))
     anonimiseren.draai()
-    assert mk.get(f"/api/sak/diensten/{did}/rapport").json() == vast
+    na = mk.get(f"/api/sak/diensten/{did}/rapport").json()
+    assert {k: v for k, v in na.items() if k != "vingerafdruk"} == {k: v for k, v in vast.items() if k != "vingerafdruk"}
+    # Audit 13: hash en versie onder het rapport; vastgelegd = elke keer dezelfde hash, en hij staat in het auditlog.
+    va = vast["vingerafdruk"]
+    assert len(va["sha256"]) == 64 and va["versie"] and va["soort"] == "dienstrapport"
+    assert na["vingerafdruk"]["sha256"] == va["sha256"]
+    from sak_api import vingerafdruk
+    assert vingerafdruk.sha256({k: v for k, v in vast.items() if k != "vingerafdruk"}) == va["sha256"]
+    with psycopg.connect(os.environ["DATABASE_URL"]) as c:
+        assert c.execute("select 1 from audit.log where actie = 'rapport.bekeken' and details->>'sha256' = %s",
+                         (va["sha256"],)).fetchone()
     assert opzet["jan"].get(f"/api/sak/beheer/{pid}/diensten").status_code == 403
 
 

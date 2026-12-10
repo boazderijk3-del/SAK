@@ -168,3 +168,14 @@ tegen een map op schijf. Geen sleutels nodig om te kunnen bouwen.
 | 3 | vóór M3 | `phylax-bewijs` met governance-slot, termijn uit `bewaartermijn` |
 | 4 | vóór echte gegevens | betaald plan, eigen `pg_dump`, verwerkersovereenkomsten |
 | 5 | bij het tweede API-proces | Redis voor de levende stand |
+
+## Originelen van foto's (audit 12, 10-12-2026)
+
+De app verkleint een foto tot 1600 px. Sinds audit 12 gaat eerst het
+onveranderde origineel naar `POST /api/media/origineel` (tot 15 MB, ook HEIC):
+eigen sha256, opnametijd uit de EXIF of anders de bestandstijd van het toestel
+(`opname_bron` zegt welke). De verkleinde kopie wijst ernaar via
+`sak.media.origineel_id`. Alleen foto's van de beveiliging; de publieke
+meldpagina stuurt geen originelen (daar zit vaak de GPS van de melder in).
+Let op de ruimte: een origineel is 3 tot 10 MB, de database op Render is klein.
+Anonimiseren neemt het origineel mee met de kopie.

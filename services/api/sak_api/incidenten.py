@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 
 from . import opslag
 from .auth import _audit, _ip
+from . import vingerafdruk
 from .db import pool
 from .meldkamer import _log as _melding_log, sak_gebruiker
 from .opdrachten import _leden, personeel_gebruiker
@@ -279,7 +280,7 @@ def _foto_bytes(fotos: list[str]) -> list[bytes]:
 
 def _bewaar(con, fotos: list[str]) -> list[uuid.UUID]:
     try:
-        return [opslag.bewaar(con, b) for b in _foto_bytes(fotos)]
+        return [opslag.bewaar(con, b, origineel=opslag.origineel_uit(f)) for f, b in zip(fotos, _foto_bytes(fotos))]
     except ValueError:
         raise HTTPException(422, {"fout": "Een foto kon niet worden gelezen (jpeg, png of webp, tot 3 MB)."})
 
@@ -605,7 +606,7 @@ def persoon_foto(pid: uuid.UUID, body: PersoonFoto, request: Request, g: dict = 
             i = _incident_rij(con, body.incident)
             project = con.execute("select naam from ssot.project where id = %s", (i["project_id"],)).fetchone()["naam"]
         try:
-            fid = opslag.bewaar(con, data)
+            fid = opslag.bewaar(con, data, origineel=opslag.origineel_uit(body.foto))
         except ValueError:
             raise HTTPException(422, {"fout": "Een foto kon niet worden gelezen (jpeg, png of webp, tot 3 MB)."})
         meta = {"tijd": datetime.now(timezone.utc).isoformat(), "door": g["naam"], "doorId": str(g["id"]),
@@ -755,6 +756,8 @@ def export(iid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
                         " left join sak.thema t on t.opdrachtgever_id = o.id where p.id = %s", (r["project_id"],)).fetchone()
         d["project"] = {"naam": p["naam"], "opdrachtgever": p["onaam"], "beveiliging": p["beveiliging"]}
         d["geexporteerd"] = {"door": g["naam"], "tijd": datetime.now(timezone.utc).isoformat()}
+        d = vingerafdruk.stempel(d, "incidentrapport")
+        _audit(con, g["id"], "incident.export.vingerafdruk", _ip(request), incident=str(iid), sha256=d["vingerafdruk"]["sha256"])
         return d
 
 

@@ -5,6 +5,7 @@
 // Alles komt uit /api/sak/rapport: tellingen zijn tellingen, tijden zijn
 // vastgelegde tijden. Geen score, geen oordeel (CLAUDE.md, regel 5).
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Vingerafdruk, type VA } from './Vingerafdruk';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiFout, type MeldingDetail, type Bericht } from './api';
 
@@ -19,6 +20,7 @@ type RPersoon = {
     vergeten: boolean; minuten: number | null; correcties: { naam: string; veld: string; oud: string | null; nieuw: string; reden: string }[] }[];
 };
 type R = {
+  vingerafdruk?: VA;
   project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string>; beveiliging: string | null };
   gemaakt: { tijd: string; door: string };
   dienst?: { id: string; naam: string; geopend: string; gesloten: string | null; geslotenDoor?: string;
@@ -285,6 +287,7 @@ export function Rapport() {
           <Tabel kop={['Tijd', 'Wie', 'Wat', 'Details']} leeg="Nog niets gebeurd."
             rijen={r.tijdlijn.map(x => [t(x.tijd), x.wie ?? '–', x.wat.replace(/: ([a-z_.]+)$/, (_, a) => ': ' + (ACTIE[a] ?? a)), details(x.details)])} />
         </Sectie>
+        <Vingerafdruk v={r.vingerafdruk} />
       </main>
     </div>
   );

@@ -16,6 +16,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
 from .auth import _audit, _ip
+from . import vingerafdruk
 from .db import pool
 from .personeelsbeheer import beheer_gebruiker
 from .rapport import bouw
@@ -149,5 +150,7 @@ def dienst_rapport(did: uuid.UUID, request: Request, g: dict = Depends(beheer_ge
         else:
             r = bouw(con, d["project_id"], g, van=d["geopend"],
                      dienst={"id": str(did), "naam": d["naam"], "geopend": d["geopend"].isoformat(), "gesloten": None})
-        _audit(con, g["id"], "rapport.bekeken", _ip(request), project=str(d["project_id"]), dienst=str(did))
+        r = vingerafdruk.stempel(r, "dienstrapport" if d["rapport"] is not None else "dienstrapport (live)")
+        _audit(con, g["id"], "rapport.bekeken", _ip(request), project=str(d["project_id"]), dienst=str(did),
+               sha256=r["vingerafdruk"]["sha256"])
     return r

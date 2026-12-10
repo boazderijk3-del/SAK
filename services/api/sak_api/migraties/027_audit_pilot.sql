@@ -22,3 +22,10 @@ alter table sak.melding add constraint melding_status_check
 alter table sak.melding add constraint melding_samengevoegd_check
   check ((status = 'Samengevoegd') = (hoort_bij is not null) and hoort_bij is distinct from id);
 create index melding_hoort_bij on sak.melding (hoort_bij) where hoort_bij is not null;
+
+-- Audit 12: het origineel van een foto bewaren, met zijn eigen vingerafdruk en de
+-- opnametijd. De verkleinde kopie (voor het scherm) wijst naar het origineel.
+alter table sak.media add column origineel boolean not null default false;
+alter table sak.media add column origineel_id uuid references sak.media(id);
+alter table sak.media add column opname timestamptz;
+alter table sak.media add column opname_bron text check (opname_bron in ('exif', 'bestand'));
