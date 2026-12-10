@@ -21,7 +21,10 @@ type RPersoon = {
 type R = {
   project: { id: string; naam: string; opdrachtgever: string; info: Record<string, string>; beveiliging: string | null };
   gemaakt: { tijd: string; door: string };
-  dienst?: { id: string; naam: string; geopend: string; gesloten: string | null; geslotenDoor?: string } | null;
+  dienst?: { id: string; naam: string; geopend: string; gesloten: string | null; geslotenDoor?: string;
+    openBijSluiten?: { reden: string; meldingen: { id: string; nummer: string; type: string; locatie: string; status: string }[];
+      shifts: { id: string; naam: string; begin: string }[]; materiaal: { soort: string; code: string; aan: string }[];
+      uitvragen: { id: string; aan: string; over: string }[] } } | null;
   meldingen: RMelding[]; personeel: RPersoon[];
   materiaal: {
     uitgiftes: { soort: string; code: string; aan: string; uitgegeven: string; uitgegevenDoor: string; ingenomen: string | null; ingenomenDoor: string | null; staatBijInname: string | null }[];
@@ -134,6 +137,17 @@ export function Rapport() {
           </div>
         )}
         <div style={{ fontSize: 12, color: '#5b646d', marginTop: 2 }}>Samengesteld op {t(r.gemaakt.tijd)} door {r.gemaakt.door}. Alle tijden zoals vastgelegd in SAK.</div>
+        {r.dienst?.openBijSluiten && (
+          <div data-open-bij-sluiten className="blok" style={{ border: `2px solid ${GOUD}`, padding: '8px 12px', marginTop: 10, fontSize: 13 }}>
+            <strong>Open bij het sluiten van de dienst</strong> · reden: {r.dienst.openBijSluiten.reden}
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {r.dienst.openBijSluiten.meldingen.map(m => <li key={m.id}>{m.nummer} · {m.type} · {m.locatie || 'plek onbekend'} · {m.status}</li>)}
+              {r.dienst.openBijSluiten.shifts.map(x => <li key={x.id}>{x.naam}: nog in dienst sinds {t(x.begin)}</li>)}
+              {r.dienst.openBijSluiten.materiaal.map((x, i) => <li key={i}>{x.soort} {x.code} nog bij {x.aan}</li>)}
+              {r.dienst.openBijSluiten.uitvragen.map(x => <li key={x.id}>Verslag van {x.aan} over {x.over} nog niet binnen</li>)}
+            </ul>
+          </div>
+        )}
 
         <Sectie n={1} titel="Samenvatting" id="samenvatting">
           <Tabel kop={['', 'Aantal']} leeg="" rijen={[

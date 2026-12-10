@@ -574,6 +574,112 @@ function Oefening({ pid }: { pid: string }) {
   );
 }
 
+type OpenPunten = {
+  meldingen: { id: string; nummer: string; type: string; locatie: string; status: string; tijd: string; soort: string; opdrachten: number }[];
+  shifts: { id: string; naam: string; begin: string }[];
+  materiaal: { soort: string; code: string; aan: string; sinds: string }[];
+  uitvragen: { id: string; aan: string; vraag: string; tijd: string; over: string }[];
+  aantal: number;
+};
+
+/** Einde dienst (audit punt 5, Boaz 10-12-2026): alles wat nog open staat langslopen
+ *  en afsluiten vóór het dienstrapport wordt vastgelegd. Niets gaat stil dicht: een
+ *  melding sluit je met een afloop, een shift met Einde shift; wat bewust open blijft,
+ *  staat met de reden in het rapport. */
+function Langslopen({ did, pid, sluit, annuleer }: {
+  did: string; pid: string; sluit: (b: { openLaten: boolean; reden: string }) => Promise<void>; annuleer: () => void;
+}) {
+  const [o, setO] = useState<OpenPunten | null>(null);
+  const [keuzes, setKeuzes] = useState<{ sleutel: string; naam: string }[]>([]);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [reden, setReden] = useState('');
+  const laad = useCallback(() => {
+    fetch(`/api/sak/diensten/${did}/open`, { credentials: 'same-origin' })
+      .then(async r => { if (!r.ok) throw new Error(`Fout ${r.status}`); setO(await r.json()); setFout(null); })
+      .catch(e => setFout(`Open punten konden niet worden geladen (${(e as Error).message}). Sluiten kan pas als ze er zijn.`));
+  }, [did]);
+  useEffect(() => { laad(); api.afloop().then(setKeuzes).catch(() => {}); }, [laad]);
+  const doe = async (f: () => Promise<unknown>) => {
+    setBezig(true);
+    try { await f(); } catch (e) { setFout((e as ApiFout).message ?? 'Mislukt'); }
+    finally { setBezig(false); laad(); }
+  };
+  const post = (pad: string) => fetch(pad, { method: 'POST', credentials: 'same-origin' }).then(r => { if (!r.ok) throw new ApiFout(r.status, `Fout ${r.status}`); });
+  const kopje = (t: string, n: number) => (
+    <div style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: n ? '#f2b33d' : '#4fd18b', marginTop: 8 }}>
+      {t} · {n ? `${n} open` : 'niets open'}
+    </div>
+  );
+  return (
+    <div role="region" aria-label="Langslopen" style={{ border: '1px solid #f2b33d', padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Einde dienst: langslopen</span>
+        <button onClick={annuleer} style={knop()}>Terug</button>
+      </div>
+      {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
+      {!o && !fout && <div style={{ fontSize: 13, color: '#8a949e' }}>Open punten laden…</div>}
+      {o && (
+        <>
+          {kopje('Meldingen', o.meldingen.length)}
+          {o.meldingen.map(m => (
+            <div key={m.id} data-open-melding={m.nummer} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 13, padding: '4px 0', borderBottom: '1px solid #1a2026' }}>
+              <Link to={`/sak/meldkamer?project=${pid}&m=${m.id}`} style={{ color: '#f2b33d', fontFamily: "'JetBrains Mono',monospace" }}>{m.nummer}</Link>
+              <span style={{ flex: '1 1 200px' }}>{m.type} · {m.locatie || 'plek onbekend'} · {m.status}{m.opdrachten ? ` · ${m.opdrachten} opdracht(en) lopen nog` : ''}</span>
+              {keuzes.map(k => (
+                <button key={k.sleutel} disabled={bezig} onClick={() => doe(() => api.oplossen(m.id, '', k.sleutel))}
+                  style={{ ...knop(), padding: '3px 7px', fontSize: 11 }}>{k.naam}</button>
+              ))}
+            </div>
+          ))}
+          {kopje('Mensen nog in dienst', o.shifts.length)}
+          {o.shifts.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              {o.shifts.map(s => (
+                <button key={s.id} disabled={bezig} onClick={() => doe(() => post(`/api/sak/shifts/${s.id}/einde`))} style={{ ...knop(), fontSize: 12 }}>
+                  Einde shift: {s.naam} (sinds {tijd(s.begin)})
+                </button>
+              ))}
+              {o.shifts.length > 1 && (
+                <button disabled={bezig} onClick={() => doe(async () => { for (const s of o.shifts) await post(`/api/sak/shifts/${s.id}/einde`); })}
+                  style={{ ...knop(true), fontSize: 12 }}>Iedereen uit dienst</button>
+              )}
+            </div>
+          )}
+          {kopje('Materiaal nog uitgegeven', o.materiaal.length)}
+          {o.materiaal.map((m, i) => (
+            <div key={i} style={{ fontSize: 13 }}>{m.soort} {m.code} · bij {m.aan} sinds {tijd(m.sinds)}</div>
+          ))}
+          {o.materiaal.length > 0 && <Link to={`/sak/materiaal?project=${pid}`} style={{ color: '#f2b33d', fontSize: 13 }}>Innemen in Materiaal</Link>}
+          {kopje('Verslagen nog niet binnen', o.uitvragen.length)}
+          {o.uitvragen.map(u => (
+            <div key={u.id} style={{ fontSize: 13 }}>{u.over} · gevraagd aan {u.aan} om {tijd(u.tijd)}{u.vraag ? `: ${u.vraag}` : ''}</div>
+          ))}
+          <div style={{ borderTop: '1px solid #232a31', marginTop: 8, paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {o.aantal === 0 ? (
+              <button disabled={bezig} onClick={() => sluit({ openLaten: false, reden: '' })} style={{ ...knop(true), alignSelf: 'flex-start' }}>
+                Alles is langsgelopen: dienst sluiten en rapport vastleggen
+              </button>
+            ) : (
+              <>
+                <div style={{ fontSize: 13, color: '#f2b33d' }}>Er staan nog {o.aantal} punten open. Sluit ze hierboven, of leg vast waarom ze open blijven: dat komt in het rapport.</div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input aria-label="Waarom blijft dit open" value={reden} onChange={e => setReden(e.target.value)} maxLength={500}
+                    placeholder="Bijv. EHBO nog bezig, verslag komt morgen" style={{ ...invoer, flex: 1 }} />
+                  <button disabled={bezig || !reden.trim()} onClick={() => sluit({ openLaten: true, reden: reden.trim() })}
+                    style={{ ...knop(), borderColor: '#ff5f57', color: reden.trim() ? '#ff5f57' : '#5b646d' }}>
+                    Sluiten met {o.aantal} open
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 type Dienst = { id: string; naam: string; geopend: string; geopendDoor: string; gesloten: string | null; geslotenDoor: string | null; meldingen: number };
 
 /** Diensten (Boaz 09-12-2026): op een vaste locatie een dienst openen en
@@ -583,6 +689,7 @@ function Diensten({ pid }: { pid: string }) {
   const [naam, setNaam] = useState('');
   const [fout, setFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState(false);
+  const [langs, setLangs] = useState(false);
   const haal = useCallback(async (pad = `/api/sak/beheer/${pid}/diensten`, init?: RequestInit) => {
     try {
       const r = await fetch(pad, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...init });
@@ -608,12 +715,16 @@ function Diensten({ pid }: { pid: string }) {
           <span style={{ fontSize: 13 }}>{st.open.naam || 'Zonder naam'} · sinds {dt(st.open.geopend)} · {st.open.geopendDoor} · {st.open.meldingen} melding(en)</span>
           <span style={{ flex: 1 }} />
           <Link to={`/sak/rapport?dienst=${st.open.id}`} style={{ ...knop(), textDecoration: 'none' }}>Rapport tot nu</Link>
-          <button disabled={bezig} style={{ ...knop(), borderColor: '#ff5f57', color: '#ff5f57' }}
-            onClick={async () => { setBezig(true); await haal(`/api/sak/diensten/${st.open!.id}/sluiten`, { method: 'POST' }); setBezig(false); }}>
+          <button disabled={bezig || langs} style={{ ...knop(), borderColor: '#ff5f57', color: '#ff5f57' }} onClick={() => setLangs(true)}>
             Dienst sluiten
           </button>
         </div>
-      ) : st && (
+      ) : null}
+      {st?.open && langs ? (
+        <Langslopen did={st.open.id} pid={pid} annuleer={() => setLangs(false)}
+          sluit={async (body) => { setBezig(true); await haal(`/api/sak/diensten/${st.open!.id}/sluiten`, { method: 'POST', body: JSON.stringify(body) }); setBezig(false); setLangs(false); }} />
+      ) : null}
+      {st && !st.open && (
         <form onSubmit={async e => { e.preventDefault(); setBezig(true); await haal(undefined, { method: 'POST', body: JSON.stringify({ id: uuid7(), naam }) }); setNaam(''); setBezig(false); }}
           style={{ display: 'flex', gap: 6 }}>
           <input aria-label="Naam van de dienst" value={naam} onChange={e => setNaam(e.target.value)} maxLength={100} placeholder="Bijv. vrijdagavond, dag 2" style={{ ...invoer, flex: 1 }} />

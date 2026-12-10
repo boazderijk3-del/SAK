@@ -95,7 +95,7 @@ def test_dienst_openen_sluiten_en_het_rapport_blijft_zoals_het_was(opzet):
     # Een eerdere open dienst (van een andere test) eerst dicht.
     for d in mk.get(f"/api/sak/beheer/{pid}/diensten").json()["diensten"]:
         if d["gesloten"] is None:
-            mk.post(f"/api/sak/diensten/{d['id']}/sluiten")
+            mk.post(f"/api/sak/diensten/{d['id']}/sluiten", json={"openLaten": True, "reden": "vorige test"})
     did = str(uuid.uuid4())
     s = mk.post(f"/api/sak/beheer/{pid}/diensten", json={"id": did, "naam": "Vrijdagavond"}).json()
     assert s["open"]["id"] == did and s["open"]["geopendDoor"] == "Sam Centralist"
@@ -111,12 +111,19 @@ def test_dienst_openen_sluiten_en_het_rapport_blijft_zoals_het_was(opzet):
     live = mk.get(f"/api/sak/diensten/{did}/rapport").json()
     assert mid in [m["id"] for m in live["meldingen"]] and opzet["mid"] not in [m["id"] for m in live["meldingen"]]
     assert next(m for m in live["meldingen"] if m["id"] == mid)["locatie"] == f"Op straat: Brug {k}"
-    dicht = mk.post(f"/api/sak/diensten/{did}/sluiten").json()
+    # Audit punt 5: niet sluiten zolang er iets open staat, tenzij bewust, met een reden.
+    r = mk.post(f"/api/sak/diensten/{did}/sluiten")
+    assert r.status_code == 409 and mid in [m["id"] for m in r.json()["detail"]["open"]["meldingen"]]
+    assert mid in [m["id"] for m in mk.get(f"/api/sak/diensten/{did}/open").json()["meldingen"]]
+    assert mk.post(f"/api/sak/diensten/{did}/sluiten", json={"openLaten": True}).status_code == 422
+    dicht = mk.post(f"/api/sak/diensten/{did}/sluiten", json={"openLaten": True, "reden": "ruzie loopt nog buiten"}).json()
     assert dicht["open"] is None and dicht["diensten"][0]["gesloten"] and dicht["diensten"][0]["meldingen"] == 1
     # Na sluiten: het vastgelegde rapport, ook als er daarna nog notities bij komen.
     mk.post(f"/api/sak/meldingen/{mid}/notities", json={"tekst": "later toegevoegd", "via": "Mondeling"})
     vast = mk.get(f"/api/sak/diensten/{did}/rapport").json()
     assert vast["dienst"]["naam"] == "Vrijdagavond" and vast["dienst"]["geslotenDoor"] == "Sam Centralist"
+    ob = vast["dienst"]["openBijSluiten"]
+    assert ob["reden"] == "ruzie loopt nog buiten" and mid in [m["id"] for m in ob["meldingen"]]
     assert "later toegevoegd" not in str(vast)
     assert opzet["jan"].get(f"/api/sak/beheer/{pid}/diensten").status_code == 403
 
@@ -134,3 +141,27 @@ def test_anonimiseren_schoont_ook_verslagen(opzet):
     v = opzet["mk"].get(f"/api/sak/meldingen/{opzet['mid']}").json()["verslagen"][-1]
     assert "Piet" not in v["tekst"] and "0612345678" not in v["tekst"]
     assert v["personen"] == [{"rol": "dader"}] and v["fotoIds"] == []
+
+
+def test_dienst_sluiten_zonder_open_punten_gaat_meteen(opzet):
+    """Alles langsgelopen en dicht: sluiten vraagt niets meer."""
+    pid = _project(opzet)
+    mk = opzet["mk"]
+    for d in mk.get(f"/api/sak/beheer/{pid}/diensten").json()["diensten"]:
+        if d["gesloten"] is None:
+            mk.post(f"/api/sak/diensten/{d['id']}/sluiten", json={"openLaten": True, "reden": "vorige test"})
+    from sak_api.db import pool
+    with pool().connection() as con:   # een schoon project: alles van eerdere tests dicht
+        con.execute("update sak.melding set status = 'Opgelost' where project_id = %s and status in ('Nieuw', 'In behandeling')", (pid,))
+        con.execute("update sak.opdracht set status = 'Afgerond' where project_id = %s", (pid,))
+        con.execute("update sak.shift set einde = now(), einde_via = 'meldkamer' where project_id = %s and einde is null", (pid,))
+        con.execute("update sak.uitgifte set ingenomen_op = now(), ingenomen_door = uitgegeven_door where project_id = %s and ingenomen_op is null", (pid,))
+        open_uv = con.execute("select count(*) as n from sak.uitvraag u where u.project_id = %s and not exists"
+                              " (select 1 from sak.uitvraag_antwoord a where a.uitvraag_id = u.id)", (pid,)).fetchone()["n"]
+    did = str(uuid.uuid4())
+    mk.post(f"/api/sak/beheer/{pid}/diensten", json={"id": did, "naam": "Zaterdag"})
+    o = mk.get(f"/api/sak/diensten/{did}/open").json()
+    assert o["meldingen"] == [] and o["shifts"] == [] and o["materiaal"] == []
+    if open_uv == 0:
+        assert mk.post(f"/api/sak/diensten/{did}/sluiten").status_code == 200
+        assert "openBijSluiten" not in mk.get(f"/api/sak/diensten/{did}/rapport").json()["dienst"]

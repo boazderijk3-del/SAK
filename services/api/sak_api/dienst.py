@@ -64,16 +64,70 @@ def openen(pid: uuid.UUID, body: Openen, request: Request, g: dict = Depends(beh
     return diensten(pid, g)
 
 
+def open_punten(con, pid) -> dict:
+    """Wat nog open staat in deze opdracht (audit punt 5, Boaz 10-12-2026): "alles wat
+    nog open staat langslopen en afsluiten vóór het dienstrapport wordt vastgelegd".
+    Alles van de opdracht, ook van vóór deze dienst: wat blijft liggen, blijft liggen."""
+    iso = lambda t: t.isoformat() if t else None
+    meldingen = [{"id": str(r["id"]), "nummer": f"M-{r['nummer']:04d}", "type": r["type"], "locatie": r["locatie"],
+                  "status": r["status"], "tijd": iso(r["tijd"]), "soort": r["soort"], "opdrachten": r["opdrachten"]}
+                 for r in con.execute(
+                     "select m.id, m.nummer, m.type, m.locatie, m.status, m.tijd, m.soort,"
+                     " (select count(*) from sak.opdracht o where o.melding_id = m.id"
+                     "   and o.status not in ('Afgerond', 'Ingetrokken')) as opdrachten"
+                     " from sak.melding m where m.project_id = %s and m.status in ('Nieuw', 'In behandeling')"
+                     " order by m.tijd", (pid,)).fetchall()]
+    shifts = [{"id": str(r["id"]), "naam": r["naam"], "begin": iso(r["begin"])} for r in con.execute(
+        "select s.id, s.begin, g.naam from sak.shift s join auth.gebruiker g on g.id = s.gebruiker_id"
+        " where s.project_id = %s and s.einde is null order by g.naam", (pid,)).fetchall()]
+    materiaal = [{"soort": r["soort"], "code": r["code"], "aan": r["aan"], "sinds": iso(r["uitgegeven_op"])} for r in con.execute(
+        "select m.soort, m.code, g.naam as aan, u.uitgegeven_op from sak.uitgifte u join sak.materiaal m on m.id = u.materiaal_id"
+        " join auth.gebruiker g on g.id = u.gebruiker_id where u.project_id = %s and u.ingenomen_op is null"
+        " order by g.naam, m.soort", (pid,)).fetchall()]
+    uitvragen = [{"id": str(r["id"]), "aan": r["aan"], "vraag": r["vraag"], "tijd": iso(r["tijd"]), "over": r["over"]} for r in con.execute(
+        "select u.id, g.naam as aan, u.vraag, u.tijd,"
+        " coalesce('M-' || lpad(m.nummer::text, 4, '0'), 'incident') as over from sak.uitvraag u"
+        " join auth.gebruiker g on g.id = u.aan left join sak.melding m on m.id = u.melding_id"
+        " where u.project_id = %s and not exists (select 1 from sak.uitvraag_antwoord a where a.uitvraag_id = u.id)"
+        " order by u.tijd", (pid,)).fetchall()]
+    return {"meldingen": meldingen, "shifts": shifts, "materiaal": materiaal, "uitvragen": uitvragen,
+            "aantal": len(meldingen) + len(shifts) + len(materiaal) + len(uitvragen)}
+
+
+@router.get("/api/sak/diensten/{did}/open")
+def open_bij_dienst(did: uuid.UUID, g: dict = Depends(beheer_gebruiker)):
+    with pool().connection() as con:
+        d = con.execute("select project_id from sak.dienst where id = %s", (did,)).fetchone()
+        if d is None:
+            raise HTTPException(404, {"fout": "Deze dienst bestaat niet."})
+        return open_punten(con, d["project_id"])
+
+
+class Sluiten(BaseModel):
+    # Bewust open laten (bv. iemand is nog in de zaal): dan staat het in het rapport als
+    # "open bij sluiten", met de reden. Niets wordt stil dichtgezet.
+    openLaten: bool = False
+    reden: str = Field(default="", max_length=500)
+
+
 @router.post("/api/sak/diensten/{did}/sluiten")
-def sluiten(did: uuid.UUID, request: Request, g: dict = Depends(beheer_gebruiker)):
+def sluiten(did: uuid.UUID, request: Request, body: Sluiten | None = None, g: dict = Depends(beheer_gebruiker)):
+    body = body or Sluiten()
     with pool().connection() as con:
         d = con.execute("select * from sak.dienst where id = %s for update", (did,)).fetchone()
         if d is None:
             raise HTTPException(404, {"fout": "Deze dienst bestaat niet."})
         if d["gesloten"] is None:
+            open_ = open_punten(con, d["project_id"])
+            if open_["aantal"] and not body.openLaten:
+                raise HTTPException(409, {"fout": f"Er staan nog {open_['aantal']} punten open. Loop ze langs, of sluit met een reden.",
+                                          "open": open_})
+            if open_["aantal"] and not body.reden.strip():
+                raise HTTPException(422, {"fout": "Waarom blijft dit open?"})
             nu = con.execute("select now() as t").fetchone()["t"]
             info = {"id": str(did), "naam": d["naam"], "geopend": d["geopend"].isoformat(), "gesloten": nu.isoformat(),
-                    "geslotenDoor": g["naam"]}
+                    "geslotenDoor": g["naam"],
+                    **({"openBijSluiten": {**open_, "reden": body.reden.strip()}} if open_["aantal"] else {})}
             r = bouw(con, d["project_id"], g, van=d["geopend"], tot=nu, dienst=info)
             con.execute("update sak.dienst set gesloten = %s, gesloten_door = %s, rapport = %s where id = %s",
                         (nu, g["id"], json.dumps(r), did))

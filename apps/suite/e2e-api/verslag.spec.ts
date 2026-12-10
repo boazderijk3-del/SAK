@@ -36,7 +36,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
 
   // ---- dienst openen (een eventueel open dienst van een eerdere run eerst dicht)
   const st = await (await page.request.get(`/api/sak/beheer/${pid}/diensten`)).json();
-  if (st.open) await page.request.post(`/api/sak/diensten/${st.open.id}/sluiten`);
+  if (st.open) await page.request.post(`/api/sak/diensten/${st.open.id}/sluiten`, { data: { openLaten: true, reden: 'vorige test' } });
   await page.goto(`/sak/beheer?project=${pid}`);
   const diensten = page.getByRole('region', { name: 'Diensten' });
   await diensten.getByLabel('Naam van de dienst').fill(`Vrijdagavond ${k}`);
@@ -135,11 +135,18 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   // ---- dienst sluiten: het rapport ligt vast
   await page.goto(`/sak/beheer?project=${pid}`);
   await diensten.getByRole('button', { name: 'Dienst sluiten' }).click();
+  // Einde dienst (audit punt 5): eerst langslopen; wat open blijft, met een reden.
+  const langs = diensten.getByRole('region', { name: 'Langslopen' });
+  await expect(langs).toContainText('Meldingen');
+  await shot(page, 'beheer-langslopen');
+  await langs.getByLabel('Waarom blijft dit open').fill('testdata van eerdere tests');
+  await langs.getByRole('button', { name: /^Sluiten met \d+ open$/ }).click();
   const rij = diensten.locator('[data-dienst]', { hasText: `Vrijdagavond ${k}` });
   await expect(rij).toBeVisible();
   await shot(page, 'beheer-diensten');
   await rij.getByRole('link', { name: 'Rapport' }).click();
   await expect(page.locator('[data-rapport-dienst]')).toContainText(`Vrijdagavond ${k}`);
+  await expect(page.locator('[data-open-bij-sluiten]')).toContainText('testdata van eerdere tests');
   await expect(page.getByText(`Twee mannen sloegen elkaar bij de bar ${k}`).first()).toBeVisible();
   await shot(page, 'dienstrapport');
   expect(fouten).toEqual([]);
