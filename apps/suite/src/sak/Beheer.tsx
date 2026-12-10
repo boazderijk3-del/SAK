@@ -315,6 +315,18 @@ export function Beheer() {
               )}
             </section>
 
+            {/* Android-app: downloadpagina /app (docs/android.md) */}
+            <section style={paneel} aria-label="App op de telefoon">
+              <div style={kop}>App op de telefoon</div>
+              <img src="/app/qr.svg" alt={`QR-code voor ${location.origin}/app`}
+                style={{ width: 160, height: 160, background: '#fff', alignSelf: 'center' }} />
+              <div style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e', textAlign: 'center' }}>{location.origin}/app</div>
+              <div style={{ fontSize: 12, color: '#6b757f', lineHeight: 1.45 }}>
+                Laat de QR scannen: Android krijgt de app, iPhone de uitleg voor het beginscherm. In de app zijn nog geen pushmeldingen; op de dienst blijft Chrome met meldingen aan de veilige keuze.
+              </div>
+              <a href="/app" target="_blank" rel="noreferrer" style={{ ...knop(), textDecoration: 'none', alignSelf: 'flex-start' }}>Downloadpagina openen</a>
+            </section>
+
             {/* Groepen */}
             <section style={paneel} aria-label="Groepen">
               <div style={kop}>Groepen</div>
