@@ -9,7 +9,7 @@ import { ApiFout } from './api';
 
 type KMelding = {
   nummer: string; tijd: string; type: string; categorie: string | null; prioriteit: string; locatie: string; status: string;
-  medisch: boolean; viaWebsite: boolean; afhandelMinuten: number | null; omschrijving: string | null;
+  medisch: boolean; viaWebsite: boolean; afhandelMinuten: number | null; omschrijving: string | null; afloop?: string | null;
   overgedragen: { aan: string | null; tijd: string } | null;
 };
 type KR = {
@@ -17,7 +17,7 @@ type KR = {
   gemaakt: string;
   samenvatting: {
     meldingen: number; medisch: number; viaWebsite: number; onveilig: number; onveiligOvergedragen: number;
-    perType: Record<string, number>; perCategorie: Record<string, number>; perStatus: Record<string, number>;
+    perType: Record<string, number>; perCategorie: Record<string, number>; perStatus: Record<string, number>; perAfloop?: Record<string, number>;
     mediaanAfhandelMinuten: number | null; incidenten: { soort: string; aantal: number }[];
     piekBinnen: { aantal: number; tijd: string } | null;
   };
@@ -107,6 +107,10 @@ export function KlantRapport() {
             <Tabel kop={['Soort melding', 'Aantal']} leeg="Geen meldingen." rijen={Object.entries(s.perType).map(([k, v]) => [k, v])} />
             <Tabel kop={['Incidenten', 'Aantal']} leeg="Geen incidenten." rijen={s.incidenten.map(i => [i.soort, i.aantal])} />
           </div>
+          <div style={{ marginTop: 12 }}>
+            <Tabel kop={['Hoe het afliep', 'Aantal']} leeg="Bij geen enkele melding is een afloop gekozen."
+              rijen={Object.entries(s.perAfloop ?? {}).map(([k, v]) => [k, v])} />
+          </div>
         </Sectie>
 
         <Sectie n={2} titel="Terugkerende knelpunten">
@@ -130,8 +134,8 @@ export function KlantRapport() {
         </Sectie>
 
         <Sectie n={4} titel="Alle meldingen">
-          <Tabel kop={['Melding', 'Tijd', 'Soort', 'Categorie', 'Plek', 'Status', 'Afgehandeld in']} leeg="Geen meldingen."
-            rijen={r.meldingen.map(m => [m.nummer, t(m.tijd), m.medisch ? `${m.type} (medisch)` : m.type, m.categorie ?? '–', m.locatie || '–', m.status,
+          <Tabel kop={['Melding', 'Tijd', 'Soort', 'Categorie', 'Plek', 'Status', 'Afloop', 'Afgehandeld in']} leeg="Geen meldingen."
+            rijen={r.meldingen.map(m => [m.nummer, t(m.tijd), m.medisch ? `${m.type} (medisch)` : m.type, m.categorie ?? '–', m.locatie || '–', m.status, m.afloop ?? '–',
               m.afhandelMinuten !== null ? `${m.afhandelMinuten} min` : '–'])} />
         </Sectie>
       </main>

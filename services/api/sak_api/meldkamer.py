@@ -67,7 +67,9 @@ LIJST_VELDEN = """
   m.id, m.nummer, m.tijd, m.voorval_tijd, m.bron, m.soort, m.plaats, m.geo_lat, m.geo_lng,
   m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.contact, m.project_id,
   m.in_behandeling, m.opgelost, m.afgewezen, m.verifieerbaar, m.bevestigd, cardinality(m.foto_ids) as fotos,
-  g.naam as door_naam
+  m.afloop, g.naam as door_naam,
+  (select count(*) from sak.gesprek_bericht gb join sak.gesprek gs on gs.id = gb.gesprek_id
+    where gs.melding_id = m.id and gb.richting = 'in' and gb.tijd > coalesce(gs.gelezen_tot, '-infinity'::timestamptz)) as ongelezen
 """
 
 
@@ -85,7 +87,21 @@ def _rij(r: dict) -> dict:
         "melder": None if c.get("anon") else c.get("naam") or "onbekend",
         "inBehandeling": r["in_behandeling"], "opgelost": r["opgelost"], "afgewezen": r["afgewezen"],
         "verifieerbaar": r["verifieerbaar"], "bevestigd": r["bevestigd"],
+        "afloop": r.get("afloop"), "afloopNaam": _afloop_naam(r.get("afloop")),
+        # Berichten van de melder die de meldkamer nog niet las (gesprek.py).
+        "ongelezen": r.get("ongelezen", 0),
     }
+
+
+def _afloop_naam(k):
+    from .afloop import naam
+    return naam(k)
+
+
+@router.get("/afloop")
+def afloop_keuzes(g: dict = Depends(sak_gebruiker)):
+    from .afloop import lijst
+    return {"afloop": lijst()}
 
 
 @router.get("/meldingen")
@@ -120,6 +136,8 @@ def _detail(con, mid: uuid.UUID) -> dict:
     d["opdrachten"] = opdrachten_bij(con, mid)
     from .verslag import verslagen_bij
     d["verslagen"] = verslagen_bij(con, mid)
+    from .gesprek import bij_melding
+    d["gesprekken"] = bij_melding(con, mid)
     inc = con.execute("select i.id, i.jaar, i.nummer, i.titel from sak.incident_melding im"
                       " join sak.incident i on i.id = im.incident_id where im.melding_id = %s", (mid,)).fetchone()
     d["incident"] = ({"id": str(inc["id"]), "nummer": f"INC-{inc['jaar']}-{inc['nummer']:04d}", "titel": inc["titel"]}
@@ -172,25 +190,52 @@ def behandelen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
 
 
 class Oplossen(BaseModel):
-    notitie: str = Field(min_length=1, max_length=2000)
+    notitie: str = Field(default="", max_length=2000)
+    afloop: str | None = None     # afloop.AFLOOP
 
 
 @router.post("/meldingen/{mid}/oplossen")
 def oplossen(mid: uuid.UUID, body: Oplossen, g: dict = Depends(sak_gebruiker)):
+    from .afloop import AFLOOP
     notitie = body.notitie.strip()
-    if not notitie:
-        raise HTTPException(422, {"fout": "Schrijf op wat er is gedaan."})
+    if body.afloop is not None and body.afloop not in AFLOOP:
+        raise HTTPException(422, {"fout": "Kies hoe het afliep."})
+    # Boaz: er is niet altijd iets extra's gedaan, dus afsluiten mag zonder
+    # toelichting en zonder afloop. Dan blijft de notitie leeg (niets verzonnen);
+    # informatie kan daarna nog als notitie bij, of de melding gaat weer open.
+    if not notitie and body.afloop:
+        notitie = AFLOOP[body.afloop]
     with pool().connection() as con:
         r = _open(con, mid)
         if r["status"] not in ("Nieuw", "In behandeling"):
             _bezet(r)
         # Oplossen zonder eerst aannemen: dan is het ook meteen aangenomen,
         # zoals in het prototype. Het logboek laat zien dat het in één keer ging.
-        con.execute("update sak.melding set status = 'Opgelost',"
+        con.execute("update sak.melding set status = 'Opgelost', afloop = %s,"
                     " in_behandeling = coalesce(in_behandeling, jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())),"
                     " opgelost = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now(), 'notitie', %s::text)"
-                    " where id = %s", (str(g["id"]), g["naam"], str(g["id"]), g["naam"], notitie, mid))
-        _log(con, mid, g, "opgelost", notitie=notitie)
+                    " where id = %s", (body.afloop, str(g["id"]), g["naam"], str(g["id"]), g["naam"], notitie, mid))
+        _log(con, mid, g, "opgelost", notitie=notitie, **({"afloop": body.afloop} if body.afloop else {}))
+        return _detail(con, mid)
+
+
+class Heropenen(BaseModel):
+    reden: str = Field(default="", max_length=500)
+
+
+@router.post("/meldingen/{mid}/heropenen")
+def heropenen(mid: uuid.UUID, body: Heropenen, g: dict = Depends(sak_gebruiker)):
+    """Een opgeloste melding weer openzetten, bv. als een medewerker hem te snel
+    afsloot. Centralist is waarheid. Wat er eerder stond, blijft in het logboek."""
+    reden = body.reden.strip()    # mag leeg: het logboek toont wie en wanneer
+    with pool().connection() as con:
+        r = _open(con, mid)
+        if r["status"] != "Opgelost":
+            raise HTTPException(409, {"fout": "Alleen een opgeloste melding kan weer open."})
+        con.execute("update sak.melding set status = 'In behandeling', opgelost = null, afloop = null,"
+                    " in_behandeling = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"
+                    " where id = %s", (str(g["id"]), g["naam"], mid))
+        _log(con, mid, g, "heropend", reden=reden)
         return _detail(con, mid)
 
 
@@ -201,7 +246,7 @@ def afwijzen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         if r["status"] not in ("Nieuw", "In behandeling"):
             _bezet(r)
         bron = con.execute("select bron from sak.melding where id = %s", (mid,)).fetchone()["bron"]
-        if bron != "publiek":
+        if bron not in ("publiek", "whatsapp"):
             raise HTTPException(409, {"fout": "Alleen een publieke melding kan worden afgewezen."})
         con.execute("update sak.melding set status = 'Afgewezen',"
                     " afgewezen = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"

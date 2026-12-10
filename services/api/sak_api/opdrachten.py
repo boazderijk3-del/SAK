@@ -101,6 +101,13 @@ def personeel_lijst(project: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         return {"personeel": _team(con, project)}
 
 
+# Wie zijn shift heeft afgesloten, krijgt in die opdracht geen taken en geen
+# berichten aan iedereen meer (shift.py). Wie nooit een shift had (functie niet
+# gebruikt), blijft gewoon beschikbaar. `p` = sak.personeel.
+OP_SHIFT = ("coalesce((select s.einde is null and not s.vergeten from sak.shift s where s.project_id = p.project_id"
+            " and s.gebruiker_id = p.gebruiker_id order by s.begin desc limit 1), true)")
+
+
 def _team(con, project, groep=None) -> list[dict]:
     """Wie een opdracht kan krijgen. Met `groep`: alleen die groep (voor de teamleider)."""
     # Alleen wie een rol heeft: een aanmelding zonder rol kan nog geen opdracht krijgen.
@@ -110,6 +117,7 @@ def _team(con, project, groep=None) -> list[dict]:
         " left join sak.positie pos on pos.id = p.positie_id"
         " left join sak.groep gr on gr.id = p.groep_id and gr.actief"
         " where p.project_id = %s and p.actief and p.rol is not null and g.ingetrokken is null"
+        f"   and {OP_SHIFT}"
         "   and (%s::uuid is null or p.groep_id = %s)"
         " order by p.rol = 'Teamleider' desc, g.naam", (project, groep, groep)).fetchall()
     open_ = con.execute(

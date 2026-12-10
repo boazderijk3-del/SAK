@@ -1,0 +1,85 @@
+# WhatsApp aansluiten
+
+De code staat klaar (`services/api/sak_api/whatsapp.py`). Zolang de sleutels
+hieronder leeg zijn, doet WhatsApp niets: de webhook geeft 404, de meldkamer
+toont "nog niet aangesloten" en de chat via de meldpagina werkt gewoon.
+
+Er is gekozen voor de **WhatsApp Cloud API van Meta zelf**, zonder tussenpartij
+(Twilio, MessageBird enz.). Je betaalt dan alleen Meta, per bericht, zonder
+abonnement. Een tussenpartij kan later: alles wat met Meta praat zit in dit ene
+bestand.
+
+## Wat het kost (Meta-tarieven Nederland, december 2026, controleer vóór gebruik)
+
+- Berichten die bínnenkomen: gratis.
+- Antwoorden binnen 24 uur na het laatste bericht van die persoon
+  ("servicevenster"): gratis tekst. Knoppen (bijvoorbeeld "Ja, ik ben veilig") ook.
+- Een bericht ná die 24 uur mag alleen met een vooraf goedgekeurd **sjabloon**
+  (categorie "utility"): ongeveer € 0,04 per afgeleverd bericht.
+- Je betaalt via een betaalmethode in Meta Business Manager. Geen vaste kosten.
+
+## Stappen (eenmalig, ongeveer een uur)
+
+1. **Meta Business-account** op business.facebook.com (met je bedrijfsnaam).
+2. **App maken** op developers.facebook.com → My Apps → Create app → type
+   "Business" → product **WhatsApp** toevoegen.
+3. **Telefoonnummer**: een eigen nummer dat nog níet in de gewone WhatsApp-app
+   zit (bijvoorbeeld een losse prepaid simkaart of een vast nummer). Toevoegen
+   onder WhatsApp → API Setup, bevestigen met sms of spraakoproep. Noteer het
+   **Phone number ID** (een lang getal, niet het 06-nummer zelf).
+4. **Blijvende sleutel**: Business Settings → Users → System users → nieuwe
+   systeemgebruiker (Admin) → Add assets: de app → Generate token met de rechten
+   `whatsapp_business_messaging` en `whatsapp_business_management`, verloopt
+   "Never". Dit is de **token**. (De tijdelijke token op de API Setup-pagina
+   verloopt na 24 uur, niet gebruiken.)
+5. **App secret**: App settings → Basic → App secret → Show.
+6. **Verifieer-woord**: verzin zelf een lange willekeurige tekst. Die vul je
+   op twee plekken in: bij Render en bij Meta.
+7. **In Render** (dienst `sak` → Environment) vullen:
+
+   | sleutel | wat |
+   |---|---|
+   | `WHATSAPP_TOKEN` | de blijvende token uit stap 4 |
+   | `WHATSAPP_TELEFOON_ID` | het Phone number ID uit stap 3 |
+   | `WHATSAPP_APP_GEHEIM` | het app secret uit stap 5 |
+   | `WHATSAPP_VERIFIEER` | het verifieer-woord uit stap 6 |
+   | `WHATSAPP_SJABLOON` | optioneel, naam van het sjabloon (stap 10) |
+   | `WHATSAPP_TAAL` | optioneel, taal van het sjabloon, standaard `nl` |
+
+   Opslaan herstart de server: doe dit op een onderhoudsmoment, niet tijdens
+   het feest.
+8. **Webhook bij Meta**: WhatsApp → Configuration → Webhook → Edit:
+   Callback URL `https://sak-4oh2.onrender.com/api/whatsapp/webhook`,
+   Verify token = het verifieer-woord. Daarna bij Webhook fields **messages**
+   aanzetten (Subscribe).
+9. **In SAK**: Beheer → WhatsApp → kies de opdracht die nieuwe gesprekken
+   krijgt (bijvoorbeeld Sine Regno). Stuur vanaf je eigen telefoon een
+   berichtje naar het nummer: het verschijnt in de meldkamer onder Gesprekken.
+10. **Sjabloon (optioneel)**: alleen nodig om iemand te berichten die langer dan
+    24 uur niets stuurde. WhatsApp Manager → Message templates → nieuw,
+    categorie **Utility**, taal Nederlands, tekst met precies één invulplek,
+    bijvoorbeeld: `Bericht van de beveiliging: {{1}}`. Na goedkeuring de naam
+    in `WHATSAPP_SJABLOON` zetten.
+
+## Wat SAK ermee doet
+
+- Een binnenkomend bericht komt in het open gesprek van dat nummer, of opent
+  een nieuw gesprek in de gekozen opdracht. De centralist deelt het in: als
+  **melding** (wordt een melding met bron WhatsApp), **informatie** of
+  **bericht**.
+- De meldkamer antwoordt met eigen tekst of een vaste tekst met knoppen
+  (komen, waar ben je, signalement, ben je veilig, ingang, klaar). Elk
+  verstuurd bericht toont of het verstuurd, afgeleverd, gelezen of mislukt is.
+- Elk bericht van Meta wordt gecontroleerd op de handtekening (app secret);
+  zonder geldige handtekening wordt het geweigerd.
+- Anonimiseren (na 3 maanden) wist telefoonnummer, naam en
+  persoonsgegevens in de tekst, net als bij de meldpagina.
+
+## Nog niet gebouwd, bewust
+
+- **Personeel via WhatsApp** (meldingen naar beveiligers): vraagt hun
+  06-nummer en hun toestemming, en kost een sjabloon per bericht buiten het
+  venster. Personeel gebruikt nu de app met pushberichten.
+- **AVG**: Meta wordt verwerker van berichten. Neem WhatsApp op in de
+  verwerkersovereenkomst/DPIA en in de privacytekst van de meldpagina vóór je
+  het nummer bekendmaakt.

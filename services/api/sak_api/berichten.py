@@ -30,7 +30,7 @@ from . import opslag
 from .auth import huidige_gebruiker
 from .db import pool
 from .meldkamer import sak_gebruiker, sak_rol
-from .opdrachten import personeel_gebruiker
+from .opdrachten import OP_SHIFT, personeel_gebruiker
 
 router = APIRouter()
 
@@ -89,7 +89,7 @@ def ontvangers(con, project, aan, aan_id) -> list:
     else:
         return []
     return [r["gebruiker_id"] for r in con.execute(
-        f"select p.gebruiker_id from sak.personeel p where p.project_id = %s and p.actief and {sql}",
+        f"select p.gebruiker_id from sak.personeel p where p.project_id = %s and p.actief and {OP_SHIFT} and {sql}",
         (project, *args)).fetchall()]
 
 

@@ -29,6 +29,7 @@ from .auth import (SESSIEDUUR, _NEP_HASH, _audit, _hash_token, _ip, _mislukt, _w
 from .db import pool
 from .meldkamer import sak_gebruiker
 from .opdrachten import ROLLEN
+from .shift import begin_shift
 
 router = APIRouter()
 
@@ -122,6 +123,7 @@ def aanmelden(code: str, body: Aanmelding, request: Request, response: Response)
         con.execute("insert into sak.personeel (gebruiker_id, project_id, rol) values (%s, %s, null)", (gid, t["project_id"]))
         con.execute("insert into sak.incheck (project_id, gebruiker_id, soort, apparaat) values (%s, %s, 'aangemeld', %s)",
                     (t["project_id"], gid, request.headers.get("user-agent", "")[:200]))
+        begin_shift(con, t["project_id"], gid, "inchecken")
         _audit(con, gid, "projectaccount.aangemeld", _ip(request), project=str(t["project_id"]), naam=naam)
         _sessie(con, response, request, gid)
     return {"ok": True}
@@ -157,6 +159,7 @@ def inloggen(code: str, body: Aanmelding, request: Request, response: Response):
         con.execute("update auth.gebruiker set mislukt = 0, geblokkeerd_tot = null where id = %s", (g["id"],))
         con.execute("insert into sak.incheck (project_id, gebruiker_id, soort, apparaat) values (%s, %s, 'ingecheckt', %s)",
                     (t["project_id"], g["id"], request.headers.get("user-agent", "")[:200]))
+        begin_shift(con, t["project_id"], g["id"], "inchecken")
         _audit(con, g["id"], "inchecken.gelukt", ip)
         _sessie(con, response, request, g["id"])
     return {"ok": True}

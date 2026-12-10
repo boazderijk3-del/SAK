@@ -26,6 +26,8 @@ niets dat die keuze vastlegt — zet er een interface tussen.
 | — | 13 | portofoon opnemen en uitschrijven | **OPEN** | wens Boaz 09-12-2026, op de lijst. Blokkeert niets voor de pilot. Open: welke portofoons, aftakken waar, opslag, bewaartermijn, melden aan wie op het kanaal zit |
 | 09-12-2026 | 14 | mergen rond live | **niet tijdens het feest; na go-live alleen op onderhoudsmomenten** | Boaz. Een merge op `main` zet Render meteen live en herstart de server |
 | 09-12-2026 | 15 | openbare meldkaart | **blokken van ~150 m zonder drempel, met de drie niveaus (rauw, verifieerbaar, bevestigd); een melding direct op de kaart (vijf minuten verversen)** | Boaz: elke melding telt, maar "ik wil niet laten zien waar iemand net alleen liep". Wijkt af van `handoff/sak/10-meldkaart.md` (drempel 3). Ik stelde eerst 24 uur, daarna 1 uur vertraging voor; Boaz koos 09-12 06:16 voor direct. Het blok is de bescherming; een vertraging kan terug via `kaart.py` (`VERTRAGING_UUR`). Nooit tijd, tekst, naam, 06, foto of id |
+| 09-12-2026 | 16 | WhatsApp-aanbieder | **voorlopig Meta Cloud API direct, uit tot Boaz sleutels invult** | Boaz wil pay-as-you-go. Geen abonnement, inkomend gratis, antwoord binnen 24 uur gratis. Alles wat met Meta praat zit in `whatsapp.py`, zodat een tussenpartij later kan. Zie `docs/whatsapp.md`. Personeel via WhatsApp nog niet (06 + toestemming nodig) |
+| 09-12-2026 | 17 | shifttijden | **begin/einde per persoon in het beveiligersrapport, nooit in het klantrapport; vergeten einde blijft leeg (geen verzonnen tijd)** | Boaz 09-12 21:37 |
 
 ## Waarom de meeste hier OPEN staan
 

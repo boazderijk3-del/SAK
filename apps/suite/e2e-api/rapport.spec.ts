@@ -82,7 +82,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", ""))`
   await page.goto(`/sak/meldkamer?project=${pid}&m=${mid}`);
   await expect(page.getByText('Nog niet overgedragen. De organisatie moet dit oplossen.')).toBeVisible();
   await page.getByLabel('Overgedragen aan').fill('Piet, bestuur');
-  await page.getByRole('button', { name: 'Overgedragen' }).click();
+  await page.getByRole('button', { name: 'Overgedragen', exact: true }).click();
   await expect(page.getByText(/Overgedragen om .* aan Piet, bestuur/)).toBeVisible();
 
   // ---- rapport

@@ -14,6 +14,17 @@ services:
         fromDatabase:
           name: sak-db
           property: connectionString
+      # WhatsApp (docs/whatsapp.md). Leeg = uit. Vul ze in het Render-dashboard.
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_TELEFOON_ID
+        sync: false
+      - key: WHATSAPP_APP_GEHEIM
+        sync: false
+      - key: WHATSAPP_VERIFIEER
+        sync: false
+      - key: WHATSAPP_SJABLOON
+        sync: false
 
   # De publieke website (apps/website): een losse statische site, gratis bij
   # Render. Bezoekers raken de SAK-server alleen via /api/kaart (vijf minuten

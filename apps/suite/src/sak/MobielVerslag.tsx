@@ -28,6 +28,23 @@ async function post<T>(pad: string, body: unknown): Promise<T> {
 }
 
 type Persoon = { rol: Rol; naam: string; omschrijving: string };
+export type Afloop = { sleutel: string; naam: string; afsluitbaar: boolean };
+
+// De vaste keuzes voor "hoe liep het af" komen van de server (afloop.py). Op
+// het toestel bewaard, zodat ze er ook zonder bereik zijn.
+const AFLOOP_SLEUTEL = 'sak.afloop';
+function bewaardeAfloop(): Afloop[] {
+  try { return JSON.parse(localStorage.getItem(AFLOOP_SLEUTEL) ?? '[]'); } catch { return []; }
+}
+function useAfloop(): Afloop[] {
+  const [lijst, setLijst] = useState<Afloop[]>(bewaardeAfloop);
+  useEffect(() => {
+    fetch('/api/mobiel/afloop', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(d => {
+      if (d?.afloop) { setLijst(d.afloop); localStorage.setItem(AFLOOP_SLEUTEL, JSON.stringify(d.afloop)); }
+    }).catch(() => { /* geen bereik: de bewaarde lijst */ });
+  }, []);
+  return lijst;
+}
 
 /** Onder de statusknoppen van een eigen opdracht: één druk voor "niets aan de
  *  hand", of een verslag met personen, vervolg en foto's. */
@@ -43,6 +60,9 @@ export function OpdrachtActies({ id, titel, verstuur, klaar }: {
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const [gemeld, setGemeld] = useState<string | null>(null);
+  const [afloop, setAfloop] = useState<string | null>(null);
+  const keuzes = useAfloop();
+  const gekozen = keuzes.find(k => k.sleutel === afloop);
 
   async function niets() {
     setBezig(true);
@@ -55,19 +75,23 @@ export function OpdrachtActies({ id, titel, verstuur, klaar }: {
 
   async function verstuurVerslag(e: React.FormEvent) {
     e.preventDefault();
+    // Welke knop: "Versturen en afronden" of alleen "Verslag versturen".
+    const afronden = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-afronden') === 'ja';
     setBezig(true);
-    const body = { id: uuid7(), tekst, personen, vervolg, vervolgTekst, fotos };
+    const body = { id: uuid7(), tekst, personen, vervolg, vervolgTekst, fotos, afloop, afronden };
+    const dicht = afronden && !!gekozen?.afsluitbaar && !vervolg;
+    const zin = afronden ? (dicht ? 'Afgerond. De melding is klaar, de meldkamer hoeft niets meer te doen.' : 'Afgerond. De meldkamer kijkt er nog naar.') : 'Verslag verstuurd.';
     try {
       if (fotos.length) {
         // Foto's passen niet in de wachtrij op het toestel: alleen met bereik.
-        klaar(await post<MijnStand>(`/api/mobiel/opdrachten/${id}/verslag`, body), false);
-        setGemeld('Verslag verstuurd.');
+        klaar(await post<MijnStand>(`/api/mobiel/opdrachten/${id}/verslag`, body), false, afronden);
+        setGemeld(zin);
       } else {
-        const u = await verstuur<MijnStand>(`/api/mobiel/opdrachten/${id}/verslag`, body, `${titel}: verslag`);
-        klaar(u.klaar ? u.data : null, !u.klaar);
-        setGemeld(u.klaar ? 'Verslag verstuurd.' : 'Verslag wacht op verbinding en gaat vanzelf.');
+        const u = await verstuur<MijnStand>(`/api/mobiel/opdrachten/${id}/verslag`, body, `${titel}: verslag${afronden ? ' en afronden' : ''}`);
+        klaar(u.klaar ? u.data : null, !u.klaar, afronden);
+        setGemeld(u.klaar ? zin : 'Verslag wacht op verbinding en gaat vanzelf.');
       }
-      setOpen(false); setTekst(''); setPersonen([]); setVervolg(false); setVervolgTekst(''); setFotos([]); setFout(null);
+      setOpen(false); setTekst(''); setPersonen([]); setVervolg(false); setVervolgTekst(''); setFotos([]); setAfloop(null); setFout(null);
     } catch (x) { setFout((x as ApiFout).message); }
     finally { setBezig(false); }
   }
@@ -114,9 +138,21 @@ export function OpdrachtActies({ id, titel, verstuur, klaar }: {
       </label>
       {vervolg && <input aria-label="Wat moet er nog gebeuren" value={vervolgTekst} maxLength={1000} placeholder="Wat moet er nog gebeuren?"
         onChange={e => setVervolgTekst(e.target.value)} style={{ ...veld, borderColor: GOUD }} />}
+      {keuzes.length > 0 && <>
+        <div style={kop}>Hoe liep het af?</div>
+        <div role="group" aria-label="Hoe liep het af" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {keuzes.map(k => <button type="button" key={k.sleutel} aria-pressed={afloop === k.sleutel}
+            onClick={() => setAfloop(afloop === k.sleutel ? null : k.sleutel)} style={{ ...keuze(afloop === k.sleutel), textAlign: 'left' }}>{k.naam}</button>)}
+        </div>
+        {gekozen && <div style={{ fontSize: 13, color: '#8a949e' }}>
+          {gekozen.afsluitbaar && !vervolg ? 'Afronden sluit de melding: de meldkamer hoeft niets meer te doen.' : 'Afronden sluit jouw taak; de melding blijft open voor de meldkamer.'}
+        </div>}
+      </>}
       {fout && <div role="alert" style={{ color: ROOD, fontSize: 14 }}>{fout}</div>}
-      <div style={{ display: 'flex', gap: 6 }}>
-        <button type="submit" disabled={bezig || leeg || (vervolg && !vervolgTekst.trim())} style={hoofdknop(!leeg)}>Verslag versturen</button>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button type="submit" data-afronden="ja" disabled={bezig || leeg || !afloop || (vervolg && !vervolgTekst.trim())}
+          style={hoofdknop(!leeg && !!afloop, GROEN)}>Versturen en afronden</button>
+        <button type="submit" disabled={bezig || leeg || (vervolg && !vervolgTekst.trim())} style={{ ...losknop, flex: 1, minHeight: 52 }}>Alleen verslag</button>
         <button type="button" onClick={() => setOpen(false)} style={losknop}>Annuleer</button>
       </div>
     </form>
