@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp
+from . import getikt, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp
 
 
 @asynccontextmanager
@@ -38,6 +38,8 @@ async def levensduur(app: FastAPI):
 
 
 app = FastAPI(title="SAK API", lifespan=levensduur, docs_url="/api/docs", openapi_url="/api/openapi.json")
+# Tiktijd van de telefoon (X-Getikt, X-Verstuurd): zie getikt.py.
+app.add_middleware(getikt.TiktijdMiddleware)
 app.include_router(auth.router)
 app.include_router(publiek.router)
 app.include_router(meldkamer.router)

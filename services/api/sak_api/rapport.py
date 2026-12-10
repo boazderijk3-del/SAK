@@ -40,7 +40,7 @@ def _is_medisch(m: dict) -> bool:
 
 def _meldingen(con, pid) -> list[dict]:
     rijen = con.execute(
-        f"select {LIJST_VELDEN}, m.categorie, m.foto_ids from sak.melding m"
+        f"select {LIJST_VELDEN}, m.foto_ids from sak.melding m"
         " left join auth.gebruiker g on g.id = m.door"
         " where m.project_id = %s and m.soort <> 'hulp-sanitair' order by m.tijd", (pid,)).fetchall()
     uit = []

@@ -67,7 +67,7 @@ LIJST_VELDEN = """
   m.id, m.nummer, m.tijd, m.voorval_tijd, m.bron, m.soort, m.plaats, m.geo_lat, m.geo_lng,
   m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.contact, m.project_id,
   m.in_behandeling, m.opgelost, m.afgewezen, m.verifieerbaar, m.bevestigd, cardinality(m.foto_ids) as fotos,
-  m.afloop, g.naam as door_naam,
+  m.afloop, m.door, m.categorie, g.naam as door_naam,
   (select count(*) from sak.gesprek_bericht gb join sak.gesprek gs on gs.id = gb.gesprek_id
     where gs.melding_id = m.id and gb.richting = 'in' and gb.tijd > coalesce(gs.gelezen_tot, '-infinity'::timestamptz)) as ongelezen
 """
@@ -82,7 +82,8 @@ def _rij(r: dict) -> dict:
         "geo": {"lat": r["geo_lat"], "lng": r["geo_lng"]} if r["geo_lat"] is not None else None,
         "type": r["type"], "prioriteit": r["prioriteit"], "locatie": r["locatie"], "tekst": r["tekst"],
         "status": r["status"], "projectId": str(r["project_id"]), "fotos": r["fotos"],
-        "door": r["door_naam"],
+        "categorie": r.get("categorie"),
+        "door": r["door_naam"], "doorId": str(r["door"]) if r.get("door") else None,
         # Het telefoonnummer staat in de lijst niet: alleen in het detail.
         "melder": None if c.get("anon") else c.get("naam") or "onbekend",
         "inBehandeling": r["in_behandeling"], "opgelost": r["opgelost"], "afgewezen": r["afgewezen"],
@@ -153,6 +154,11 @@ def melding(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
 
 
 def _log(con, mid, g, actie, **details):
+    # Tikte iemand dit op de telefoon en wachtte het (slecht bereik), dan staat
+    # de tiktijd erbij; de logtijd zelf blijft de ontvangst (getikt.py).
+    from .getikt import getikt, wachtte
+    if wachtte() and "getikt" not in details:
+        details["getikt"] = getikt().isoformat()
     con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, %s, %s)",
                 (mid, g["id"], actie, json.dumps(details)))
 

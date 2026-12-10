@@ -111,7 +111,7 @@ def dashboard(pid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         nu = con.execute("select now() as t").fetchone()["t"]
         vanaf, standaard = _vanaf(p["info"], nu)
         laatste = con.execute(
-            f"select {LIJST_VELDEN}, m.categorie from sak.melding m left join auth.gebruiker g on g.id = m.door"
+            f"select {LIJST_VELDEN} from sak.melding m left join auth.gebruiker g on g.id = m.door"
             " where m.project_id = %s and m.soort <> 'hulp-sanitair' order by m.tijd desc limit 12", (pid,)).fetchall()
         # Sanitair (pauze, wc, eten) is administratie, geen voorval: telt niet mee.
         m = con.execute(

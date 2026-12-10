@@ -13,11 +13,12 @@ import { useSessie } from '../sessie/sessie';
 import { TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, gesprekApi, geleden, tijd, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
+import { api, ApiFout, duur, gesprekApi, geleden, getiktBinnen, tijdSec, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
 import { GesprekBlok, GesprekkenPaneel } from './Gesprek';
 
 import { uuid7 } from './uuid7';
+import { useGeluid } from './geluid';
 
 const MEDISCH = '#5cc8ff';
 // Taken (komen met uitzetten) worden grijs: #8a949e.
@@ -62,6 +63,30 @@ const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
 
 const waar = (m: Melding) => m.locatie || 'Locatie onbekend';
 const doorTekst = (m: Melding) => m.bron === 'publiek' ? (m.melder ? 'Publiek · ' + m.melder : 'Publiek · anoniem') : (m.door ?? 'Meldkamer');
+
+type Nood = { sleutel: string; naam: string; waar: string; extra: string; spoed: boolean; ehbo: boolean; opgepakt: string | null; meldingen: Melding[] };
+/** Open hulpvragen rood en EHBO, één regel per persoon. Niet opgepakt eerst, dan de oudste.
+ *  "Opgepakt" alleen als ALLES van die persoon in behandeling is. */
+function noodPerPersoon(lijst: Melding[]): Nood[] {
+  const per = new Map<string, Melding[]>();
+  for (const m of lijst) {
+    if (!isOpen(m) || (m.soort !== 'hulp-rood' && m.soort !== 'hulp-ehbo')) continue;
+    const k = m.doorId ?? m.door ?? m.id;
+    per.set(k, [...(per.get(k) ?? []), m]);
+  }
+  const uit: Nood[] = [...per.entries()].map(([k, ms]) => {
+    const nieuw = ms.filter(m => m.status === 'Nieuw');
+    const extra = [...new Set(ms.map(m => m.tekst).filter(t => t && !['Met spoed hulp nodig', 'EHBO nodig'].includes(t)))].join(' · ');
+    return {
+      sleutel: k, naam: ms[0].door ?? 'Personeel', waar: [...new Set(ms.map(waar))].join(', '), extra,
+      spoed: ms.some(m => m.soort === 'hulp-rood'), ehbo: ms.some(m => m.soort === 'hulp-ehbo'),
+      opgepakt: nieuw.length ? null : [...new Set(ms.map(m => m.inBehandeling?.naam).filter(Boolean))].join(', ') || 'in behandeling',
+      meldingen: ms,   // lijst is nieuwste eerst
+    };
+  });
+  const oudste = (n: Nood) => n.meldingen[n.meldingen.length - 1].tijd;
+  return uit.sort((a, b) => Number(!!a.opgepakt) - Number(!!b.opgepakt) || oudste(a).localeCompare(oudste(b)));
+}
 
 export function Meldkamer() {
   const { gebruiker } = useSessie();
@@ -135,9 +160,23 @@ export function Meldkamer() {
 
   const openN = lijst?.filter(isOpen).length ?? 0;
   const pubN = lijst?.filter(m => m.bron === 'publiek' && m.status === 'Nieuw').length ?? 0;
-  // Een hulpknop rood of EHBO die nog niemand heeft opgepakt: bovenaan, niet te missen.
-  const nood = (lijst ?? []).filter(m => m.status === 'Nieuw' && (m.soort === 'hulp-rood' || m.soort === 'hulp-ehbo'));
-  useEffect(() => { document.title = (nood.length ? '(SPOED) ' : '') + (pubN ? `(${pubN}) ` : '') + 'SAK · Meldkamer'; }, [pubN, nood.length]);
+  // Een hulpknop rood of EHBO die nog open staat: bovenaan, niet te missen. Eén balk
+  // per persoon (audit punt 14): drie keer drukken in paniek, of rood én EHBO, is
+  // één mens die hulp nodig heeft. Opgepakt blijft de balk staan, maar rustig.
+  const nood = useMemo(() => noodPerPersoon(lijst ?? []), [lijst]);
+  const noodNieuw = nood.filter(n => !n.opgepakt).length;
+  useEffect(() => { document.title = (noodNieuw ? '(SPOED) ' : '') + (pubN ? `(${pubN}) ` : '') + 'SAK · Meldkamer'; }, [pubN, noodNieuw]);
+  const geluid = useGeluid(lijst);
+  const [oppakFout, setOppakFout] = useState<string | null>(null);
+  async function oppakken(n: Nood) {
+    setOppakFout(null);
+    // Alles van deze persoon dat nog niemand had, in één klik. Een 409 is "al opgepakt".
+    for (const m of n.meldingen.filter(x => x.status === 'Nieuw')) {
+      try { await api.behandelen(m.id); }
+      catch (e) { if ((e as ApiFout).status !== 409) setOppakFout((e as ApiFout).message); }
+    }
+    laad(); zet('m', n.meldingen[0].id);
+  }
 
   const rijen = useMemo(() => (lijst ?? []).filter(MF[filter]?.[1] ?? MF.open[1]), [lijst, filter]);
   const projectPad = useMemo(() => {
@@ -185,6 +224,12 @@ export function Meldkamer() {
             {label}
           </button>
         ))}
+        <button onClick={geluid.wissel} aria-pressed={geluid.aan} aria-label={geluid.aan ? 'Geluid uitzetten' : 'Geluid aanzetten'}
+          title={!geluid.aan ? 'Geluid staat uit' : geluid.toegestaan ? 'Geluid bij SPOED, EHBO en nieuwe publieke meldingen' : 'Klik ergens op de pagina om geluid toe te staan'}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${geluid.aan && !geluid.toegestaan ? '#f2b33d' : '#2c343c'}`, background: 'transparent', color: !geluid.aan ? '#8a949e' : geluid.toegestaan ? '#c3cad1' : '#f2b33d', padding: '5px 8px', cursor: 'pointer', fontSize: 12 }}>
+          <Icoon n={geluid.aan ? 'volume_up' : 'volume_off'} s={18} />
+          {!geluid.aan ? 'Geluid uit' : geluid.toegestaan ? 'Geluid aan' : 'Klik voor geluid'}
+        </button>
         <button onClick={() => window.open(location.pathname + location.search, 'sak-scherm-2', 'width=1920,height=1080')}
           title="Open een tweede venster (blijft gesynchroniseerd)"
           style={{ border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: 6, cursor: 'pointer' }}>
@@ -202,24 +247,38 @@ export function Meldkamer() {
         </div>
       )}
 
-      {/* Hooguit drie balken; de rest staat in de lijst (en wordt hier geteld). */}
-      {nood.slice(0, 3).map(m => {
-        const ehbo = m.soort === 'hulp-ehbo', c = ehbo ? MEDISCH : '#ff5f57';
+      {/* Hooguit drie balken; de rest staat in de lijst (en wordt hier geteld). Eerst wat niemand oppakte. */}
+      {nood.slice(0, 3).map(n => {
+        const ehbo = n.ehbo && !n.spoed, c = ehbo ? MEDISCH : '#ff5f57';
+        const kop = n.spoed && n.ehbo ? 'Spoed en EHBO' : ehbo ? 'EHBO gevraagd' : 'Spoed: hulp nodig';
+        const eerste = n.meldingen[n.meldingen.length - 1];
         return (
-          <button key={m.id} data-nood={m.id} onClick={() => zet('m', m.id)}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', border: 0, borderBottom: `2px solid ${c}`, background: ehbo ? 'rgba(92,200,255,.14)' : 'rgba(255,95,87,.16)', color: '#e6e9ec', cursor: 'pointer', textAlign: 'left', flex: 'none' }}>
-            <Icoon n={ehbo ? 'medical_services' : 'e911_emergency'} s={22} st={{ color: c }} />
-            <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: c }}>{ehbo ? 'EHBO gevraagd' : 'Spoed: hulp nodig'}</span>
-            <span style={{ flex: 1, fontSize: 14 }}>{m.door ?? 'Personeel'} · {waar(m)}{m.tekst && !['Met spoed hulp nodig', 'EHBO nodig'].includes(m.tekst) ? ' · ' + m.tekst : ''}</span>
-            <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#c3cad1' }}>{m.nummer} · {geleden(m.tijd, nu)}</span>
-          </button>
+          <div key={n.sleutel} data-nood={n.meldingen[0].id} data-nood-persoon={n.naam} data-opgepakt={n.opgepakt || undefined}
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: n.opgepakt ? '4px 14px' : '8px 14px', borderBottom: `2px solid ${c}`, background: n.opgepakt ? 'rgba(255,255,255,.03)' : ehbo ? 'rgba(92,200,255,.14)' : 'rgba(255,95,87,.16)', color: '#e6e9ec', flex: 'none' }}>
+            <button onClick={() => zet('m', n.meldingen[0].id)} aria-label={`${kop}: ${n.naam}`}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left', padding: 0 }}>
+              <Icoon n={ehbo ? 'medical_services' : 'e911_emergency'} s={n.opgepakt ? 18 : 22} st={{ color: c }} />
+              <span style={{ font: `700 ${n.opgepakt ? 12 : 14}px 'Barlow Condensed',sans-serif`, letterSpacing: '.12em', textTransform: 'uppercase', color: c }}>{kop}</span>
+              <span style={{ flex: 1, minWidth: 0, fontSize: n.opgepakt ? 13 : 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {n.naam} · {n.waar}{n.extra ? ' · ' + n.extra : ''}{n.meldingen.length > 1 ? ` · ${n.meldingen.length}× gedrukt` : ''}
+              </span>
+              <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#c3cad1' }}>{n.meldingen.map(m => m.nummer).join(', ')} · {geleden(eerste.tijd, nu)}</span>
+            </button>
+            {n.opgepakt
+              ? <span data-opgepakt-door style={{ font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', padding: '3px 8px', border: `1px solid ${NEUTRAAL}`, color: NEUTRAAL, whiteSpace: 'nowrap' }}>Opgepakt · {n.opgepakt}</span>
+              : <button onClick={() => oppakken(n)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5, border: 0, background: c, color: '#0a0c0e', padding: '6px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                  <Icoon n="pan_tool" s={16} />Oppakken
+                </button>}
+          </div>
         );
       })}
       {nood.length > 3 && (
         <div role="alert" style={{ padding: '4px 14px', borderBottom: '2px solid #ff5f57', background: 'rgba(255,95,87,.16)', color: '#ff5f57', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 'none' }}>
-          Nog {nood.length - 3} hulpvragen die niemand heeft opgepakt: zie de lijst
+          Nog {nood.length - 3} {nood.length - 3 === 1 ? 'persoon' : 'personen'} met een open hulpvraag: zie de lijst
         </div>
       )}
+      {oppakFout && <div role="alert" style={{ padding: '4px 14px', color: '#ff5f57', fontSize: 13, flex: 'none' }}>Oppakken lukte niet: {oppakFout}</div>}
 
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '210px minmax(300px,1fr) minmax(0,1.6fr)' + (berOpen && projectId ? ' minmax(300px,380px)' : '') + (gesOpen && projectId ? ' minmax(300px,380px)' : ''), background: '#0a0c0e' }}>
         <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '10px 8px', borderRight: '1px solid #232a31', background: '#0d1013', minHeight: 0, overflowY: 'auto' }}>
@@ -439,7 +498,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
     };
     const [ic, c, label, sub] = map[l.actie] ?? ['info', '#8a949e', l.actie, l.door ?? ''];
     const ts = new Date(l.tijd).getTime();
-    return { ic, c, label, sub, time: tijd(l.tijd), rel: ts - start < 1000 ? '' : '+' + duur(ts - start) };
+    // Getikt op de telefoon en pas later binnen (slecht bereik): beide tijden, met seconden.
+    const tik = getiktBinnen(l.details.getikt, l.tijd);
+    return { ic, c, label, sub: tik ? `${sub}${sub ? ' · ' : ''}${tik}` : sub, tik: !!tik, time: tijdSec(l.tijd), rel: ts - start < 1000 ? '' : '+' + duur(ts - start) };
   });
   const eind = r.opgelost?.tijd ?? r.afgewezen?.tijd ?? null;
   const metrics: [string, string | null][] = [
@@ -481,6 +542,12 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
             </a>
           )}
         </div>
+        {r.bron === 'medewerker' && getiktBinnen(r.voorvalTijd, r.tijd) && (
+          <div data-getikt style={{ display: 'flex', alignItems: 'center', gap: 6, font: "600 13px 'JetBrains Mono',monospace", color: '#f2b33d' }}>
+            <Icoon n="schedule" s={16} />{getiktBinnen(r.voorvalTijd, r.tijd)!.replace('getikt', 'Getikt')}
+            <span style={{ fontFamily: 'Barlow, sans-serif', fontWeight: 400, color: '#8a949e' }}>(stond in de wachtrij van de telefoon)</span>
+          </div>
+        )}
         {r.bron === 'publiek' && r.voorvalTijd && Math.abs(new Date(r.voorvalTijd).getTime() - start) > 5 * 60_000 && (
           <div style={{ fontSize: 13, color: '#f2d64b' }}>Gebeurd: {wanneer(r.voorvalTijd)} (gemeld {wanneer(r.tijd)})</div>
         )}
@@ -522,6 +589,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       </div>
 
       <div style={{ padding: '0 18px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        {/* Uitzetten bovenaan (audit punt 9: minder klikken en scrollen): dat is wat de centralist het eerst doet. */}
+        <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} />
+
         <div>
           <div style={sectiekop}>
             <span style={sectietitel}>Tijdlijn</span>
@@ -544,7 +614,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
           </div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {tl.map((e, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '44px 20px minmax(0,1fr) auto', gap: 8, alignItems: 'start', padding: '6px 0', borderBottom: '1px solid #161b20' }}>
+              <div key={i} data-tik={e.tik || undefined} style={{ display: 'grid', gridTemplateColumns: '62px 20px minmax(0,1fr) auto', gap: 8, alignItems: 'start', padding: '6px 0', borderBottom: '1px solid #161b20' }}>
                 <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#e6e9ec' }}>{e.time}</span>
                 <Icoon n={e.ic} s={17} st={{ color: e.c }} />
                 <span style={{ minWidth: 0 }}>
@@ -577,8 +647,6 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         )}
 
         {r.soort === 'hulp-sanitair' && open && <SanitairAntwoord bezig={bezig} antwoord={(ok, t) => doe(() => api.sanitair(r.id, ok, t))} />}
-
-        <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} />
 
         {open && (
           <div>

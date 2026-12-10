@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .db import pool
+from .getikt import getikt
 from .meldkamer import _detail, _log, _open, sak_gebruiker
 from .opdrachten import personeel_gebruiker
 from .berichten import verstuur
@@ -135,9 +136,10 @@ def hulp(body: Hulp, g: dict = Depends(personeel_gebruiker)):
             nieuw = con.execute(
                 "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
                 " type, prioriteit, locatie, tekst, categorie)"
-                " values (%s, %s, %s, now(), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s)"
+                " values (%s, %s, %s, coalesce(%s, now()), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s)"
                 " on conflict (id) do nothing returning id",
-                (body.id, p["opdrachtgever_id"], plek["project_id"], soort, g["id"], type_, prio,
+                # voorval_tijd = de tik op de knop, ook als hij minuten in de wachtrij stond.
+                (body.id, p["opdrachtgever_id"], plek["project_id"], getikt(), soort, g["id"], type_, prio,
                  plek["post"] or "", tekst, categorie)).fetchone()
             if nieuw:
                 _log(con, body.id, g, "binnengekomen", knop=body.knop)

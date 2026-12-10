@@ -9,7 +9,8 @@ export type Melding = {
   geo: { lat: number; lng: number } | null;
   type: string; prioriteit: 'P1' | 'P2' | 'P3'; locatie: string; tekst: string;
   status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen';
-  projectId: string; fotos: number; door: string | null; melder: string | null;
+  projectId: string; fotos: number; door: string | null; doorId?: string | null; melder: string | null;
+  categorie?: string | null;
   inBehandeling: { naam: string; tijd: string } | null;
   opgelost: { naam: string; tijd: string; notitie: string; via?: 'medewerker' } | null;
   afgewezen: { naam: string; tijd: string } | null;
@@ -160,6 +161,8 @@ export type Bericht = {
   /** Het eerste bericht van de draad waar dit een reactie op is. */
   antwoordOp: string | null;
   media: { id: string; mime: string }[];
+  /** Getikt op de telefoon, als dat merkbaar eerder was dan binnen (wachtrij). */
+  getikt?: string | null;
 };
 /** Groepen die samen aan één opdracht werken: een bericht gaat naar allemaal. */
 export type Samenvoeging = { id: string; naam: string; groepIds: string[]; groepen: string[]; titel: string; gemaakt: string };
@@ -257,6 +260,14 @@ export function useStroom(opMelding: (soort: string, data?: string) => void, adr
 
 // Tijd zoals het prototype (sak-store.js H.time/H.when/H.ago/H.dur).
 export const tijd = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+/** Met seconden (audit punt 1): om later naast camerabeelden te leggen. */
+export const tijdSec = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/** "getikt 23:41:07 · binnen 23:45:12" als de tik merkbaar eerder was (wachtrij), anders null. */
+export function getiktBinnen(getikt: unknown, binnen: string): string | null {
+  if (typeof getikt !== 'string') return null;
+  if (Math.abs(new Date(binnen).getTime() - new Date(getikt).getTime()) < 2000) return null;
+  return `getikt ${tijdSec(getikt)} · binnen ${tijdSec(binnen)}`;
+}
 /** Altijd met datum (Boaz 09-12-2026: berichten net als meldingen): "9 dec 00:29". */
 export const datumTijd = (iso: string) =>
   new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }).replace('.', '') + ' ' + tijd(iso);

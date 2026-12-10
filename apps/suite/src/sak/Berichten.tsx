@@ -3,7 +3,7 @@
 // van de sectie uit specs/SAK Meldkamer.md ("Berichten · iedereen"), uitgebreid
 // met de keuze aan wie en een prioriteit.
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { datumTijd, type Bericht, type Personeelslid, type Prio, type Samenvoeging } from './api';
+import { datumTijd, getiktBinnen, type Bericht, type Personeelslid, type Prio, type Samenvoeging } from './api';
 import { PRIO } from './MobielHulp';
 import { groepeer, KlaarRij, Media, MediaKiezer } from './Draad';
 
@@ -138,6 +138,7 @@ export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bez
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, font: "600 11px 'JetBrains Mono',monospace", color: '#8a949e', textTransform: 'uppercase' }}>
                     {n > 0 && ms('subdirectory_arrow_right', 13)}
                     <span style={{ color: '#e6e9ec' }}>{datumTijd(b.tijd)}</span>
+                    {b.getikt && getiktBinnen(b.getikt, b.tijd) && <span data-getikt style={{ color: '#f2b33d', textTransform: 'none' }}>{getiktBinnen(b.getikt, b.tijd)}</span>}
                     {b.prioriteit && <span style={{ padding: '0 4px', background: PRIO[b.prioriteit], color: '#0a0c0e', fontWeight: 700 }}>{b.prioriteit}</span>}
                     <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: vanPersoneel ? '#f2b33d' : '#8a949e' }}>
                       {b.vanMeldkamer ? `${b.van} → ${b.aanNaam}${b.gesplitst ? ' · gesplitst' : ''}` : `${b.van} → meldkamer`}

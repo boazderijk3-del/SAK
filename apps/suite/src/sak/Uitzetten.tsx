@@ -2,7 +2,7 @@
 // Uitgezet naar) en 08-personeel-en-communicatie.md (wachten op ontvangst).
 // Statuskleuren volgens Boaz (08-12-2026): Onderweg grijs, blauw blijft medisch.
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { api, ApiFout, mmss, tijd, wanneer, type MeldingDetail, type OpdrachtStatus, type Personeelslid } from './api';
+import { api, ApiFout, mmss, tijd, tijdSec, wanneer, type MeldingDetail, type OpdrachtStatus, type Personeelslid } from './api';
 import { uuid7 } from './uuid7';
 
 export const TSC: Record<OpdrachtStatus, string> = {
@@ -58,12 +58,33 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
     return [...per(p => p.groep).map(([k, v]) => [k, v, 'groep'] as const), ...per(p => p.rol).map(([k, v]) => [k, v, 'rol'] as const)];
   }, [team]);
 
-  async function zetUit() {
-    if (!aan.length) return;
+  async function zetUit(wie = aan) {
+    if (!wie.length) return;
     const t = titel.trim() || `${r.type} · ${r.locatie || 'locatie onbekend'}`;
-    await doe(() => api.uitzetten(r.id, { id: uuid7(), titel: t, toegewezen: aan }));
+    await doe(() => api.uitzetten(r.id, { id: uuid7(), titel: t, toegewezen: wie }));
     setTitel(''); setAan([]);
   }
+
+  // Snel uitzetten (audit punt 9: minder klikken): één klik naar wie het meest
+  // voor de hand ligt. Het is een voorstel op grond van post, groep en rol, geen
+  // oordeel; de gewone keuze hieronder blijft er gewoon.
+  const snel = useMemo(() => {
+    if (!team?.length) return [];
+    const uit: { label: string; ids: string[]; namen: string }[] = [];
+    const voeg = (label: string, ps: Personeelslid[]) => {
+      const ids = ps.map(p => p.id).filter(id => id !== r.doorId);
+      if (ids.length && !uit.some(u => u.ids.join() === ids.join()))
+        uit.push({ label, ids, namen: ps.filter(p => ids.includes(p.id)).map(p => p.naam).join(', ') });
+    };
+    if (r.locatie) voeg(`Op ${r.locatie}`, team.filter(p => p.post && p.post === r.locatie));
+    const melder = team.find(p => p.id === r.doorId);
+    if (r.soort.startsWith('hulp-')) {
+      const tl = team.filter(p => p.rol === 'Teamleider' && (!melder?.groepId || p.groepId === melder.groepId));
+      voeg(melder?.groep ? `Teamleider ${melder.groep}` : 'Teamleider', tl);
+    }
+    if (r.type === 'Onwel' || r.soort === 'hulp-ehbo' || r.categorie === 'ehbo') voeg('EHBO', team.filter(p => p.rol === 'EHBO'));
+    return uit.slice(0, 3);
+  }, [team, r.locatie, r.doorId, r.soort, r.type, r.categorie]);
 
   return (
     <div>
@@ -81,7 +102,7 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
             : `Niet bevestigd na ${mmss(verstreken)}` + (o.doorgezetNaar
               ? ` · doorgezet naar teamleider ${o.doorgezetNaar.naam}`
               : o.doorgezetOp ? ' · geen teamleider in dit project' : '');
-          const tijden = VOLGORDE.filter(v => o.tijden[v]).map(v => `${v} ${tijd(o.tijden[v]!)}`).join(' · ');
+          const tijden = VOLGORDE.filter(v => o.tijden[v]).map(v => `${v} ${tijdSec(o.tijden[v]!)}`).join(' · ');
           return (
             <div key={o.id} data-opdracht={o.id}
               style={{ border: '1px solid #232a31', borderLeft: `3px solid ${TSC[o.status]}`, background: '#0d1013', padding: '9px 10px', display: 'flex', flexDirection: 'column', gap: 7 }}>
@@ -168,6 +189,17 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
               placeholder="Opdracht (optioneel), bijv. Interventieteam naar bar beneden"
               style={{ background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 8px', fontSize: 14, minWidth: 0 }} />
             {teamFout && <div role="alert" style={{ fontSize: 12, color: '#ff5f57' }}>Personeel niet geladen: {teamFout}</div>}
+            {snel.length > 0 && (
+              <div role="group" aria-label="Snel uitzetten" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                <span style={{ fontSize: 12, color: '#8a949e', marginRight: 4 }}>Snel:</span>
+                {snel.map(s => (
+                  <button key={s.label} disabled={bezig} onClick={() => zetUit(s.ids)} title={`Meteen uitzetten naar ${s.namen}`}
+                    style={{ display: 'flex', alignItems: 'center', gap: 4, border: '1px solid #f2b33d', background: 'rgba(242,179,61,.1)', color: '#f2b33d', padding: '4px 9px', cursor: 'pointer', fontSize: 12 }}>
+                    {ms('bolt', 14)}{s.label}: {s.namen}
+                  </button>
+                ))}
+              </div>
+            )}
             {team !== null && team.length === 0 && (
               <div style={{ fontSize: 12, color: '#8a949e' }}>
                 Er staat nog geen personeel met een rol in dit project. Geef mensen een rol in <a href="/sak/beheer" style={{ color: '#f2b33d' }}>Beheer</a>.
@@ -200,7 +232,7 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel }: Pr
                 })}
               </div>
             )}
-            <button disabled={bezig || !aan.length} onClick={zetUit}
+            <button disabled={bezig || !aan.length} onClick={() => zetUit()}
               style={{ alignSelf: 'flex-start', border: 0, background: aan.length ? '#f2b33d' : '#5b646d', color: '#0a0c0e', padding: '8px 14px', cursor: aan.length ? 'pointer' : 'default', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
               Uitzetten
             </button>
