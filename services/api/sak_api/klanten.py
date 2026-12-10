@@ -47,9 +47,17 @@ def controleer(k: dict) -> None:
             raise ValueError(f"categorie mist {sorted(CATEGORIE_SLEUTELS - c.keys())}")
         if c["prioriteit"] not in ("P1", "P2", "P3"):
             raise ValueError(f"categorie {c['sleutel']}: prioriteit {c['prioriteit']}")
+        # Welke knoppen van de meldpagina onder deze soort vallen (audit punt 4, soorten.py).
+        from .publiek import SOORTEN
+        if onbekend := set(c.get("publiek") or []) - SOORTEN.keys():
+            raise ValueError(f"categorie {c['sleutel']}: onbekende knoppen {sorted(onbekend)}")
     sleutels = [c["sleutel"] for c in k.get("categorieen", [])]
-    if len(set(sleutels)) != len(sleutels) or "website" in sleutels:
-        raise ValueError("categorie-sleutels moeten uniek zijn ('website' is gereserveerd)")
+    if (len(set(sleutels)) != len(sleutels) or {"website", "assistentie"} & set(sleutels)
+            or any(s.startswith("p-") for s in sleutels)):
+        raise ValueError("categorie-sleutels moeten uniek zijn ('website', 'assistentie' en 'p-…' zijn gereserveerd)")
+    knoppen = [s for c in k.get("categorieen", []) for s in (c.get("publiek") or [])]
+    if len(set(knoppen)) != len(knoppen):
+        raise ValueError("een knop van de meldpagina hoort bij hooguit één categorie")
     for naam in ("primair", "inkt"):
         c = contrast_met_wit(t["kleur"][naam])
         if c < 4.5:

@@ -41,7 +41,7 @@ _slot = threading.Lock()
 
 
 def _bereken(dagen: int, niveau: int, soort: str | None) -> dict:
-    waar = ["m.bron = 'publiek'", "m.status <> 'Afgewezen'", "m.soort <> 'Onwel'",
+    waar = ["m.bron = 'publiek'", "m.status <> 'Afgewezen'", "m.hoort_bij is null", "m.soort <> 'Onwel'",
             "m.tijd > now() - make_interval(days => %s)",
             "m.tijd <= now() - make_interval(hours => %s)",
             # Oefenmeldingen van de generale repetitie tellen nergens mee.

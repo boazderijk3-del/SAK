@@ -67,7 +67,11 @@ LIJST_VELDEN = """
   m.id, m.nummer, m.tijd, m.voorval_tijd, m.bron, m.soort, m.plaats, m.geo_lat, m.geo_lng,
   m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.contact, m.project_id,
   m.in_behandeling, m.opgelost, m.afgewezen, m.verifieerbaar, m.bevestigd, cardinality(m.foto_ids) as fotos,
-  m.afloop, m.door, m.categorie, g.naam as door_naam,
+  m.afloop, m.door, m.categorie, m.kanaal, m.hoort_bij, g.naam as door_naam,
+  (select c->>'naam' from sak.instelling i, jsonb_array_elements(i.categorieen) c
+    where i.opdrachtgever_id = m.opdrachtgever_id and c->>'sleutel' = m.categorie limit 1) as categorie_naam,
+  (select h.nummer from sak.melding h where h.id = m.hoort_bij) as hoort_bij_nummer,
+  (select count(*) from sak.melding k where k.hoort_bij = m.id) as erbij,
   (select count(*) from sak.gesprek_bericht gb join sak.gesprek gs on gs.id = gb.gesprek_id
     where gs.melding_id = m.id and gb.richting = 'in' and gb.tijd > coalesce(gs.gelezen_tot, '-infinity'::timestamptz)) as ongelezen
 """
@@ -82,7 +86,13 @@ def _rij(r: dict) -> dict:
         "geo": {"lat": r["geo_lat"], "lng": r["geo_lng"]} if r["geo_lat"] is not None else None,
         "type": r["type"], "prioriteit": r["prioriteit"], "locatie": r["locatie"], "tekst": r["tekst"],
         "status": r["status"], "projectId": str(r["project_id"]), "fotos": r["fotos"],
+        # Soort en kanaal (audit punt 4).
         "categorie": r.get("categorie"),
+        "categorieNaam": r.get("categorie_naam") or _soortnaam(r.get("categorie")),
+        "kanaal": r.get("kanaal"), "kanaalNaam": _kanaalnaam(r.get("kanaal")),
+        # Samenvoegen (audit punt 3): hoe vaak dit gemeld is (zichzelf + wat erbij hoort), en waar hij bij hoort.
+        "aantal": 1 + (r.get("erbij") or 0),
+        "hoortBij": {"id": str(r["hoort_bij"]), "nummer": f"M-{r['hoort_bij_nummer']:04d}"} if r.get("hoort_bij") else None,
         "door": r["door_naam"], "doorId": str(r["door"]) if r.get("door") else None,
         # Het telefoonnummer staat in de lijst niet: alleen in het detail.
         "melder": None if c.get("anon") else c.get("naam") or "onbekend",
@@ -92,6 +102,16 @@ def _rij(r: dict) -> dict:
         # Berichten van de melder die de meldkamer nog niet las (gesprek.py).
         "ongelezen": r.get("ongelezen", 0),
     }
+
+
+def _soortnaam(k):
+    from .soorten import naam
+    return naam([], k)
+
+
+def _kanaalnaam(k):
+    from .soorten import KANALEN
+    return KANALEN.get(k) if k else None
 
 
 def _afloop_naam(k):
@@ -143,6 +163,10 @@ def _detail(con, mid: uuid.UUID) -> dict:
                       " join sak.incident i on i.id = im.incident_id where im.melding_id = %s", (mid,)).fetchone()
     d["incident"] = ({"id": str(inc["id"]), "nummer": f"INC-{inc['jaar']}-{inc['nummer']:04d}", "titel": inc["titel"]}
                      if inc else None)
+    # Wat erbij is gevoegd (dubbel gemeld): eigen meldingen met eigen id, tekst en melder.
+    d["erbij"] = [_rij(x) for x in con.execute(
+        f"select {LIJST_VELDEN} from sak.melding m left join auth.gebruiker g on g.id = m.door"
+        " where m.hoort_bij = %s order by m.tijd", (mid,)).fetchall()]
     d["serverTijd"] = con.execute("select now() as t").fetchone()["t"].isoformat()
     return d
 
@@ -318,6 +342,141 @@ def foto(mid: uuid.UUID, fid: uuid.UUID, request: Request, g: dict = Depends(sak
     if r is None:
         raise HTTPException(404, {"fout": "niet gevonden"})
     return Response(r[1], media_type=r[0], headers={"Cache-Control": "private, max-age=3600"})
+
+
+# ---------------------------------------------------------------- soort (audit punt 4)
+
+class Soort(BaseModel):
+    categorie: str = Field(min_length=1, max_length=60)
+
+
+@router.post("/meldingen/{mid}/soort")
+def soort_zetten(mid: uuid.UUID, body: Soort, g: dict = Depends(sak_gebruiker)):
+    """Elke melding heeft een soort. Een WhatsApp-melding of een verkeerd gekozen knop
+    zet de centralist hier goed; het logboek houdt bij wat het was."""
+    from .soorten import lijst
+    with pool().connection() as con:
+        r = con.execute("select m.categorie, coalesce(i.categorieen, '[]'::jsonb) as categorieen from sak.melding m"
+                        " left join sak.instelling i on i.opdrachtgever_id = m.opdrachtgever_id"
+                        " where m.id = %s for update of m", (mid,)).fetchone()
+        if r is None:
+            raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+        if body.categorie not in {s["sleutel"] for s in lijst(r["categorieen"])}:
+            raise HTTPException(422, {"fout": "Onbekende soort voor deze opdrachtgever."})
+        if body.categorie != r["categorie"]:
+            con.execute("update sak.melding set categorie = %s where id = %s", (body.categorie, mid))
+            _log(con, mid, g, "soort", van=r["categorie"], naar=body.categorie)
+        return _detail(con, mid)
+
+
+@router.get("/meldingen/{mid}/soorten")
+def soorten_keuze(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    from .soorten import lijst
+    with pool().connection() as con:
+        r = con.execute("select coalesce(i.categorieen, '[]'::jsonb) as categorieen from sak.melding m"
+                        " left join sak.instelling i on i.opdrachtgever_id = m.opdrachtgever_id where m.id = %s", (mid,)).fetchone()
+        if r is None:
+            raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+        return {"soorten": lijst(r["categorieen"])}
+
+
+# ---------------------------------------------------------------- samenvoegen (audit punt 3)
+# Zoals een meldkamersysteem (CAD) een tweede beller aan een lopend incident
+# koppelt: de melding blijft bestaan met eigen id, tijd, melder en foto's, maar
+# hoort bij de eerste. De eerste telt hoe vaak het gemeld is; de cijfers tellen
+# de rest niet. Ongedaan maken kan: Losmaken.
+
+PRIO = ("P1", "P2", "P3")
+OPEN = ("Nieuw", "In behandeling")
+
+
+class Samenvoegen(BaseModel):
+    bij: uuid.UUID
+
+
+@router.post("/meldingen/{mid}/samenvoegen")
+def samenvoegen(mid: uuid.UUID, body: Samenvoegen, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        rijen = {r["id"]: r for r in con.execute(
+            "select id, nummer, project_id, status, prioriteit, hoort_bij from sak.melding where id = any(%s)"
+            " order by id for update", ([mid, body.bij],)).fetchall()}
+        m, bij = rijen.get(mid), rijen.get(body.bij)
+        if m is None or bij is None:
+            raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+        if mid == body.bij:
+            raise HTTPException(422, {"fout": "Een melding kan niet bij zichzelf horen."})
+        if m["project_id"] != bij["project_id"]:
+            raise HTTPException(422, {"fout": "Alleen meldingen van hetzelfde evenement horen bij elkaar."})
+        if m["hoort_bij"]:
+            raise HTTPException(409, {"fout": "Deze melding hoort al bij een andere."})
+        if bij["hoort_bij"]:
+            raise HTTPException(409, {"fout": "Die melding hoort zelf al bij een andere: voeg hem daar bij."})
+        if m["status"] not in OPEN or bij["status"] not in OPEN:
+            raise HTTPException(409, {"fout": "Alleen open meldingen kun je samenvoegen."})
+        # Wat al bij deze melding hoorde, gaat mee naar de nieuwe.
+        meegaand = con.execute("update sak.melding set hoort_bij = %s where hoort_bij = %s returning id",
+                               (body.bij, mid)).fetchall()
+        con.execute("update sak.melding set status = 'Samengevoegd', hoort_bij = %s where id = %s", (body.bij, mid))
+        nummer = lambda r: f"M-{r['nummer']:04d}"
+        _log(con, mid, g, "samengevoegd", bij=str(body.bij), nummer=nummer(bij), was=m["status"])
+        _log(con, body.bij, g, "erbij", melding=str(mid), nummer=nummer(m), mee=len(meegaand))
+        for x in meegaand:
+            _log(con, x["id"], g, "samengevoegd", bij=str(body.bij), nummer=nummer(bij), via=nummer(m))
+        # De hoogste prioriteit wint, zoals bij een tweede beller met erger nieuws.
+        if PRIO.index(m["prioriteit"]) < PRIO.index(bij["prioriteit"]):
+            con.execute("update sak.melding set prioriteit = %s where id = %s", (m["prioriteit"], body.bij))
+            _log(con, body.bij, g, "prioriteit", van=bij["prioriteit"], naar=m["prioriteit"], door_melding=nummer(m))
+        return _detail(con, body.bij)
+
+
+@router.post("/meldingen/{mid}/losmaken")
+def losmaken(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    with pool().connection() as con:
+        r = con.execute("select m.hoort_bij, m.in_behandeling, h.nummer from sak.melding m"
+                        " left join sak.melding h on h.id = m.hoort_bij where m.id = %s for update of m", (mid,)).fetchone()
+        if r is None:
+            raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+        if r["hoort_bij"] is None:
+            raise HTTPException(409, {"fout": "Deze melding hoort nergens bij."})
+        terug = "In behandeling" if r["in_behandeling"] else "Nieuw"
+        con.execute("update sak.melding set status = %s, hoort_bij = null where id = %s", (terug, mid))
+        eigen = con.execute("select nummer from sak.melding where id = %s", (mid,)).fetchone()["nummer"]
+        _log(con, mid, g, "losgemaakt", van=f"M-{r['nummer']:04d}")
+        _log(con, r["hoort_bij"], g, "eraf", melding=str(mid), nummer=f"M-{eigen:04d}")
+        return _detail(con, mid)
+
+
+@router.get("/meldingen/{mid}/dubbel")
+def dubbel(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    """Open meldingen die over hetzelfde kunnen gaan: zelfde evenement, binnen een uur.
+    Eerst dezelfde plek, dan dezelfde soort, dan het dichtst in tijd. Een voorstel met
+    de reden erbij, geen score: de centralist beslist."""
+    with pool().connection() as con:
+        m = con.execute("select project_id, tijd, locatie, categorie, type from sak.melding where id = %s", (mid,)).fetchone()
+        if m is None:
+            raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+        rijen = con.execute(
+            f"select {LIJST_VELDEN} from sak.melding m left join auth.gebruiker g on g.id = m.door"
+            " where m.project_id = %s and m.id <> %s and m.hoort_bij is null and m.status in ('Nieuw', 'In behandeling')"
+            "   and m.type <> 'Taak' and m.soort <> 'hulp-sanitair' and abs(extract(epoch from m.tijd - %s)) <= 3600"
+            " order by (lower(trim(m.locatie)) = lower(trim(%s::text)) and trim(%s::text) <> '') desc,"
+            "   (m.categorie is not distinct from %s::text and %s::text is not null) desc, (m.type = %s) desc,"
+            "   abs(extract(epoch from m.tijd - %s)) limit 6",
+            (m["project_id"], mid, m["tijd"], m["locatie"], m["locatie"], m["categorie"], m["categorie"], m["type"], m["tijd"])).fetchall()
+    uit = []
+    for r in rijen:
+        d = _rij(r)
+        redenen = []
+        if m["locatie"].strip() and r["locatie"].strip().lower() == m["locatie"].strip().lower():
+            redenen.append("zelfde plek")
+        if m["categorie"] and r["categorie"] == m["categorie"]:
+            redenen.append("zelfde soort")
+        elif r["type"] == m["type"]:
+            redenen.append("zelfde type")
+        verschil = round((r["tijd"] - m["tijd"]).total_seconds() / 60)
+        redenen.append("zelfde minuut" if verschil == 0 else f"{abs(verschil)} min {'later' if verschil > 0 else 'eerder'}")
+        uit.append({**d, "redenen": redenen})
+    return {"kandidaten": uit}
 
 
 HARTSLAG = 10  # seconden

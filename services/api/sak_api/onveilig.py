@@ -52,7 +52,7 @@ def _venster(con, dienst):
 
 def situaties(con, pid, dienst=None) -> list[dict]:
     p = _project(con, pid)
-    waar, args = ["m.project_id = %s", "m.type = %s"], [pid, ONVEILIG]
+    waar, args = ["m.project_id = %s", "m.type = %s", "m.hoort_bij is null"], [pid, ONVEILIG]
     if dienst:
         waar.append("m.tijd >= %s and (%s::timestamptz is null or m.tijd <= %s)")
         args += [dienst["geopend"], dienst["gesloten"], dienst["gesloten"]]
@@ -67,7 +67,7 @@ def situaties(con, pid, dienst=None) -> list[dict]:
     plekken = con.execute(
         "select lower(trim(locatie)) as plek, count(*) filter (where project_id = %s) as hier, count(*) as totaal,"
         " count(distinct project_id) as evenementen from sak.melding"
-        " where opdrachtgever_id = %s and type = %s and trim(locatie) <> '' group by 1",
+        " where opdrachtgever_id = %s and type = %s and trim(locatie) <> '' and hoort_bij is null group by 1",
         (pid, p["opdrachtgever_id"], ONVEILIG)).fetchall()
     plek = {r["plek"]: r for r in plekken}
     uit = []

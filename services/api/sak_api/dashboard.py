@@ -7,7 +7,8 @@ Wens van Boaz (08-12-2026), geen ontwerp in het pakket. Regels die hier gelden:
 - Melden en tellen vanuit de medewerkersapp wacht op het gesprek met Boaz
   over beheer en die app (08-12-2026); hier alleen de meldkamerkant.
 - Categorieën staan per opdrachtgever in klanten/<slug>/klant.json en zijn dus
-  uit te breiden zonder code. "Via de website" is geen categorie maar de bron.
+  uit te breiden zonder code. Hoe het binnenkwam (website, WhatsApp, portofoon)
+  is het kanaal, geen categorie (soorten.py).
 """
 import json
 import uuid
@@ -22,10 +23,10 @@ from pydantic import BaseModel, Field
 from .auth import _audit, _ip
 from .db import pool
 from .meldkamer import LIJST_VELDEN, _rij, sak_gebruiker
+from . import soorten
 
 router = APIRouter()
 
-WEBSITE = {"sleutel": "website", "naam": "Meldingen via de website", "icoon": "language"}
 STANDAARD_UREN = 12          # zonder begintijd: de laatste 12 uur
 AFHANDEL_GRENS_S = 15 * 60   # "afgehandeld binnen 15 minuten", staat zo op het scherm
 
@@ -124,24 +125,40 @@ def dashboard(pid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
             " percentile_cont(0.5) within group (order by extract(epoch from"
             "   coalesce(opgelost->>'tijd', afgewezen->>'tijd')::timestamptz - tijd))"
             "   filter (where status in ('Opgelost', 'Afgewezen')) as mediaan_s"
-            " from sak.melding where project_id = %s and tijd >= %s and soort <> 'hulp-sanitair'", (AFHANDEL_GRENS_S, pid, vanaf)).fetchone()
-        per = {r["k"]: r["n"] for r in con.execute(
-            "select case when bron = 'publiek' then 'website' else categorie end as k, count(*) as n"
-            " from sak.melding where project_id = %s and tijd >= %s and soort <> 'hulp-sanitair' group by 1", (pid, vanaf)).fetchall()}
-        cats = [*p["categorieen"], WEBSITE]
+            " from sak.melding where project_id = %s and tijd >= %s and soort <> 'hulp-sanitair' and hoort_bij is null",
+            (AFHANDEL_GRENS_S, pid, vanaf)).fetchone()
+        # Per soort, en per soort per kanaal (audit punt 4). Samengevoegd = dubbel gemeld: telt niet (punt 3).
+        per: dict = {}
+        kanalen: dict = {}
+        for r in con.execute(
+                "select categorie as k, coalesce(kanaal, '') as kanaal, count(*) as n from sak.melding"
+                " where project_id = %s and tijd >= %s and soort <> 'hulp-sanitair' and hoort_bij is null group by 1, 2",
+                (pid, vanaf)).fetchall():
+            per[r["k"]] = per.get(r["k"], 0) + r["n"]
+            kanalen.setdefault(r["k"], {})[soorten.KANALEN.get(r["kanaal"], "Niet vastgelegd")] = r["n"]
+        samengevoegd = con.execute(
+            "select count(*) as n from sak.melding where project_id = %s and tijd >= %s and hoort_bij is not null",
+            (pid, vanaf)).fetchone()["n"]
+        cats = soorten.lijst(p["categorieen"])
+        eigen = cats[:len(p["categorieen"])]
         return {
             "project": {"id": str(p["id"]), "naam": p["naam"], "opdrachtgever": p["onaam"], "info": p["info"]},
             "telling": _telling(con, pid),
-            "laatste": [{**_rij(r), "categorie": r["categorie"]} for r in laatste],
+            "laatste": [_rij(r) for r in laatste],
             "statistiek": {
                 "vanaf": vanaf.isoformat(), "standaardUren": STANDAARD_UREN if standaard else None,
                 "binnengekomen": m["binnengekomen"], "opgelost": m["opgelost"], "afgewezen": m["afgewezen"],
                 "open": m["open"], "afgehandeldBinnenGrens": m["snel"], "grensS": AFHANDEL_GRENS_S,
                 "mediaanAfhandelS": round(m["mediaan_s"]) if m["mediaan_s"] is not None else None,
+                # Alle soorten van de opdrachtgever, ook met 0 (een leeg vak is een antwoord); de
+                # knoppen van de meldpagina die nergens bij horen alleen als ze voorkomen.
                 "perCategorie": [{"sleutel": c["sleutel"], "naam": c["naam"], "icoon": c["icoon"],
-                                  "aantal": per.get(c["sleutel"], 0)} for c in cats],
-                # Meldingen met een categorie die niet (meer) in de lijst staat: niet stil weglaten.
-                "overig": sum(n for k, n in per.items() if k not in {c["sleutel"] for c in cats}),
+                                  "aantal": per.get(c["sleutel"], 0), "kanalen": kanalen.get(c["sleutel"], {})}
+                                 for c in cats if c["sleutel"] in per or c in eigen],
+                # Zonder soort (WhatsApp, of een soort die niet meer bestaat): niet stil weglaten.
+                "zonderSoort": per.get(None, 0),
+                "overig": sum(n for k, n in per.items() if k is not None and k not in {c["sleutel"] for c in cats}),
+                "samengevoegd": samengevoegd,
             },
             "categorieen": p["categorieen"],
             "plekken": p["plekken"] or [],
@@ -158,6 +175,7 @@ class Registratie(BaseModel):
     locatie: str = Field(default="", max_length=200)
     tekst: str = Field(default="", max_length=2000)
     afgehandeld: bool = False       # alleen registreren: al opgelost ter plekke
+    kanaal: str = Field(default="", max_length=40)   # soorten.HANDMATIG: hoe het de meldkamer bereikte
 
 
 def registreer(con, body: Registratie, g: dict) -> uuid.UUID:
@@ -165,14 +183,16 @@ def registreer(con, body: Registratie, g: dict) -> uuid.UUID:
     cat = next((c for c in p["categorieen"] if c["sleutel"] == body.categorie), None)
     if cat is None:
         raise HTTPException(422, {"fout": "Onbekende categorie voor deze opdrachtgever."})
+    if body.kanaal and body.kanaal not in soorten.HANDMATIG:
+        raise HTTPException(422, {"fout": "Onbekend kanaal."})
     tekst = f"[{cat['naam']}] {body.tekst.strip()}".strip()
     nieuw = con.execute(
         "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
-        " type, prioriteit, locatie, tekst, categorie)"
-        " values (%s, %s, %s, now(), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s)"
+        " type, prioriteit, locatie, tekst, categorie, kanaal)"
+        " values (%s, %s, %s, now(), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s, %s)"
         " on conflict (id) do nothing returning id",
         (body.id, p["opdrachtgever_id"], body.project, cat["sleutel"], g["id"], cat["type"], cat["prioriteit"],
-         body.locatie.strip(), tekst, cat["sleutel"])).fetchone()
+         body.locatie.strip(), tekst, cat["sleutel"], body.kanaal or None)).fetchone()
     if nieuw:   # hetzelfde id opnieuw (slecht bereik) is dezelfde melding
         con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, 'binnengekomen', %s)",
                     (body.id, g["id"], json.dumps({"categorie": cat["sleutel"]})))

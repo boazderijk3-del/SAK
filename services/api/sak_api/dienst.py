@@ -31,7 +31,7 @@ def _uit(d) -> dict:
 
 VELDEN = ("select d.*, a.naam as open_naam, b.naam as dicht_naam,"
           " (select count(*) from sak.melding m where m.project_id = d.project_id and m.tijd >= d.geopend"
-          "   and (d.gesloten is null or m.tijd <= d.gesloten) and m.soort <> 'hulp-sanitair') as meldingen"
+          "   and (d.gesloten is null or m.tijd <= d.gesloten) and m.soort <> 'hulp-sanitair' and m.hoort_bij is null) as meldingen"
           " from sak.dienst d join auth.gebruiker a on a.id = d.geopend_door left join auth.gebruiker b on b.id = d.gesloten_door")
 
 

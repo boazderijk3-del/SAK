@@ -22,6 +22,11 @@ async def levensduur(app: FastAPI):
     if gedraaid:
         print("migraties gedraaid:", ", ".join(gedraaid), flush=True)
     print("klanten:", ", ".join(klanten.synchroniseer()) or "geen", flush=True)
+    # Publieke meldingen van vóór de soort-indeling krijgen alsnog hun soort (soorten.py).
+    with db.pool().connection() as con:
+        from . import soorten
+        if n := soorten.vul_aan(con):
+            print("soort aangevuld bij", n, "publieke meldingen", flush=True)
     # Doorzetten naar de teamleider na de termijn: de server bepaalt het (08-…).
     stop = asyncio.Event()
     lus = asyncio.create_task(opdrachten.doorzet_lus(stop))
