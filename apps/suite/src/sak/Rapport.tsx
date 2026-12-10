@@ -62,7 +62,7 @@ const GOUD = '#a87400';
 export function Sectie({ n, titel, children, id }: { n: number; titel: string; children: ReactNode; id: string }) {
   return (
     <section aria-label={titel} id={id} style={{ marginTop: 28 }}>
-      <h2 style={{ font: "700 20px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase', borderBottom: '2px solid #1b2430', paddingBottom: 4, margin: '0 0 10px' }}>
+      <h2 style={{ font: "700 21px Barlow, sans-serif", borderBottom: '2px solid #1b2430', paddingBottom: 4, margin: '0 0 10px' }}>
         {n}. {titel}
       </h2>
       {children}

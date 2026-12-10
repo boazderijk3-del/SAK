@@ -80,7 +80,9 @@ def _schrijf(con, o: dict, g: dict, body: Verslag, niets: bool) -> bool:
 
 @router.post("/api/mobiel/opdrachten/{oid}/verslag")
 def verslag(oid: uuid.UUID, body: Verslag, g: dict = Depends(personeel_gebruiker)):
-    if not (body.tekst.strip() or body.personen or body.fotos or body.vervolg):
+    # Afronden met alleen een afloop is genoeg (stroomlijnen, 10-12-2026): de afloop
+    # IS dan het verslag. Een verslag zonder afronden moet wel iets zeggen.
+    if not (body.tekst.strip() or body.personen or body.fotos or body.vervolg or (body.afronden and body.afloop)):
         raise HTTPException(422, {"fout": "Schrijf op wat er gebeurde, of voeg een persoon of foto toe."})
     if body.vervolg and not body.vervolgTekst.strip():
         raise HTTPException(422, {"fout": "Schrijf op wat er nog moet gebeuren."})

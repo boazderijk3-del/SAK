@@ -47,7 +47,7 @@ export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bez
   return (
     <section aria-label="Berichten" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, background: '#0d1013', borderLeft: '1px solid #232a31' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
-        <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Berichten</span>
+        <span style={{ font: "700 15px Barlow, sans-serif", flex: 1 }}>Berichten</span>
         <button onClick={sluit} title="Berichten sluiten" style={{ border: 0, background: 'transparent', color: '#8a949e', cursor: 'pointer', padding: 2 }}>{ms('close', 18)}</button>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
@@ -107,7 +107,7 @@ export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bez
             <div style={{ display: 'flex', gap: 6 }}>
               <button disabled={bezig || voeg.groepen.length < 2}
                 onClick={async () => { if (await samenvoegen(voeg.groepen, voeg.naam)) setVoeg(null); }}
-                style={{ flex: 1, border: 0, background: voeg.groepen.length >= 2 ? '#c792ea' : '#5b646d', color: '#0a0c0e', padding: 6, cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+                style={{ flex: 1, border: 0, background: voeg.groepen.length >= 2 ? '#c792ea' : '#5b646d', color: '#0a0c0e', padding: 6, cursor: 'pointer', font: "700 13px Barlow, sans-serif" }}>
                 Samenvoegen
               </button>
               <button onClick={() => setVoeg(null)} style={{ border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '4px 10px', cursor: 'pointer', fontSize: 12 }}>Annuleer</button>

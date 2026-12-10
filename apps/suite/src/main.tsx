@@ -5,6 +5,7 @@ import { SessieProvider } from './sessie/sessie';
 import { App } from './App';
 import { NieuweVersie } from './versie';
 import './stijl/basis.css';
+import './stijl/sak-modern.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

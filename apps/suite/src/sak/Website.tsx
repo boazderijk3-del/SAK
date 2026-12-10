@@ -21,7 +21,7 @@ async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
 
 const ms = (n: string, s: number) => <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'" }}>{n}</span>;
 const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: '#8a949e', margin: 0 };
+const kop: CSSProperties = { font: "700 14px Barlow, sans-serif", color: '#8a949e', margin: 0 };
 const invoer: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13, width: '100%', minWidth: 0, boxSizing: 'border-box', fontFamily: 'inherit', colorScheme: 'dark' };
 const knop = (sterk = false): CSSProperties => ({ border: sterk ? 0 : '1px solid #2c343c', background: sterk ? '#f2b33d' : 'transparent', color: sterk ? '#0a0c0e' : '#c3cad1', padding: '6px 10px', cursor: 'pointer', fontSize: 13, fontWeight: sterk ? 700 : 400, whiteSpace: 'nowrap', textDecoration: 'none' });
 const label: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: '#8a949e', minWidth: 0 };

@@ -138,13 +138,14 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Kelder")`, ba
   expect((await page.request.post(`/api/sak/meldingen/${mid}/opdrachten`, { data: { id: oid, titel: `Kijk in de kelder ${k}`, toegewezen: [basId] } })).ok()).toBeTruthy();
   const dlg = tel.getByRole('alertdialog', { name: 'Nieuwe opdracht' });
   await expect(dlg).toBeVisible({ timeout: 8000 });
-  await dlg.getByRole('button', { name: 'Ontvangen' }).click();
+  await dlg.getByRole('button', { name: 'Alleen ontvangen, ik kan nog niet weg' }).click();
 
   // ---- de kelder in: geen bereik
   await ctx.setOffline(true);
-  await tel.getByRole('button', { name: 'Ter plaatse' }).click();
+  // De grote knop is de volgende stap: na Ontvangen is dat Onderweg.
+  await tel.getByRole('button', { name: 'Onderweg' }).click();
   await expect(tel.locator('[data-wachtrij]')).toContainText('1 actie wacht op verbinding');
-  await expect(tel.getByRole('button', { name: 'Ter plaatse' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tel.locator(`[data-opdracht="${oid}"] [data-status]`)).toHaveText('Onderweg');
   await tel.getByRole('button', { name: /Berichten/ }).click();
   await tel.getByLabel('Bericht aan de meldkamer').fill(`kelder is rustig ${k}`);
   await tel.getByRole('button', { name: 'Verstuur' }).click();
@@ -164,7 +165,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Kelder")`, ba
   // ---- weer boven: alles gaat vanzelf, in volgorde
   await ctx.setOffline(false);
   await expect(tel.locator('[data-wachtrij]')).toHaveCount(0, { timeout: 15_000 });
-  await expect.poll(status).toBe('Ter plaatse');
+  await expect.poll(status).toBe('Onderweg');
   const ber = (await (await page.request.get(`/api/sak/berichten?project=${pid}`)).json()).berichten;
   expect(ber.some((b: { tekst: string }) => b.tekst === `kelder is rustig ${k}`)).toBeTruthy();
   // Beheer ziet of de telefoon verbonden is.

@@ -50,7 +50,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   expect((await page.request.post(`/api/sak/meldingen/${mid}/opdrachten`, { data: { id: oid, titel: `Opstootje ${k}`, toegewezen: [basId] } })).ok()).toBeTruthy();
   const dlg = tel.getByRole('alertdialog', { name: 'Nieuwe opdracht' });
   await expect(dlg).toBeVisible({ timeout: 8000 });
-  await dlg.getByRole('button', { name: 'Ontvangen' }).click();
+  await dlg.getByRole('button', { name: 'Alleen ontvangen, ik kan nog niet weg' }).click();
   // Met een open taak kan de shift niet dicht.
   await shift.getByRole('button', { name: 'Einde shift' }).click();
   await expect(tel.getByRole('alertdialog', { name: 'Einde shift' })).toContainText('open taak');
@@ -59,14 +59,12 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await tel.getByRole('alertdialog', { name: 'Einde shift' }).getByRole('button', { name: 'Annuleer' }).click();
 
   const kaart = tel.locator(`[data-opdracht="${oid}"]`);
-  await kaart.getByRole('button', { name: 'Verslag', exact: true }).click();
-  const form = tel.getByRole('form', { name: `Verslag Opstootje ${k}` });
+  // Afronden: één blad, één tik op de afloop verstuurt alles (stroomlijnen 10-12-2026).
+  await kaart.getByRole('button', { name: 'Afronden' }).click();
+  const form = tel.getByRole('region', { name: `Afronden Opstootje ${k}` });
   await form.getByLabel('Wat is er gebeurd').fill('Twee gasten duwden elkaar, allebei naar buiten begeleid.');
-  await expect(form.getByRole('button', { name: 'Versturen en afronden' })).toBeDisabled();
-  await form.getByRole('button', { name: 'Gasten verwijderd, geen schade of verdere gevolgen' }).click();
-  await expect(form).toContainText('de meldkamer hoeft niets meer te doen');
   await shot(tel, 'mobiel-afronden-afloop', true);
-  await form.getByRole('button', { name: 'Versturen en afronden' }).click();
+  await form.getByRole('button', { name: 'Gasten verwijderd, geen schade of verdere gevolgen' }).click();
   // Klaar: de taak verdwijnt van de telefoon, net als bij "niets aan de hand".
   await expect(kaart).toHaveCount(0);
 
@@ -77,17 +75,17 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await page.getByRole('button', { name: 'Heropenen' }).click();
   await page.getByLabel('Waarom heropenen').fill('Toch schade aan de deur');
   await page.getByRole('button', { name: 'Heropen' }).click();
-  await expect(page.getByRole('group', { name: 'Hoe liep het af' })).toBeVisible();
+  // Afsluiten bovenaan: het menu met de afloop, één klik sluit.
+  await page.getByRole('button', { name: 'Afsluiten' }).click();
   await page.getByRole('group', { name: 'Hoe liep het af' }).getByRole('button', { name: 'Gasten verwijderd, met schade of letsel' }).click();
-  await page.getByRole('button', { name: /Afsluiten: opgelost/ }).click();
   await expect(page.getByText(/Opgelost door Sam Centralist/)).toBeVisible();
 
   // Boaz 10-12: terugzetten zonder reden, afsluiten zonder toelichting of afloop,
   // en daarna nog informatie toevoegen.
   await page.getByRole('button', { name: 'Heropenen' }).click();
   await page.getByRole('button', { name: 'Heropen' }).click();
-  await expect(page.getByRole('button', { name: /Afsluiten: opgelost/ })).toBeEnabled();
-  await page.getByRole('button', { name: /Afsluiten: opgelost/ }).click();
+  await page.getByRole('button', { name: 'Afsluiten' }).click();
+  await page.getByRole('button', { name: 'Zonder afloop sluiten' }).click();
   await expect(page.getByText(/zonder toelichting/).first()).toBeVisible();
   await page.getByLabel('Hoe kwam dit binnen').selectOption('Telefoon');
   await page.getByLabel('Notitie').fill('Na afloop: eigenaar betaalt de deur');

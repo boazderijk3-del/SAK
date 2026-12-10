@@ -1,6 +1,7 @@
 // SAK Mobiel: verslag bij een opdracht, "niets aan de hand", en de lijst van
 // gevonden voorwerpen met meegeven (Boaz, 09-12-2026). Geen ontwerp in het
 // pakket: dezelfde onderdelen als MobielExtra (kaarten, knopmaten, kopjes).
+import { KOP } from './stijl';
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ApiFout, datumTijd } from './api';
 import { ROLNAAM, ROLLEN, type Rol } from './incident-api';
@@ -10,9 +11,9 @@ import { uuid7 } from './uuid7';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e' };
+const kop: CSSProperties = { ...KOP };
 const veld: CSSProperties = { width: '100%', minWidth: 0, minHeight: 48, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: 10, fontSize: 16, fontFamily: 'inherit' };
-const hoofdknop = (aan: boolean, kleur = '#f2b33d'): CSSProperties => ({ flex: 1, minHeight: 52, border: 0, background: aan ? kleur : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' });
+const hoofdknop = (aan: boolean, kleur = '#f2b33d'): CSSProperties => ({ flex: 1, minHeight: 52, border: 0, background: aan ? kleur : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 15px Barlow, sans-serif" });
 const losknop: CSSProperties = { minHeight: 48, padding: '0 14px', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer', fontSize: 14 };
 const GOUD = '#f2b33d', GROEN = '#4fd18b', ROOD = '#ff5f57';
 const keuze = (aan: boolean): CSSProperties => ({ minHeight: 44, padding: '0 12px', border: `2px solid ${aan ? GOUD : '#2c343c'}`, background: aan ? GOUD : 'transparent', color: aan ? '#0a0c0e' : '#e6e9ec', cursor: 'pointer', fontSize: 14 });
@@ -46,40 +47,46 @@ function useAfloop(): Afloop[] {
   return lijst;
 }
 
-/** Onder de statusknoppen van een eigen opdracht: één druk voor "niets aan de
- *  hand", of een verslag met personen, vervolg en foto's. */
-export function OpdrachtActies({ id, titel, verstuur, klaar }: {
+/** Afronden van een eigen opdracht (stroomlijnen, Boaz 10-12-2026): één blad met
+ *  een optioneel verslag erboven en de afloop als grote knoppen. Eén tik op de
+ *  afloop verstuurt alles en rondt af. "Niets aan de hand" is één van die knoppen,
+ *  niet meer een aparte knop naast Afgerond en Verslag. */
+export function OpdrachtActies({ id, titel, verstuur, klaar, open, sluit }: {
   id: string; titel: string; verstuur: Verstuur; klaar: (s: MijnStand | null, wacht: boolean, afgerond?: boolean) => void;
+  open: boolean; sluit: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [tekst, setTekst] = useState('');
   const [personen, setPersonen] = useState<Persoon[]>([]);
   const [vervolg, setVervolg] = useState(false);
   const [vervolgTekst, setVervolgTekst] = useState('');
   const [fotos, setFotos] = useState<string[]>([]);
+  const [meer, setMeer] = useState(false);
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const [gemeld, setGemeld] = useState<string | null>(null);
-  const [afloop, setAfloop] = useState<string | null>(null);
   const keuzes = useAfloop();
-  const gekozen = keuzes.find(k => k.sleutel === afloop);
+
+  const leeg = !tekst.trim() && !personen.length && !fotos.length && !vervolg;
+  const wis = () => { setTekst(''); setPersonen([]); setVervolg(false); setVervolgTekst(''); setFotos([]); setMeer(false); setFout(null); };
 
   async function niets() {
     setBezig(true);
     try {
       const u = await verstuur<MijnStand>(`/api/mobiel/opdrachten/${id}/niets`, { id: uuid7() }, `${titel}: niets aan de hand`);
-      klaar(u.klaar ? u.data : null, !u.klaar, true); setFout(null);
+      klaar(u.klaar ? u.data : null, !u.klaar, true); wis(); sluit();
     } catch (e) { setFout((e as ApiFout).message); }
     finally { setBezig(false); }
   }
 
-  async function verstuurVerslag(e: React.FormEvent) {
-    e.preventDefault();
-    // Welke knop: "Versturen en afronden" of alleen "Verslag versturen".
-    const afronden = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-afronden') === 'ja';
+  /** afloop null: alleen een verslag, de opdracht loopt door. */
+  async function stuur(afloop: Afloop | null) {
+    if (afloop?.sleutel === 'niets' && leeg) return niets();
+    if (vervolg && !vervolgTekst.trim()) { setFout('Schrijf op wat er nog moet gebeuren.'); return; }
+    if (!afloop && leeg) { setFout('Schrijf eerst op wat er gebeurde.'); return; }
+    const afronden = afloop !== null;
     setBezig(true);
-    const body = { id: uuid7(), tekst, personen, vervolg, vervolgTekst, fotos, afloop, afronden };
-    const dicht = afronden && !!gekozen?.afsluitbaar && !vervolg;
+    const body = { id: uuid7(), tekst, personen, vervolg, vervolgTekst, fotos, afloop: afloop?.sleutel ?? null, afronden };
+    const dicht = afronden && !!afloop?.afsluitbaar && !vervolg;
     const zin = afronden ? (dicht ? 'Afgerond. De melding is klaar, de meldkamer hoeft niets meer te doen.' : 'Afgerond. De meldkamer kijkt er nog naar.') : 'Verslag verstuurd.';
     try {
       if (fotos.length) {
@@ -87,75 +94,72 @@ export function OpdrachtActies({ id, titel, verstuur, klaar }: {
         klaar(await post<MijnStand>(`/api/mobiel/opdrachten/${id}/verslag`, body), false, afronden);
         setGemeld(zin);
       } else {
-        const u = await verstuur<MijnStand>(`/api/mobiel/opdrachten/${id}/verslag`, body, `${titel}: verslag${afronden ? ' en afronden' : ''}`);
+        const u = await verstuur<MijnStand>(`/api/mobiel/opdrachten/${id}/verslag`, body, `${titel}: ${afronden ? 'afgerond' : 'verslag'}`);
         klaar(u.klaar ? u.data : null, !u.klaar, afronden);
-        setGemeld(u.klaar ? zin : 'Verslag wacht op verbinding en gaat vanzelf.');
+        setGemeld(u.klaar ? zin : 'Wacht op verbinding en gaat vanzelf.');
       }
-      setOpen(false); setTekst(''); setPersonen([]); setVervolg(false); setVervolgTekst(''); setFotos([]); setAfloop(null); setFout(null);
+      wis(); sluit();
     } catch (x) { setFout((x as ApiFout).message); }
     finally { setBezig(false); }
   }
 
-  const leeg = !tekst.trim() && !personen.length && !fotos.length && !vervolg;
-  if (!open) return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      {gemeld && <div role="status" style={{ fontSize: 14, color: gemeld.includes('wacht') ? GOUD : GROEN }}>{gemeld}</div>}
+  if (!open) return (gemeld || fout) ? (
+    <div role={fout ? 'alert' : 'status'} style={{ fontSize: 14, color: fout ? ROOD : gemeld?.includes('Wacht') ? GOUD : GROEN }}>{fout ?? gemeld}</div>
+  ) : null;
+  return (
+    <section aria-label={`Afronden ${titel}`} style={{ background: '#181d22', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }} className="sak-kaart">
+      <textarea aria-label="Wat is er gebeurd" value={tekst} onChange={e => setTekst(e.target.value)} maxLength={4000} rows={2}
+        placeholder="Wat is er gebeurd? Mag leeg." style={{ ...veld, resize: 'vertical' }} />
+      {!meer ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+          {[['person_add', 'Persoon'], ['add_a_photo', 'Foto'], ['flag', 'Er moet nog iets gebeuren']].map(([i, t]) => (
+            <button key={t} type="button" onClick={() => { setMeer(true); if (t === 'Persoon') setPersonen([{ rol: 'slachtoffer', naam: '', omschrijving: '' }]); if (t.startsWith('Er moet')) setVervolg(true); }}
+              style={{ minHeight: 40, border: 0, background: 'transparent', color: GOUD, padding: 0, cursor: 'pointer', fontSize: 15, display: 'flex', alignItems: 'center', gap: 4 }}>
+              {ms(i, 18)}{t}
+            </button>
+          ))}
+        </div>
+      ) : <>
+        {personen.map((p, i) => (
+          <div key={i} role="group" aria-label={`Persoon ${i + 1}`} className="sak-kaart" style={{ border: '1px solid #2c343c', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {ROLLEN.map(r => <button type="button" key={r} aria-pressed={p.rol === r} onClick={() => setPersonen(personen.map((q, j) => j === i ? { ...q, rol: r } : q))} style={keuze(p.rol === r)}>{ROLNAAM[r]}</button>)}
+            </div>
+            <input aria-label={`Naam persoon ${i + 1}`} value={p.naam} maxLength={100} placeholder="Naam (als je die weet)"
+              onChange={e => setPersonen(personen.map((q, j) => j === i ? { ...q, naam: e.target.value } : q))} style={veld} />
+            <input aria-label={`Omschrijving persoon ${i + 1}`} value={p.omschrijving} maxLength={500} placeholder="Signalement, letsel…"
+              onChange={e => setPersonen(personen.map((q, j) => j === i ? { ...q, omschrijving: e.target.value } : q))} style={veld} />
+            <button type="button" onClick={() => setPersonen(personen.filter((_, j) => j !== i))} style={{ ...losknop, alignSelf: 'flex-start' }}>Weghalen</button>
+          </div>
+        ))}
+        <button type="button" onClick={() => setPersonen([...personen, { rol: 'slachtoffer', naam: '', omschrijving: '' }])}
+          style={{ ...losknop, display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>{ms('person_add', 20)}Persoon toevoegen</button>
+        <FotoKnop fotos={fotos} setFotos={setFotos} setFout={setFout} max={6} tekst="Foto (letsel, situatie)" />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, minHeight: 44 }}>
+          <input type="checkbox" checked={vervolg} onChange={e => setVervolg(e.target.checked)} style={{ width: 22, height: 22 }} />
+          Er moet nog iets gebeuren
+        </label>
+        {vervolg && <input aria-label="Wat moet er nog gebeuren" value={vervolgTekst} maxLength={1000} placeholder="Wat moet er nog gebeuren?"
+          onChange={e => setVervolgTekst(e.target.value)} style={{ ...veld, borderColor: GOUD }} />}
+      </>}
+      <div style={{ fontSize: 14, fontWeight: 600, color: '#c3cad1', marginTop: 2 }}>Hoe liep het af? Eén tik rondt af.</div>
+      {keuzes.length === 0 && <div style={{ fontSize: 14, color: GOUD }}>De keuzes zijn nog niet geladen. Zonder bereik: rond af via de portofoon.</div>}
+      <div role="group" aria-label="Hoe liep het af" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 6 }}>
+        {keuzes.map(k => (
+          <button type="button" key={k.sleutel} disabled={bezig} onClick={() => stuur(k)} data-afloop={k.sleutel}
+            title={k.afsluitbaar && !vervolg ? 'Sluit ook de melding' : 'De meldkamer kijkt er nog naar'}
+            style={{ minHeight: 56, border: `1px solid ${k.afsluitbaar && !vervolg ? GROEN : '#2c343c'}`, background: '#12161a', color: '#e6e9ec', cursor: 'pointer', fontSize: 15, textAlign: 'left', padding: '8px 12px', lineHeight: 1.25 }}>
+            {k.naam}
+          </button>
+        ))}
+      </div>
+      <div style={{ fontSize: 13, color: '#8a949e' }}>Groen omrand sluit ook de melding. De rest gaat terug naar de meldkamer.</div>
       {fout && <div role="alert" style={{ color: ROOD, fontSize: 14 }}>{fout}</div>}
       <div style={{ display: 'flex', gap: 6 }}>
-        <button disabled={bezig} onClick={niets} style={{ ...losknop, flex: 1, minHeight: 52, borderColor: GROEN, color: GROEN, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          {ms('done_all', 20)}Niets aan de hand, vervolg
-        </button>
-        <button disabled={bezig} onClick={() => { setGemeld(null); setOpen(true); }} style={{ ...losknop, flex: 1, minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          {ms('edit_note', 20)}Verslag
-        </button>
+        <button type="button" disabled={bezig || leeg} onClick={() => stuur(null)} style={{ ...losknop, flex: 1 }}>Alleen verslag, nog niet klaar</button>
+        <button type="button" onClick={() => { setFout(null); sluit(); }} style={losknop}>Annuleer</button>
       </div>
-    </div>
-  );
-  return (
-    <form aria-label={`Verslag ${titel}`} onSubmit={verstuurVerslag} style={{ borderTop: '1px solid #2c343c', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={kop}>Verslag</div>
-      <textarea aria-label="Wat is er gebeurd" value={tekst} onChange={e => setTekst(e.target.value)} maxLength={4000} rows={4}
-        placeholder="Wat is er gebeurd? Wat heb je gedaan?" style={{ ...veld, resize: 'vertical' }} />
-      <div style={kop}>Personen</div>
-      {personen.map((p, i) => (
-        <div key={i} role="group" aria-label={`Persoon ${i + 1}`} style={{ border: '1px solid #2c343c', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {ROLLEN.map(r => <button type="button" key={r} aria-pressed={p.rol === r} onClick={() => setPersonen(personen.map((q, j) => j === i ? { ...q, rol: r } : q))} style={keuze(p.rol === r)}>{ROLNAAM[r]}</button>)}
-          </div>
-          <input aria-label={`Naam persoon ${i + 1}`} value={p.naam} maxLength={100} placeholder="Naam (als je die weet)"
-            onChange={e => setPersonen(personen.map((q, j) => j === i ? { ...q, naam: e.target.value } : q))} style={veld} />
-          <input aria-label={`Omschrijving persoon ${i + 1}`} value={p.omschrijving} maxLength={500} placeholder="Signalement, letsel…"
-            onChange={e => setPersonen(personen.map((q, j) => j === i ? { ...q, omschrijving: e.target.value } : q))} style={veld} />
-          <button type="button" onClick={() => setPersonen(personen.filter((_, j) => j !== i))} style={{ ...losknop, alignSelf: 'flex-start' }}>Weghalen</button>
-        </div>
-      ))}
-      <button type="button" onClick={() => setPersonen([...personen, { rol: 'slachtoffer', naam: '', omschrijving: '' }])}
-        style={{ ...losknop, display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>{ms('person_add', 20)}Persoon toevoegen</button>
-      <FotoKnop fotos={fotos} setFotos={setFotos} setFout={setFout} max={6} tekst="Foto (letsel, situatie)" />
-      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, minHeight: 44 }}>
-        <input type="checkbox" checked={vervolg} onChange={e => setVervolg(e.target.checked)} style={{ width: 22, height: 22 }} />
-        Er moet nog iets gebeuren
-      </label>
-      {vervolg && <input aria-label="Wat moet er nog gebeuren" value={vervolgTekst} maxLength={1000} placeholder="Wat moet er nog gebeuren?"
-        onChange={e => setVervolgTekst(e.target.value)} style={{ ...veld, borderColor: GOUD }} />}
-      {keuzes.length > 0 && <>
-        <div style={kop}>Hoe liep het af?</div>
-        <div role="group" aria-label="Hoe liep het af" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {keuzes.map(k => <button type="button" key={k.sleutel} aria-pressed={afloop === k.sleutel}
-            onClick={() => setAfloop(afloop === k.sleutel ? null : k.sleutel)} style={{ ...keuze(afloop === k.sleutel), textAlign: 'left' }}>{k.naam}</button>)}
-        </div>
-        {gekozen && <div style={{ fontSize: 13, color: '#8a949e' }}>
-          {gekozen.afsluitbaar && !vervolg ? 'Afronden sluit de melding: de meldkamer hoeft niets meer te doen.' : 'Afronden sluit jouw taak; de melding blijft open voor de meldkamer.'}
-        </div>}
-      </>}
-      {fout && <div role="alert" style={{ color: ROOD, fontSize: 14 }}>{fout}</div>}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        <button type="submit" data-afronden="ja" disabled={bezig || leeg || !afloop || (vervolg && !vervolgTekst.trim())}
-          style={hoofdknop(!leeg && !!afloop, GROEN)}>Versturen en afronden</button>
-        <button type="submit" disabled={bezig || leeg || (vervolg && !vervolgTekst.trim())} style={{ ...losknop, flex: 1, minHeight: 52 }}>Alleen verslag</button>
-        <button type="button" onClick={() => setOpen(false)} style={losknop}>Annuleer</button>
-      </div>
-    </form>
+    </section>
   );
 }
 

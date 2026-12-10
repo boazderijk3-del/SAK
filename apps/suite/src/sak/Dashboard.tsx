@@ -9,6 +9,7 @@
 // - Alleen echte tellingen en gemeten tijden, met de periode erbij (regel 5).
 // - Alleen kijken (Boaz, 09-12-2026): geen invoer. Gegevens en de algemene
 //   telling staan in Beheer, een melding registreer je in de meldkamer.
+import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, duur, geleden, tijd, useStroom, wanneer, type Dashboard as D, type Opdrachtgever } from './api';
@@ -17,7 +18,7 @@ import { INFO } from './Evenement';
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
 const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: '#8a949e' };
+const kop: CSSProperties = { ...KOP };
 const getal: CSSProperties = { font: "700 30px 'JetBrains Mono',monospace", lineHeight: 1 };
 const OUD_MS = 15 * 60_000;
 // Een meerdaags feest hoeft geen einddatum te hebben: niet als "nog niet ingevuld" tellen.
@@ -70,7 +71,7 @@ export function Dashboard() {
       {stuk && (
         <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: '1px solid #ff5f57', color: '#ff5f57', fontSize: 13 }}>
           {ms('wifi_off', 18)}
-          <span style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>Verbinding kwijt</span>
+          <span style={{ font: "700 13px Barlow, sans-serif" }}>Verbinding kwijt</span>
           <span style={{ color: '#e6e9ec' }}>{fout ?? 'Het dashboard wordt nu niet bijgewerkt.'} Wat je ziet kan verouderd zijn.</span>
         </div>
       )}
@@ -122,7 +123,7 @@ export function Dashboard() {
                     </span>
                     <span style={{ display: 'block', fontSize: 12, color: '#8a949e' }}>{m.nummer} · {m.locatie || 'locatie onbekend'} · {geleden(m.tijd, nu)}</span>
                   </span>
-                  <span style={{ font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase', color: STATUSKLEUR[m.status] ?? '#8a949e' }}>{m.status}</span>
+                  <span style={{ font: "700 12px Barlow, sans-serif", color: STATUSKLEUR[m.status] ?? '#8a949e' }}>{m.status}</span>
                 </Link>
               ))}
             </div>

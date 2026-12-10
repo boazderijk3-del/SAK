@@ -15,7 +15,7 @@ const jn = (v: boolean | undefined) => v === true ? 'Ja' : v === false ? 'Nee' :
 function Blok({ titel, children }: { titel: string; children: ReactNode }) {
   return (
     <section className="blok" aria-label={titel} style={{ marginTop: 22 }}>
-      <h2 style={{ font: "700 18px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase', borderBottom: '2px solid #1b2430', paddingBottom: 3, margin: '0 0 8px' }}>{titel}</h2>
+      <h2 style={{ font: "700 19px Barlow, sans-serif", borderBottom: '2px solid #1b2430', paddingBottom: 3, margin: '0 0 8px' }}>{titel}</h2>
       {children}
     </section>
   );

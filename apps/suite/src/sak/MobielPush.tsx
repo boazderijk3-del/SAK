@@ -89,14 +89,22 @@ export function PushKnop({ volledig }: { volledig: boolean }) {
     niet: 'Deze browser kan geen meldingen ontvangen. Houd de app open en luister naar de portofoon.',
     stuk: 'Meldingen aanzetten is mislukt. Probeer het opnieuw; tot die tijd alleen met de app open.',
   };
+  // Uit of stuk: één smalle regel, zodat een lopende opdracht bovenaan past (stroomlijnen 10-12-2026).
+  if (stand === 'uit' || stand === 'stuk') return (
+    <div role="region" aria-label="Meldingen" data-push={stand} className="sak-kaart"
+      style={{ border: `1px solid ${stand === 'stuk' ? ROOD : GOUD}`, background: 'rgba(242,179,61,.08)', padding: '8px 8px 8px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 180px', fontSize: 14, lineHeight: 1.35 }}>
+        {stand === 'stuk' ? 'Meldingen aanzetten mislukte. Probeer opnieuw.' : 'Zet meldingen aan: dan trilt je telefoon bij een opdracht, ook met het scherm uit.'}
+      </div>
+      <button onClick={zetAan} style={{ minHeight: 44, border: 0, background: GOUD, color: '#0a0c0e', cursor: 'pointer', fontSize: 15, fontWeight: 700, padding: '0 14px' }}>
+        Meldingen aanzetten
+      </button>
+      {melding && <div role="status" style={{ width: '100%', fontSize: 13 }}>{melding}</div>}
+    </div>
+  );
   return (
-    <div role="region" aria-label="Meldingen" data-push={stand} style={{ border: `1px solid ${stand === 'stuk' ? ROOD : GOUD}`, background: 'rgba(242,179,61,.08)', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div role="region" aria-label="Meldingen" data-push={stand} className="sak-kaart" style={{ border: `1px solid ${GOUD}`, background: 'rgba(242,179,61,.08)', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ fontSize: 14, lineHeight: 1.4 }}>{tekst[stand]}</div>
-      {(stand === 'uit' || stand === 'stuk') && (
-        <button onClick={zetAan} style={{ minHeight: 52, border: 0, background: GOUD, color: '#0a0c0e', cursor: 'pointer', font: "700 15px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
-          Meldingen aanzetten
-        </button>
-      )}
       {melding && <div role="status" style={{ fontSize: 13 }}>{melding}</div>}
     </div>
   );

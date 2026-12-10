@@ -10,6 +10,7 @@
 // - Terug (−) kan alleen tot wat al is doorgegeven: een teller telt op. Klopt
 //   het echt niet, dan corrigeert de meldkamer.
 // - Stand bewaard op het toestel, zodat herladen of een lege accu niets kost.
+import { KOP } from './stijl';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Verstuur } from './MobielExtra';
 
@@ -19,7 +20,7 @@ type Telling = { tijd: string; in: number; uit: number; binnen: number; ingangen
 
 const SLEUTEL = 'sak-teller-v1';
 const WACHT_MS = 8000;
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e' };
+const kop: CSSProperties = { ...KOP };
 const ms = (n: string, s: number) => <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1 }}>{n}</span>;
 const GOUD = '#f2b33d', GROEN = '#4fd18b', ROOD = '#ff5f57';
 

@@ -55,17 +55,17 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
     expect((await page.request.post(`/api/sak/meldingen/${mid}/opdrachten`, { data: { id: oid, titel, toegewezen: [basId] } })).ok()).toBeTruthy();
     const dlg = tel.getByRole('alertdialog', { name: 'Nieuwe opdracht' });
     await expect(dlg).toBeVisible({ timeout: 8000 });
-    await dlg.getByRole('button', { name: 'Ontvangen' }).click();
+    await dlg.getByRole('button', { name: 'Alleen ontvangen, ik kan nog niet weg' }).click();
     await expect(dlg).toHaveCount(0);
     return { mid, kaart: tel.locator(`[data-opdracht="${oid}"]`) };
   };
   const { mid, kaart } = await opdracht(`vechtpartij bar ${k}`, `Vechtpartij bar ${k}`);
 
   // ---- verslag met twee personen, een foto en vervolg
-  await kaart.getByRole('button', { name: 'Verslag', exact: true }).click();
-  const form = tel.getByRole('form', { name: `Verslag Vechtpartij bar ${k}` });
+  await kaart.getByRole('button', { name: 'Afronden' }).click();
+  const form = tel.getByRole('region', { name: `Afronden Vechtpartij bar ${k}` });
   await form.getByLabel('Wat is er gebeurd').fill(`Twee mannen sloegen elkaar bij de bar ${k}. Uit elkaar gehaald.`);
-  await form.getByRole('button', { name: 'Persoon toevoegen' }).click();
+  await form.getByRole('button', { name: 'Persoon', exact: true }).click();
   await form.getByLabel('Omschrijving persoon 1').fill('Snee boven oog');
   await form.getByRole('button', { name: 'Persoon toevoegen' }).click();
   await form.getByRole('group', { name: 'Persoon 2' }).getByRole('button', { name: /Dader/ }).click();
@@ -75,7 +75,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await form.getByText('Er moet nog iets gebeuren').click();
   await form.getByLabel('Wat moet er nog gebeuren').fill('EHBO moet nog naar het oog kijken');
   await shot(tel, 'mobiel-verslag', true);
-  await form.getByRole('button', { name: 'Alleen verslag' }).click();
+  await form.getByRole('button', { name: /^Alleen verslag/ }).click();
   await expect(kaart.getByText('Verslag verstuurd.')).toBeVisible();
 
   // ---- meldkamer: verslag en herkomst
@@ -86,7 +86,6 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await expect(verslag).toContainText(`Kees ${k}`);
   await expect(verslag).toContainText('EHBO moet nog naar het oog kijken');
   await page.getByRole('textbox', { name: 'Notitie' }).fill('Barman zag het begin');
-  await expect(page.getByRole('button', { name: 'Toevoegen' })).toBeDisabled();   // zonder "via" niet
   await page.getByLabel('Hoe kwam dit binnen').selectOption('Mondeling');
   await page.getByRole('button', { name: 'Toevoegen' }).click();
   await expect(page.getByText(/Barman zag het begin/).first()).toBeVisible();
@@ -103,7 +102,8 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
 
   // ---- tweede opdracht: niets aan de hand
   const { mid: mid2, kaart: kaart2 } = await opdracht(`verdacht pakketje ${k}`, `Pakketje bij garderobe ${k}`);
-  await kaart2.getByRole('button', { name: 'Niets aan de hand, vervolg' }).click();
+  await kaart2.getByRole('button', { name: 'Afronden' }).click();
+  await kaart2.getByRole('group', { name: 'Hoe liep het af' }).getByRole('button', { name: /^Niets aan de hand/ }).click();
   await expect(kaart2).toHaveCount(0, { timeout: 8000 });
   const d2 = await (await page.request.get(`/api/sak/meldingen/${mid2}`)).json();
   expect(d2.opdrachten[0].status).toBe('Afgerond');

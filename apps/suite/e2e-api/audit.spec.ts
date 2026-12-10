@@ -77,11 +77,11 @@ with pool().connection() as con:
 
   // Snel uitzetten: één klik naar wie op dezelfde post staat.
   const snel = page.getByRole('group', { name: 'Snel uitzetten' });
-  await expect(snel).toContainText("Op Hoofdingang:");
+  await expect(snel).toContainText("op Hoofdingang");
   await expect(snel).toContainText(KEES);
   await expect(snel).not.toContainText(BAS);
   await shot(page, 'meldkamer-getikt-snel');
-  await snel.getByRole('button', { name: new RegExp(`Op Hoofdingang`) }).click();
+  await snel.getByRole('button', { name: new RegExp(`op Hoofdingang`) }).click();
   await expect(page.locator('[data-opdracht]')).toContainText(KEES);
 
   // Geluid uit: geen geluid meer bij een nieuwe publieke melding.

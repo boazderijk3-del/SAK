@@ -44,7 +44,7 @@ export function Registreren({ project, categorieen, plekken, klaar, sluit }: {
   return (
     <div role="group" aria-label="Nieuwe melding" style={{ border: '1px dashed #f2b33d', padding: 10, display: 'flex', flexDirection: 'column', gap: 8, background: '#0d1013' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Nieuwe melding</span>
+        <span style={{ font: "700 14px Barlow, sans-serif", flex: 1 }}>Nieuwe melding</span>
         <button onClick={sluit} aria-label="Sluiten" style={{ border: 0, background: 'transparent', color: '#8a949e', cursor: 'pointer', padding: 0 }}>{ms('close', 18)}</button>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -77,11 +77,11 @@ export function Registreren({ project, categorieen, plekken, klaar, sluit }: {
       {fout && <div role="alert" style={{ fontSize: 13, color: '#ff5f57' }}>{fout}</div>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         <button disabled={bezig} onClick={() => verstuur(false)}
-          style={{ border: 0, background: cat ? '#f2b33d' : '#5b646d', color: '#0a0c0e', padding: '8px 14px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+          style={{ border: 0, background: cat ? '#f2b33d' : '#5b646d', color: '#0a0c0e', padding: '8px 14px', cursor: 'pointer', font: "700 13px Barlow, sans-serif" }}>
           Melding openen
         </button>
         <button disabled={bezig} onClick={() => verstuur(true)}
-          style={{ border: `1px solid ${cat ? '#4fd18b' : '#2c343c'}`, background: 'transparent', color: cat ? '#4fd18b' : '#5b646d', padding: '7px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+          style={{ border: `1px solid ${cat ? '#4fd18b' : '#2c343c'}`, background: 'transparent', color: cat ? '#4fd18b' : '#5b646d', padding: '7px 12px', cursor: 'pointer', font: "700 13px Barlow, sans-serif" }}>
           Alleen registreren · al afgehandeld
         </button>
       </div>

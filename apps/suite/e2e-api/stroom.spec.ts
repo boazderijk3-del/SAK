@@ -43,46 +43,44 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   expect(r.ok(), await r.text()).toBe(true);
 
   const tel = await toestel(browser, bev);
-  await foto(tel, 'voor-mobiel-rust');
+  await foto(tel, 'na-mobiel-rust');
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const mkP = await ctx.newPage();
   await inloggen(mkP, mk, '/sak/meldkamer');
   await expect(mkP.getByRole('button', { name: new RegExp(kenmerk) }).first()).toBeVisible();
-  await foto(mkP, 'voor-meldkamer-lijst');
+  await foto(mkP, 'na-meldkamer-lijst');
 
   // Meldkamer: kiezen en toewijzen (snel uitzetten: één klik naar wie op die post staat)
   const mkKlik = teller('meldkamer');
   await mkKlik(mkP.getByRole('button', { name: new RegExp(kenmerk) }).first());
-  await foto(mkP, 'voor-meldkamer-detail');
+  await foto(mkP, 'na-meldkamer-detail');
   await mkKlik(mkP.getByRole('group', { name: 'Snel uitzetten' }).getByRole('button', { name: /Bram Bakker/ }));
+  await foto(mkP, 'na-meldkamer-uitgezet');
   await expect(mkP.getByRole('status').filter({ hasText: /Wacht op ontvangst/ })).toBeVisible();
 
-  // Telefoon: ontvangen, onderweg, ter plaatse, verslag met afloop, afronden
+  // Telefoon: ontvangen en op weg in één druk, ter plaatse, afronden met de afloop
   const tKlik = teller('telefoon');
   const dlg = tel.getByRole('alertdialog', { name: 'Nieuwe opdracht' });
   await expect(dlg).toBeVisible({ timeout: 8000 });
-  await foto(tel, 'voor-mobiel-nieuw');
-  await tKlik(dlg.getByRole('button', { name: 'Ontvangen' }));
-  await tKlik(tel.getByRole('button', { name: 'Onderweg' }));
-  await tKlik(tel.getByRole('button', { name: 'Ter plaatse' }));
-  await foto(tel, 'voor-mobiel-ter-plaatse');
-  await tKlik(tel.getByRole('button', { name: /^edit_note\s*Verslag$|^Verslag$/ }));
-  await tel.getByRole('textbox', { name: 'Wat is er gebeurd' }).fill('Uit elkaar gehaald, beiden rustig.');
-  const afloop = tel.getByRole('group', { name: 'Hoe liep het af' }).getByRole('button').first();
-  if (await afloop.count()) await tKlik(afloop);
-  else await tel.getByLabel('Hoe liep het af').selectOption({ index: 1 });
-  await foto(tel, 'voor-mobiel-verslag');
-  await tKlik(tel.getByRole('button', { name: 'Versturen en afronden' }));
+  await foto(tel, 'na-mobiel-nieuw');
+  await tKlik(dlg.getByRole('button', { name: 'Ontvangen, ik ga' }));
+  const kaart = tel.locator('[data-opdracht]');
+  await expect(kaart.locator('[data-status]')).toHaveText('Onderweg');
+  await tKlik(kaart.getByRole('button', { name: 'Ter plaatse' }));
+  await expect(kaart.locator('[data-status]')).toHaveText('Ter plaatse');
+  await foto(tel, 'na-mobiel-ter-plaatse');
+  await tKlik(kaart.getByRole('button', { name: 'Afronden' }));
+  await kaart.getByRole('textbox', { name: 'Wat is er gebeurd' }).fill('Uit elkaar gehaald, beiden rustig.');
+  await foto(tel, 'na-mobiel-afronden');
+  await tKlik(kaart.getByRole('group', { name: 'Hoe liep het af' }).getByRole('button', { name: /^Afgehandeld/ }));
   await expect(tel.getByText('Geen acties voor jou. Blijf op je post.')).toBeVisible({ timeout: 8000 });
-  await foto(tel, 'voor-mobiel-klaar');
+  await foto(tel, 'na-mobiel-klaar');
 
-  // Meldkamer: is hij al dicht? Zo niet: afsluiten.
-  await expect(mkP.getByText(/Afgerond door Bram Bakker|Afgerond/).first()).toBeVisible({ timeout: 8000 });
-  await foto(mkP, 'voor-meldkamer-afgerond');
-  if (await mkP.getByRole('button', { name: /Afsluiten: opgelost/ }).isVisible()) {
-    await mkKlik(mkP.getByRole('button', { name: /Afsluiten: opgelost/ }));
-  }
-  await expect(mkP.getByText(/Opgelost door|Afgerond door/).first()).toBeVisible();
-
+  // Meldkamer: afgehandeld en afsluitbaar, dus de beveiliger sloot hem zelf.
+  await expect(mkP.getByText(/Afgerond door Bram Bakker \(medewerker\)/)).toBeVisible({ timeout: 8000 });
+  await foto(mkP, 'na-meldkamer-afgerond');
+  // De meetlat: dit mag niet stilletjes weer oplopen.
+  expect(telling.meldkamer).toBeLessThanOrEqual(2);
+  expect(telling.telefoon).toBeLessThanOrEqual(4);
   console.log('KLIKTELLING ' + JSON.stringify(telling));
 });

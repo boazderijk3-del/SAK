@@ -1,13 +1,14 @@
 // Invoer die vroeger op het dashboard stond (Boaz, 09-12-2026: "het dashboard is
 // alleen maar kijken"). Evenementgegevens en de algemene telling staan nu in
 // Beheer; een melding registreren doe je in de meldkamer.
+import { KOP } from './stijl';
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { api, ApiFout, geleden, tijd, type Dashboard as D } from './api';
 
 const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: '#8a949e' };
+const kop: CSSProperties = { ...KOP };
 const veld: CSSProperties = { width: '100%', minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 14, colorScheme: 'dark' };
-const sterk: CSSProperties = { border: 0, background: '#f2b33d', color: '#0a0c0e', padding: '7px 14px', cursor: 'pointer', font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', whiteSpace: 'nowrap' };
+const sterk: CSSProperties = { border: 0, background: '#f2b33d', color: '#0a0c0e', padding: '7px 14px', cursor: 'pointer', font: "700 14px Barlow, sans-serif", whiteSpace: 'nowrap' };
 export const INFO: [string, string][] = [['datum', 'Datum'], ['einddatum', 'Tot en met'], ['open', 'Open'], ['dicht', 'Dicht'], ['adres', 'Adres'], ['bijzonderheden', 'Bijzonderheden']];
 
 function useDashboard(pid: string) {

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation, Outlet } from 'react-router-dom';
 import { Kop } from './onderdelen/Kop';
 import { Inloggen } from './schermen/Inloggen';
@@ -46,6 +47,10 @@ function AuthSchil() {
 }
 
 export function App() {
+  // De vorm van stijl/sak-modern.css geldt alleen voor de SAK-schermen; Suite Start
+  // houdt zijn eigen (bindende) spec.
+  const { pathname } = useLocation();
+  useEffect(() => { document.documentElement.classList.toggle('sak-app', pathname.startsWith('/sak/')); }, [pathname]);
   return (
     <Routes>
       <Route element={<SuiteSchil />}>
