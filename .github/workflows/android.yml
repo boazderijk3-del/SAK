@@ -61,3 +61,27 @@ jobs:
           name: sak-android-${{ github.run_number }}
           path: ${{ runner.temp }}/sak.apk
           retention-days: 30
+
+  # Alleen op main: de nieuwste APK op een vaste plek zetten, zodat de
+  # downloadpagina /app hem zonder GitHub-account kan aanbieden.
+  # Vaste link: https://github.com/<repo>/releases/download/android/sak.apk
+  publiceer:
+    needs: apk
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sak-android-${{ github.run_number }}
+      - name: Op de vaste downloadplek zetten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view android > /dev/null 2>&1 || \
+            gh release create android --title "SAK Android-app" --latest=false --prerelease \
+              --notes "Altijd de nieuwste bouw. Installeren: zie /app op de SAK-server."
+          gh release upload android sak.apk --clobber
+          gh release edit android --notes "Altijd de nieuwste bouw (run ${{ github.run_number }}, $(date -u +%F)). Installeren: zie /app op de SAK-server."

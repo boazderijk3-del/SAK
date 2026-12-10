@@ -52,6 +52,21 @@ Lokaal (met Android Studio en Node 24):
 cd android && npm ci && npx cap sync android && npx cap open android
 ```
 
+## Uitdelen: de downloadpagina /app
+
+`https://<server>/app` (geen inloggen) heeft een downloadknop, de stappen
+voor het installeren, de eerlijke waarschuwing over push, uitleg voor de iPhone
+en een QR om door te geven. Dezelfde QR staat in Beheer onder "App op de
+telefoon". De knop wijst naar de vaste plek
+`https://github.com/boazderijk3-del/SAK/releases/download/android/sak.apk`
+(overschrijfbaar met env `SAK_APK_URL`). Bij elke bouw op `main` zet de job
+`publiceer` de nieuwe APK daar neer; de server zelf verandert niet. Die plek
+bestaat pas na de eerste bouw op `main` na het mergen.
+
+Omdat de app de live pagina laadt, is een nieuwe APK zelden nodig: alleen bij
+een wijziging in `android/`. Zonder vaste sleutel moet een nieuwe APK over een
+oude heen eerst de oude verwijderen; de pagina zegt dat.
+
 ## Installeren op een toestel
 
 APK downloaden op de telefoon → openen → "Installeren uit onbekende bron"
