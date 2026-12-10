@@ -1,0 +1,72 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// GitHub telt elke bouw op, zodat een nieuwe APK over de oude heen installeert.
+// (Niet inline: `versionCode (x).toInteger()` leest Groovy als versionCode(x).)
+def bouwNummer = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace = "nl.sak.mobiel"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "nl.sak.mobiel"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode bouwNummer
+        versionName "0.1." + bouwNummer
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Vaste handtekening alleen als de sleutel er is (GitHub-secret). Zonder
+    // sleutel bouwt de workflow een debug-APK; die installeert niet over een
+    // eerdere versie met een andere sleutel heen.
+    def sleutel = System.getenv("SAK_SLEUTEL_PAD")
+    signingConfigs {
+        if (sleutel) {
+            vast {
+                storeFile file(sleutel)
+                storePassword System.getenv("SAK_SLEUTEL_WACHTWOORD")
+                keyAlias System.getenv("SAK_SLEUTEL_ALIAS") ?: "sak"
+                keyPassword System.getenv("SAK_SLEUTEL_WACHTWOORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (sleutel) { signingConfig signingConfigs.vast }
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

@@ -1,0 +1,13 @@
+{
+  "appId": "nl.sak.mobiel",
+  "appName": "SAK",
+  "webDir": "www",
+  "server": {
+    "url": "https://sak-4oh2.onrender.com/sak/mobiel",
+    "allowNavigation": ["sak-4oh2.onrender.com"],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
