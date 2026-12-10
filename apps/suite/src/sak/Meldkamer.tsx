@@ -984,6 +984,14 @@ function HerkomstBlok({ r }: { r: MeldingDetail }) {
               <span style={{ color: '#c3cad1' }}>via {x.kanaal}{x.noot ? ` · ${x.noot}` : ''}</span>
             </div>
           ))}
+          {h?.keten && (
+            // Audit 22: de hashketen van het logboek. Gebroken = rood, en welke regel.
+            <div data-keten={h.keten.ok ? 'ok' : 'gebroken'} style={{ marginTop: 6, color: h.keten.ok ? '#8a949e' : '#ff5f57' }}>
+              {h.keten.ok
+                ? <>Logboek: {h.keten.lengte} regels, hashketen klopt · kop <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{h.keten.kop?.slice(0, 16)}…</span></>
+                : <>Logboek: hashketen GEBROKEN, {h.keten.fouten.map(f => `regel ${f.volgnr ?? f.id}: ${f.fout}`).join('; ')}</>}
+            </div>
+          )}
           {h && h.fotos.length > 0 && <div style={{ marginTop: 6, color: '#8a949e', font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>Foto's</div>}
           {h?.fotos.map(f => (
             <div key={f.id} data-herkomst-foto style={{ display: 'flex', flexDirection: 'column', gap: 2, borderTop: '1px solid #161b20', paddingTop: 4 }}>

@@ -43,6 +43,7 @@ export type Herkomst = {
   fotos: { id: string; tijd: string; mime: string; grootte: number; sha256: string | null; door: string;
     origineel: { sha256: string; grootte: number; mime: string } | null; opname: string | null; opnameBron: 'exif' | 'bestand' | null; bekeken: { tijd: string; door: string | null }[] }[];
   via: string[];
+  keten?: { ok: boolean; lengte: number; kop: string | null; fouten: { id: number; volgnr?: number; fout: string }[] };
 };
 export type OpdrachtStatus = 'Uitgezet' | 'Ontvangen' | 'Onderweg' | 'Ter plaatse' | 'Afgerond' | 'Ingetrokken';
 export type Opdracht = {

@@ -199,5 +199,8 @@ def herkomst(mid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker))
                           "opname": f["opname"].isoformat() if f["opname"] else None, "opnameBron": f["opname_bron"],
                           "door": f["naam"] or ("melder (meldpagina)" if m["bron"] == "publiek" else "onbekend"),
                           "bekeken": [{"tijd": b["tijd"].isoformat(), "door": b["naam"]} for b in bekeken]})
+        from . import hashketen
+        keten = hashketen.controleer(con, "melding", mid)   # audit 22
         _audit(con, g["id"], "melding.herkomst_bekeken", _ip(request), melding=str(mid))
-    return {"regels": regels, "fotos": fotos, "via": VIA}
+    return {"regels": regels, "fotos": fotos, "via": VIA,
+            "keten": {k: keten[k] for k in ("ok", "lengte", "kop", "fouten")}}

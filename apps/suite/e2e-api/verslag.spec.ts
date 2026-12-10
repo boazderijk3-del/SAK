@@ -96,6 +96,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await expect(herkomst).toContainText('Mondeling');
   await expect(herkomst.locator('[data-herkomst-foto]')).toHaveCount(1);
   await expect(herkomst.locator('[data-herkomst-foto]')).toContainText(/[0-9a-f]{12}/);
+  await expect(herkomst.locator('[data-keten="ok"]')).toContainText(/hashketen klopt/);
   await shot(page, 'meldkamer-verslag-herkomst', true);
   const h = await (await page.request.get(`/api/sak/meldingen/${mid}/herkomst`)).json();
   expect(h.fotos[0].sha256).toMatch(/^[0-9a-f]{64}$/);

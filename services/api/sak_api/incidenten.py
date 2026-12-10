@@ -756,6 +756,9 @@ def export(iid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
                         " left join sak.thema t on t.opdrachtgever_id = o.id where p.id = %s", (r["project_id"],)).fetchone()
         d["project"] = {"naam": p["naam"], "opdrachtgever": p["onaam"], "beveiliging": p["beveiliging"]}
         d["geexporteerd"] = {"door": g["naam"], "tijd": datetime.now(timezone.utc).isoformat()}
+        from . import hashketen
+        k = hashketen.controleer(con, "incident", iid)   # audit 22
+        d["keten"] = {x: k[x] for x in ("ok", "lengte", "kop")}
         d = vingerafdruk.stempel(d, "incidentrapport")
         _audit(con, g["id"], "incident.export.vingerafdruk", _ip(request), incident=str(iid), sha256=d["vingerafdruk"]["sha256"])
         return d
