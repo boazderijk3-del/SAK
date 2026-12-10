@@ -161,7 +161,7 @@ export function Rapport() {
         <Sectie n={3} titel="EHBO en medisch" id="ehbo">
           <Tabel kop={['Melding', 'Tijd', 'Plek', 'Wat', 'Afhandeling']} leeg="Geen EHBO-meldingen."
             rijen={ehbo.map(m => [<a href={'#' + m.nummer}>{m.nummer}</a>, t(m.tijd), m.locatie || '–', m.tekst,
-              m.opgelost ? `${m.opgelost.naam}: ${m.opgelost.notitie ?? ''}` : m.status])} />
+              m.opgelost ? `${m.opgelost.naam}: ${m.opgelost.notitie || 'zonder toelichting'}` : m.status])} />
         </Sectie>
 
         <Sectie n={4} titel="Alle meldingen, met afhandeling" id="meldingen">
@@ -203,7 +203,7 @@ export function Rapport() {
                 <div style={{ fontSize: 13, marginTop: 6 }}>
                   <strong>Afhandeling: </strong>
                   {m.afloopNaam && m.opgelost?.via !== 'medewerker' && <>{m.afloopNaam}. </>}
-                  {m.opgelost ? `${m.opgelost.naam}${m.opgelost.via === 'medewerker' ? ' (medewerker)' : ''} om ${t(m.opgelost.tijd)}: ${m.opgelost.notitie ?? ''}` : m.afgewezen ? `Afgewezen door ${m.afgewezen.naam} om ${t(m.afgewezen.tijd)}` : <span style={{ color: GOUD }}>Nog open</span>}
+                  {m.opgelost ? `${m.opgelost.naam}${m.opgelost.via === 'medewerker' ? ' (medewerker)' : ''} om ${t(m.opgelost.tijd)}: ${m.opgelost.notitie || 'zonder toelichting'}` : m.afgewezen ? `Afgewezen door ${m.afgewezen.naam} om ${t(m.afgewezen.tijd)}` : <span style={{ color: GOUD }}>Nog open</span>}
                 </div>
                 <details open style={{ marginTop: 6 }}>
                   <summary style={{ fontSize: 12, cursor: 'pointer' }}>Logboek ({m.logboek.length})</summary>

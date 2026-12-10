@@ -406,8 +406,8 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       'gesprek.uit': ['reply', '#8a949e', l.details.kanaal === 'whatsapp' ? 'Antwoord via WhatsApp' : 'Antwoord aan de melder', l.door ?? ''],
       'gesprek.gekoppeld': ['link', '#8a949e', 'Gesprek gekoppeld als informatie', l.door ?? ''],
       opgelost: ['task_alt', '#4fd18b', l.details.via === 'medewerker' ? 'Afgerond door medewerker' : 'Opgelost',
-        `${l.door ?? ''}${l.details.afloop ? ': ' + (keuzes.find(k => k.sleutel === l.details.afloop)?.naam ?? String(l.details.afloop)) : ''}${l.details.notitie && l.details.via !== 'medewerker' ? ': ' + String(l.details.notitie) : ''}`],
-      heropend: ['restart_alt', '#f2b33d', 'Heropend', `${l.door ?? ''}: ${String(l.details.reden ?? '')}`],
+        `${l.door ?? ''}${l.details.afloop ? ': ' + (keuzes.find(k => k.sleutel === l.details.afloop)?.naam ?? String(l.details.afloop)) : ''}${l.details.notitie && l.details.via !== 'medewerker' ? ': ' + String(l.details.notitie) : ''}${!l.details.notitie && !l.details.afloop ? ' · zonder toelichting' : ''}`],
+      heropend: ['restart_alt', '#f2b33d', 'Heropend', `${l.door ?? ''}${l.details.reden ? ': ' + String(l.details.reden) : ''}`],
       afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
       notitie: ['sticky_note_2', '#e6e9ec', 'Notitie', `${l.door ?? ''}${l.details.via ? ' · via ' + String(l.details.via).toLowerCase() : ''}: ${String(l.details.tekst ?? '')}`],
       // Goud bij vervolg: daar moet nog een mens naar kijken.
@@ -512,9 +512,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         {r.status === 'Opgelost' && heropen !== null && (
           <form aria-label="Heropenen" onSubmit={e => { e.preventDefault(); doe(() => api.heropenen(r.id, heropen.trim())).then(() => setHeropen(null)); }}
             style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input aria-label="Waarom heropenen" value={heropen} onChange={e => setHeropen(e.target.value)} maxLength={500} placeholder="Waarom weer open?"
+            <input aria-label="Waarom heropenen" value={heropen} onChange={e => setHeropen(e.target.value)} maxLength={500} placeholder="Waarom weer open? (mag leeg)"
               style={{ flex: 1, minWidth: 0, background: '#0a0c0e', border: '1px solid #f2b33d', color: '#e6e9ec', padding: '7px 9px', fontSize: 13 }} />
-            <button type="submit" disabled={bezig || !heropen.trim()} style={{ border: 0, background: heropen.trim() ? '#f2b33d' : '#5b646d', color: '#0a0c0e', padding: '7px 11px', cursor: 'pointer', fontSize: 13 }}>Heropen</button>
+            <button type="submit" disabled={bezig} style={{ border: 0, background: '#f2b33d', color: '#0a0c0e', padding: '7px 11px', cursor: 'pointer', fontSize: 13 }}>Heropen</button>
             <button type="button" onClick={() => setHeropen(null)} style={{ border: '1px solid #2c343c', background: 'transparent', color: '#8a949e', padding: '7px 11px', cursor: 'pointer', fontSize: 13 }}>Annuleer</button>
           </form>
         )}
@@ -594,7 +594,7 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
                   ))}
                 </div>
               )}
-              <textarea aria-label="Afhandeling" value={notitie} onChange={e => setNotitie(e.target.value)} rows={3} placeholder="Wat is er gedaan om de melding op te lossen?"
+              <textarea aria-label="Afhandeling" value={notitie} onChange={e => setNotitie(e.target.value)} rows={3} placeholder="Wat is er gedaan? Mag leeg: niet altijd is er iets extra's gedaan. Later aanvullen kan met een notitie."
                 style={{ background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '8px 10px', fontSize: 14, lineHeight: 1.45, resize: 'vertical', fontFamily: 'inherit' }} />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                 <span style={{ fontSize: 12, color: '#8a949e' }}>Opgelost door</span>
@@ -603,8 +603,8 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
                   <option value="ik">{naam}</option>
                 </select>
                 <span style={{ flex: 1 }} />
-                <button disabled={bezig || (!notitie.trim() && !afloop)} onClick={() => doe(() => api.oplossen(r.id, notitie.trim(), afloop)).then(() => { setNotitie(''); setAfloop(null); })}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, border: 0, background: notitie.trim() || afloop ? '#4fd18b' : '#5b646d', color: '#0a0c0e', padding: '8px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
+                <button disabled={bezig} onClick={() => doe(() => api.oplossen(r.id, notitie.trim(), afloop)).then(() => { setNotitie(''); setAfloop(null); })}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, border: 0, background: '#4fd18b', color: '#0a0c0e', padding: '8px 12px', cursor: 'pointer', font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>
                   <Icoon n="check_box" s={17} />Afsluiten: opgelost
                 </button>
               </div>
