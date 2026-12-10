@@ -8,9 +8,13 @@ export type Melding = {
   bron: 'publiek' | 'medewerker' | 'whatsapp'; soort: string; plaats: 'club' | 'onderweg' | null;
   geo: { lat: number; lng: number } | null;
   type: string; prioriteit: 'P1' | 'P2' | 'P3'; locatie: string; tekst: string;
-  status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen';
+  status: 'Nieuw' | 'In behandeling' | 'Opgelost' | 'Afgewezen' | 'Samengevoegd';
   projectId: string; fotos: number; door: string | null; doorId?: string | null; melder: string | null;
   categorie?: string | null;
+  /** Soort en kanaal (audit punt 4). Geen soort = goud: daar moet een mens naar kijken. */
+  categorieNaam?: string | null; kanaal?: string | null; kanaalNaam?: string | null;
+  /** Samenvoegen (audit punt 3): hoe vaak gemeld (zichzelf + erbij), en waar hij bij hoort. */
+  aantal?: number; hoortBij?: { id: string; nummer: string } | null;
   inBehandeling: { naam: string; tijd: string } | null;
   opgelost: { naam: string; tijd: string; notitie: string; via?: 'medewerker' } | null;
   afgewezen: { naam: string; tijd: string } | null;
@@ -27,6 +31,7 @@ export type MeldingDetail = Melding & {
   incident: { id: string; nummer: string; titel: string } | null;
   verslagen: Verslag[];
   gesprekken?: Gesprek[];
+  erbij?: Melding[];
 };
 export type Verslag = {
   id: string; opdrachtId: string; tijd: string; door: string; niets: boolean; tekst: string;
@@ -59,7 +64,8 @@ export type Dashboard = {
   statistiek: {
     vanaf: string; standaardUren: number | null; binnengekomen: number; opgelost: number; afgewezen: number; open: number;
     afgehandeldBinnenGrens: number; grensS: number; mediaanAfhandelS: number | null;
-    perCategorie: { sleutel: string; naam: string; icoon: string; aantal: number }[]; overig: number;
+    perCategorie: { sleutel: string; naam: string; icoon: string; aantal: number; kanalen?: Record<string, number> }[]; overig: number;
+    zonderSoort?: number; samengevoegd?: number;
   };
   categorieen: Categorie[]; plekken: string[]; serverTijd: string;
 };
@@ -130,7 +136,14 @@ export const api = {
     vraag<Dashboard>(`/api/sak/dashboard/${project}/info`, { method: 'PUT', body: JSON.stringify(info) }),
   telling: (project: string, totaalIn: number, totaalUit: number) =>
     vraag<Telling>('/api/sak/telling', { method: 'POST', body: JSON.stringify({ project, totaalIn, totaalUit }) }),
-  registreer: (r: { id: string; project: string; categorie: string; locatie: string; tekst: string; afgehandeld: boolean }) =>
+  soorten: (id: string) => vraag<{ soorten: { sleutel: string; naam: string; icoon: string }[] }>(`/api/sak/meldingen/${id}/soorten`).then(d => d.soorten),
+  soortZetten: (id: string, categorie: string) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/soort`, { method: 'POST', body: JSON.stringify({ categorie }) }),
+  dubbel: (id: string) => vraag<{ kandidaten: (Melding & { redenen: string[] })[] }>(`/api/sak/meldingen/${id}/dubbel`).then(d => d.kandidaten),
+  hoortBij: (id: string, bij: string) =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/samenvoegen`, { method: 'POST', body: JSON.stringify({ bij }) }),
+  losmaken: (id: string) => vraag<MeldingDetail>(`/api/sak/meldingen/${id}/losmaken`, { method: 'POST' }),
+  registreer: (r: { id: string; project: string; categorie: string; locatie: string; tekst: string; afgehandeld: boolean; kanaal?: string }) =>
     vraag<{ id: string }>('/api/sak/registraties', { method: 'POST', body: JSON.stringify(r) }),
   opdrachtStatus: (opdracht: string, status: OpdrachtStatus) =>
     vraag<MeldingDetail>(`/api/sak/opdrachten/${opdracht}/status`, { method: 'POST', body: JSON.stringify({ status }) }),

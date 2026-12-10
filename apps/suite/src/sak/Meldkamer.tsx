@@ -46,7 +46,7 @@ const NEUTRAAL = '#c9d1d9';
 const isMedisch = (m: { type: string; soort?: string }) => m.type === 'Onwel' || m.soort === 'hulp-ehbo';
 const randKleur = (m: { type: string; prioriteit: string; soort?: string }) => isMedisch(m) ? MEDISCH : m.type === 'Taak' ? '#8a949e' : PRC[m.prioriteit];
 const RST: Record<string, string> = {
-  Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d',
+  Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d', Samengevoegd: '#5b646d',
 };
 const isOpen = (m: Melding) => m.status === 'Nieuw' || m.status === 'In behandeling';
 const MF: Record<string, [string, (m: Melding) => boolean]> = {
@@ -62,6 +62,17 @@ const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={ms(s, st)}>{n}</span>;
 
 const waar = (m: Melding) => m.locatie || 'Locatie onbekend';
+
+// Volgorde "belangrijkst eerst" (audit punt 3), zoals de wachtrij van een meldkamersysteem:
+// eerst prioriteit, dan hoe vaak het gemeld is, dan wie het langst wacht. Wat door
+// VEEL of meer meldingen samen gemeld is, staat één prioriteit hoger in de lijst (niet in
+// de melding zelf) en zegt dat er ook bij. Geen score: elke stap is te zien.
+export const VEEL = 3;
+const PRIO_N: Record<string, number> = { P1: 0, P2: 1, P3: 2 };
+const veel = (m: Melding) => (m.aantal ?? 1) >= VEEL;
+const rang = (m: Melding) => Math.max(0, (PRIO_N[m.prioriteit] ?? 2) - (veel(m) && m.prioriteit !== 'P1' ? 1 : 0));
+const opBelang = (a: Melding, b: Melding) =>
+  rang(a) - rang(b) || (b.aantal ?? 1) - (a.aantal ?? 1) || a.tijd.localeCompare(b.tijd);
 const doorTekst = (m: Melding) => m.bron === 'publiek' ? (m.melder ? 'Publiek · ' + m.melder : 'Publiek · anoniem') : (m.door ?? 'Meldkamer');
 
 type Nood = { sleutel: string; naam: string; waar: string; extra: string; spoed: boolean; ehbo: boolean; opgepakt: string | null; meldingen: Melding[] };
@@ -94,6 +105,7 @@ export function Meldkamer() {
   const keuze = zoek.get('project') ?? 'all';           // 'all' | 'o:<id>' | <project-id>
   const gekozen = zoek.get('m');
   const filter = zoek.get('filter') ?? 'open';
+  const volgorde = zoek.get('volgorde') ?? 'belang';   // 'belang' | 'tijd'
   const zet = (k: string, v: string | null) => setZoek(z => { const n = new URLSearchParams(z); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
 
   const [ogs, setOgs] = useState<Opdrachtgever[] | null>(null);
@@ -178,7 +190,10 @@ export function Meldkamer() {
     laad(); zet('m', n.meldingen[0].id);
   }
 
-  const rijen = useMemo(() => (lijst ?? []).filter(MF[filter]?.[1] ?? MF.open[1]), [lijst, filter]);
+  const rijen = useMemo(() => {
+    const r = (lijst ?? []).filter(MF[filter]?.[1] ?? MF.open[1]);
+    return volgorde === 'belang' && filter !== 'alle' ? [...r].sort(opBelang) : r;
+  }, [lijst, filter, volgorde]);
   const projectPad = useMemo(() => {
     const p = ogs?.flatMap(o => o.projecten).find(p => p.id === keuze);
     return p?.pad ?? ogs?.[0]?.projecten[0]?.pad ?? null;
@@ -360,6 +375,14 @@ export function Meldkamer() {
                 {label} <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e' }}>{lijst ? lijst.filter(f).length : '–'}</span>
               </button>
             ))}
+            <span style={{ flex: 1 }} />
+            {filter !== 'alle' && (
+              <button onClick={() => zet('volgorde', volgorde === 'belang' ? 'tijd' : null)} aria-label="Volgorde"
+                title={volgorde === 'belang' ? `Belangrijkst eerst: prioriteit, dan hoe vaak gemeld (${VEEL}× of meer staat een prioriteit hoger), dan wie het langst wacht` : 'Nieuwste eerst'}
+                style={{ display: 'flex', alignItems: 'center', gap: 3, border: 0, background: 'transparent', color: '#8a949e', padding: '4px 6px', cursor: 'pointer', fontSize: 12 }}>
+                <Icoon n={volgorde === 'belang' ? 'sort' : 'schedule'} s={15} />{volgorde === 'belang' ? 'Belangrijkst eerst' : 'Nieuwste eerst'}
+              </button>
+            )}
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             {lijst === null && !fout && <div style={{ padding: '16px 4px', fontSize: 13, color: '#8a949e' }}>Meldingen laden…</div>}
@@ -380,14 +403,22 @@ export function Meldkamer() {
                     <span style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.type}</span>
                     {m.bron === 'publiek' && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', padding: '1px 5px', background: '#c792ea', color: '#0a0c0e' }}>PUBLIEK</span>}
                     {m.bron === 'whatsapp' && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', padding: '1px 5px', background: '#c792ea', color: '#0a0c0e' }}>WHATSAPP</span>}
+                    {(m.aantal ?? 1) > 1 && (
+                      <span data-aantal={m.aantal} title={veel(m) ? `${m.aantal} meldingen over hetzelfde: staat hoger in de lijst` : `${m.aantal} meldingen over hetzelfde`}
+                        style={{ display: 'flex', alignItems: 'center', gap: 2, font: "700 11px 'JetBrains Mono',monospace", padding: '1px 5px', border: `1px solid ${veel(m) ? '#f2b33d' : '#5b646d'}`, color: veel(m) ? '#f2b33d' : '#c3cad1' }}>
+                        {veel(m) && <Icoon n="arrow_upward" s={12} />}{m.aantal}× gemeld
+                      </span>
+                    )}
                     {(m.ongelezen ?? 0) > 0 && <span data-ongelezen title="Nieuw bericht van de melder" style={{ display: 'flex', alignItems: 'center', gap: 2, font: "700 11px 'JetBrains Mono',monospace", padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e' }}><Icoon n="chat" s={12} />{m.ongelezen}</span>}
                     <span style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e' }}>{geleden(m.tijd, nu)}</span>
                   </div>
-                  <div style={{ fontSize: 12, color: '#8a949e' }}>{m.nummer} · {waar(m)}</div>
+                  <div style={{ fontSize: 12, color: '#8a949e' }}>
+                    {m.nummer} · {waar(m)} · <span style={{ color: m.categorieNaam ? '#c3cad1' : '#f2b33d' }}>{m.categorieNaam ?? 'Nog geen soort'}</span>
+                  </div>
                   <div style={{ fontSize: 13, color: '#c3cad1', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{m.tekst}</div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <span style={{ font: "600 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: RST[m.status] }}>{m.status}</span>
-                    <span style={{ fontSize: 11, color: '#6b757f' }}>{doorTekst(m)}</span>
+                    <span style={{ fontSize: 11, color: '#6b757f' }}>{doorTekst(m)}{m.kanaalNaam ? ` · via ${m.kanaalNaam.toLowerCase()}` : ''}{m.hoortBij ? ` · hoort bij ${m.hoortBij.nummer}` : ''}</span>
                   </div>
                 </button>
               );
@@ -398,7 +429,7 @@ export function Meldkamer() {
         <section style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid #232a31', background: '#0a0c0e', position: 'relative' }}>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {gekozen
-              ? <Detail key={gekozen} id={gekozen} ververs={verversDetail} naam={gebruiker?.naam ?? ''} opGewijzigd={laad} />
+              ? <Detail key={gekozen} id={gekozen} ververs={verversDetail} naam={gebruiker?.naam ?? ''} opGewijzigd={laad} opKies={id => zet('m', id)} />
               : (
                 <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#6b757f', padding: 40, textAlign: 'center' }}>
                   <Icoon n="touch_app" s={40} />
@@ -424,7 +455,7 @@ export function Meldkamer() {
 const sectiekop: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #232a31', paddingBottom: 6, marginBottom: 8 };
 const sectietitel: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 };
 
-function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: number; naam: string; opGewijzigd: () => void }) {
+function Detail({ id, ververs, naam, opGewijzigd, opKies }: { id: string; ververs: number; naam: string; opGewijzigd: () => void; opKies: (id: string) => void }) {
   const [r, setR] = useState<MeldingDetail | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [notitie, setNotitie] = useState('');
@@ -493,6 +524,12 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
       incident: ['create_new_folder', '#f2b33d', `Omgezet naar ${String(l.details.nummer ?? 'incident')}`, l.door ?? ''],
       uitvraag: ['rate_review', '#f2b33d', 'Verslag gevraagd', l.door ?? ''],
       'uitvraag.antwoord': ['rate_review', '#4fd18b', 'Verslag ontvangen', l.door ?? ''],
+      soort: ['category', '#e6e9ec', 'Soort gewijzigd', `${l.door ?? ''}: ${String(l.details.van ?? 'geen')} → ${String(l.details.naar ?? '')}`],
+      samengevoegd: ['call_merge', '#8a949e', `Hoort bij ${String(l.details.nummer ?? '')}`, `${l.door ?? ''}${l.details.via ? ' · via ' + String(l.details.via) : ''}`],
+      erbij: ['call_merge', '#f2b33d', `${String(l.details.nummer ?? '')} erbij gevoegd${Number(l.details.mee) ? ` (met ${String(l.details.mee)} die daarbij hoorden)` : ''}`, l.door ?? ''],
+      losgemaakt: ['call_split', '#e6e9ec', `Losgemaakt van ${String(l.details.van ?? '')}`, l.door ?? ''],
+      eraf: ['call_split', '#8a949e', `${String(l.details.nummer ?? '')} losgemaakt`, l.door ?? ''],
+      prioriteit: ['priority_high', '#ff9f43', `Prioriteit ${String(l.details.van ?? '')} → ${String(l.details.naar ?? '')}`, `${l.door ?? ''}${l.details.door_melding ? ' · door ' + String(l.details.door_melding) : ''}`],
       'opdracht.persoon_ingetrokken': ['person_off', '#ff5f57', `${String(l.details.wie ?? '')} ingetrokken`,
         `Stond op: ${String(l.details.titel ?? '')}. Zet de opdracht opnieuw uit.`],
     };
@@ -551,7 +588,9 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
         {r.bron === 'publiek' && r.voorvalTijd && Math.abs(new Date(r.voorvalTijd).getTime() - start) > 5 * 60_000 && (
           <div style={{ fontSize: 13, color: '#f2d64b' }}>Gebeurd: {wanneer(r.voorvalTijd)} (gemeld {wanneer(r.tijd)})</div>
         )}
+        <SoortRegel r={r} bezig={bezig} doe={doe} />
         <div style={{ fontSize: 16, lineHeight: 1.45, textWrap: 'pretty' } as CSSProperties}>{r.tekst}</div>
+        <Samenvoegen r={r} bezig={bezig} doe={doe} kies={opKies} />
         {r.fotoIds.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             {r.fotoIds.map(f => (
@@ -688,6 +727,81 @@ function Detail({ id, ververs, naam, opGewijzigd }: { id: string; ververs: numbe
           </div>
         )}
       </div>
+    </>
+  );
+}
+
+type Doe = (f: () => Promise<MeldingDetail>) => Promise<void>;
+
+/** Soort en kanaal (audit punt 4). Elke melding heeft een soort; zonder is goud. */
+function SoortRegel({ r, bezig, doe }: { r: MeldingDetail; bezig: boolean; doe: Doe }) {
+  const [keuze, setKeuze] = useState<{ sleutel: string; naam: string }[] | null>(null);
+  useEffect(() => { setKeuze(null); }, [r.id]);
+  const open = () => { if (!keuze) api.soorten(r.id).then(setKeuze).catch(() => setKeuze([])); };
+  return (
+    <div data-soort style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 13, color: '#c3cad1' }}>
+      <Icoon n="category" s={17} st={{ color: r.categorieNaam ? '#8a949e' : '#f2b33d' }} />
+      <span style={{ color: '#8a949e' }}>Soort</span>
+      <select aria-label="Soort" value={r.categorie ?? ''} disabled={bezig} onFocus={open} onMouseDown={open}
+        onChange={e => { if (e.target.value) doe(() => api.soortZetten(r.id, e.target.value)); }}
+        style={{ background: '#0a0c0e', border: `1px solid ${r.categorieNaam ? '#2c343c' : '#f2b33d'}`, color: r.categorieNaam ? '#e6e9ec' : '#f2b33d', padding: '4px 6px', fontSize: 13 }}>
+        {!r.categorie && <option value="">Nog geen soort: kies</option>}
+        {r.categorie && !keuze && <option value={r.categorie}>{r.categorieNaam ?? r.categorie}</option>}
+        {keuze?.map(s => <option key={s.sleutel} value={s.sleutel}>{s.naam}</option>)}
+      </select>
+      <span style={{ color: '#8a949e' }}>· via {r.kanaalNaam ? r.kanaalNaam.toLowerCase() : 'niet vastgelegd'}</span>
+    </div>
+  );
+}
+
+/** Samenvoegen (audit punt 3): dubbel gemeld hoort bij één melding. Hoort hij al
+ *  ergens bij: dat, met Losmaken. Is hij de hoofdmelding: wat erbij hoort. Anders,
+ *  als hij open is: voorstellen met de reden erbij, één klik. */
+function Samenvoegen({ r, bezig, doe, kies }: { r: MeldingDetail; bezig: boolean; doe: Doe; kies: (id: string) => void }) {
+  const [kand, setKand] = useState<(Melding & { redenen: string[] })[] | null>(null);
+  const open = r.status === 'Nieuw' || r.status === 'In behandeling';
+  useEffect(() => {
+    setKand(null);
+    if (open && !r.hoortBij) api.dubbel(r.id).then(setKand).catch(() => setKand([]));
+  }, [r.id, open, r.hoortBij, r.aantal]);
+  if (r.hoortBij) return (
+    <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: '1px solid #5b646d', fontSize: 13 }}>
+      <Icoon n="call_merge" s={18} st={{ color: '#8a949e' }} />
+      <span style={{ flex: 1 }}>Hoort bij <button onClick={() => kies(r.hoortBij!.id)} style={{ border: 0, background: 'transparent', color: '#f2b33d', padding: 0, cursor: 'pointer', fontSize: 13 }}>{r.hoortBij.nummer}</button>: telt daar mee, niet apart.</span>
+      <button disabled={bezig} onClick={() => doe(() => api.losmaken(r.id))}
+        style={{ border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '4px 9px', cursor: 'pointer', fontSize: 12 }}>Losmaken</button>
+    </div>
+  );
+  return (
+    <>
+      {(r.erbij?.length ?? 0) > 0 && (
+        <div aria-label="Erbij gemeld" role="region" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 10px', border: `1px solid ${(r.aantal ?? 1) >= VEEL ? '#f2b33d' : '#2c343c'}` }}>
+          <div style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: (r.aantal ?? 1) >= VEEL ? '#f2b33d' : '#8a949e' }}>
+            {r.aantal}× gemeld{(r.aantal ?? 1) >= VEEL ? ' · staat hoger in de lijst' : ''}
+          </div>
+          {r.erbij!.map(e => (
+            <button key={e.id} onClick={() => kies(e.id)} style={{ display: 'flex', gap: 8, border: 0, background: 'transparent', color: '#c3cad1', padding: 0, cursor: 'pointer', fontSize: 12, textAlign: 'left' }}>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e' }}>{e.nummer} · {tijdSec(e.tijd)}</span>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doorTekst(e)}{e.kanaalNaam ? ` · via ${e.kanaalNaam.toLowerCase()}` : ''} · {e.tekst}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {open && kand && kand.length > 0 && (
+        <div role="group" aria-label="Mogelijk dezelfde" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 12, color: '#8a949e' }}>Gaat dit over hetzelfde als een open melding? Dan hoort hij erbij en telt hij niet apart.</div>
+          {kand.slice(0, 3).map(k => (
+            <div key={k.id} data-kandidaat={k.nummer} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+              <button disabled={bezig} onClick={() => doe(() => api.hoortBij(r.id, k.id)).then(() => kies(k.id))}
+                style={{ display: 'flex', alignItems: 'center', gap: 4, border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '3px 8px', cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap' }}>
+                <Icoon n="call_merge" s={14} />Hoort bij {k.nummer}
+              </button>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#c3cad1' }}>{k.type} · {waar(k)} · {k.tekst}</span>
+              <span style={{ color: '#8a949e', whiteSpace: 'nowrap' }}>{k.redenen.join(' · ')}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

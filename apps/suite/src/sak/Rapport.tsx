@@ -98,8 +98,10 @@ export function Rapport() {
     </div>
   );
 
-  const ehbo = r.meldingen.filter(m => m.medisch);
-  const onveilig = r.meldingen.filter(m => m.type === 'Onveilige situatie');
+  // Dubbel gemeld en samengevoegd (audit punt 3) staat in de lijst, maar telt niet apart.
+  const echt = r.meldingen.filter(m => !m.hoortBij);
+  const ehbo = echt.filter(m => m.medisch);
+  const onveilig = echt.filter(m => m.type === 'Onveilige situatie');
   const opdrachten = r.meldingen.flatMap(m => m.opdrachten);
   const info = r.project.info;
   const dag = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : v;
@@ -135,8 +137,9 @@ export function Rapport() {
 
         <Sectie n={1} titel="Samenvatting" id="samenvatting">
           <Tabel kop={['', 'Aantal']} leeg="" rijen={[
-            ['Meldingen', r.meldingen.length],
-            ['waarvan via de publieke meldpagina', r.meldingen.filter(m => m.bron === 'publiek').length],
+            ['Meldingen', echt.length],
+            ['waarvan via de publieke meldpagina', echt.filter(m => m.bron === 'publiek').length],
+            ['Dubbel gemeld en samengevoegd (niet apart geteld)', r.meldingen.length - echt.length],
             ['EHBO / medisch', ehbo.length],
             ['Onveilige situaties', onveilig.length],
             ['waarvan nog niet overgedragen aan de organisatie', <span style={{ color: onveilig.some(m => !m.overdracht) ? GOUD : undefined, fontWeight: 700 }}>{onveilig.filter(m => !m.overdracht).length}</span>],
@@ -172,12 +175,13 @@ export function Rapport() {
               <div key={m.id} id={m.nummer} className="blok" style={{ border: `1px solid ${m.medisch ? '#2b8fc4' : '#c5ccd5'}`, borderLeft: `4px solid ${m.medisch ? '#2b8fc4' : m.prioriteit === 'P1' ? '#c0362c' : m.prioriteit === 'P2' ? '#d27a1f' : '#2f9e62'}`, padding: '10px 12px', marginBottom: 12 }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: 16 }}>{m.nummer} · {m.type}</strong>
-                  <span style={{ fontSize: 12 }}>{m.prioriteit} · {m.status}</span>
+                  <span style={{ fontSize: 12 }}>{m.prioriteit} · {m.status}{m.hoortBij ? ` bij ${m.hoortBij.nummer}` : ''}{(m.aantal ?? 1) > 1 ? ` · ${m.aantal}× gemeld` : ''}</span>
                   <span style={{ flex: 1 }} />
                   <span style={{ fontSize: 12, color: '#5b646d' }}>{t(m.tijd)}</span>
                 </div>
                 <div style={{ fontSize: 12, color: '#5b646d', margin: '2px 0 6px' }}>
                   {m.bron === 'publiek' ? `Publiek · ${c?.anon ? 'anoniem' : `${c?.naam || 'onbekend'}, ${c?.telefoon ?? ''}`}` : `Door ${m.door ?? 'meldkamer'}`}
+                  {' · '}{m.categorieNaam ?? 'geen soort'}{m.kanaalNaam ? ` · via ${m.kanaalNaam.toLowerCase()}` : ''}
                   {' · '}{m.locatie || 'plek onbekend'}{m.geo ? ` (${m.geo.lat.toFixed(5)}, ${m.geo.lng.toFixed(5)})` : ''}
                 </div>
                 <div style={{ fontSize: 14, marginBottom: 6, whiteSpace: 'pre-wrap' }}>{m.tekst}</div>

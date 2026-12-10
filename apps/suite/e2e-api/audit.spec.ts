@@ -98,3 +98,61 @@ from sak_api.db import pool
 with pool().connection() as con:
     con.execute("update sak.melding set status = 'Opgelost' where soort like 'hulp-%' and status <> 'Opgelost'")`);
 });
+
+test('3, 4 · soort en kanaal, dubbel gemeld samenvoegen en hoger in de lijst', async ({ page }) => {
+  test.setTimeout(120_000);
+  const fouten: string[] = [];
+  page.on('pageerror', e => fouten.push(e.message));
+  await inloggen(page, maakAccount('Sam Centralist', 'centralist'), '/sak/meldkamer');
+  await expect(page).toHaveURL(/\/sak\/meldkamer/);
+  const pid = await sineRegno(page);
+  const k = randomUUID().slice(0, 4);
+  const meld = async (sub: string, locatie: string, tekst: string) => {
+    const id = randomUUID();
+    const r = await page.request.post('/api/publiek/minerva/sine-regno/melding', {
+      data: { id, sub, plaats: 'club', locatie, tekst: `${tekst} ${k}`, contact: { anon: true } },
+      headers: { 'x-forwarded-for': `10.7.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` } });
+    expect(r.status()).toBe(200);
+    return id;
+  };
+  // Eerst één losse P2, dan drie keer dezelfde P3: samen gemeld moet die boven de P2 komen.
+  const los = await meld('Onveilige situatie', 'Trappen', 'losse traptree');
+  const hoofd = await meld('Overlast in de buurt', 'Pantry', 'harde muziek buren');
+  const twee = await meld('Overlast in de buurt', 'Pantry', 'muziek te hard');
+  const drie = await meld('Overlast in de buurt', 'Pantry', 'nog steeds herrie');
+
+  await page.goto(`/sak/meldkamer?project=${pid}&m=${twee}`);
+  // Soort en kanaal staan bij elke melding.
+  await expect(page.locator('[data-soort]')).toContainText('via website');
+  const voorstel = page.getByRole('group', { name: 'Mogelijk dezelfde' });
+  const hoofdNr = (await (await page.request.get(`/api/sak/meldingen/${hoofd}`)).json()).nummer;
+  await expect(voorstel.locator(`[data-kandidaat="${hoofdNr}"]`)).toContainText('zelfde plek');
+  await page.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP ?? '/tmp'}/meldkamer-mogelijk-dezelfde.png` });
+  await voorstel.getByRole('button', { name: `Hoort bij ${hoofdNr}` }).click();
+  await expect(page.getByRole('region', { name: 'Erbij gemeld' })).toContainText('2× gemeld');
+
+  await page.goto(`/sak/meldkamer?project=${pid}&m=${drie}`);
+  await page.getByRole('group', { name: 'Mogelijk dezelfde' }).getByRole('button', { name: `Hoort bij ${hoofdNr}` }).click();
+  await expect(page.getByRole('region', { name: 'Erbij gemeld' })).toContainText('3× gemeld · staat hoger in de lijst');
+
+  // In de lijst: één kaart met 3× gemeld, boven de losse P2; de dubbele staan niet meer open.
+  const kaart = page.locator(`[data-melding="${hoofdNr}"]`);
+  await expect(kaart.locator('[data-aantal="3"]')).toBeVisible();
+  const volgorde = await page.locator('[data-melding]').evaluateAll(els => els.map(e => e.getAttribute('data-melding')));
+  const losNr = (await (await page.request.get(`/api/sak/meldingen/${los}`)).json()).nummer;
+  expect(volgorde.indexOf(hoofdNr)).toBeLessThan(volgorde.indexOf(losNr));
+  const tweeNr = (await (await page.request.get(`/api/sak/meldingen/${twee}`)).json()).nummer;
+  expect(volgorde).not.toContain(tweeNr);
+  await page.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP ?? '/tmp'}/meldkamer-samengevoegd.png` });
+
+  // Een samengevoegde melding laat zien waar hij bij hoort, en kan los.
+  await page.goto(`/sak/meldkamer?project=${pid}&m=${drie}&filter=alle`);
+  await expect(page.getByRole('status').filter({ hasText: `Hoort bij ${hoofdNr}` })).toBeVisible();
+
+  // Dashboard: per soort, met het kanaal erbij; dubbel telt niet apart.
+  await page.goto(`/sak/dashboard?project=${pid}`);
+  await expect(page.locator('[data-kanalen]').first()).toContainText('Website');
+  await expect(page.getByText(/dubbel gemeld en samengevoegd/)).toBeVisible();
+  await page.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP ?? '/tmp'}/dashboard-soort-kanaal.png`, fullPage: true });
+  expect(fouten).toEqual([]);
+});

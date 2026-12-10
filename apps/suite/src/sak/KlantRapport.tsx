@@ -17,7 +17,7 @@ type KR = {
   gemaakt: string;
   samenvatting: {
     meldingen: number; medisch: number; viaWebsite: number; onveilig: number; onveiligOvergedragen: number;
-    perType: Record<string, number>; perCategorie: Record<string, number>; perStatus: Record<string, number>; perAfloop?: Record<string, number>;
+    perType: Record<string, number>; perCategorie: Record<string, number>; perKanaal?: Record<string, number>; perStatus: Record<string, number>; perAfloop?: Record<string, number>;
     mediaanAfhandelMinuten: number | null; incidenten: { soort: string; aantal: number }[];
     piekBinnen: { aantal: number; tijd: string } | null;
   };
@@ -104,8 +104,11 @@ export function KlantRapport() {
             ['Hoogste aantal binnen (telling)', s.piekBinnen ? `${s.piekBinnen.aantal} om ${t(s.piekBinnen.tijd)}` : 'Niet geteld'],
           ]} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 12 }}>
-            <Tabel kop={['Soort melding', 'Aantal']} leeg="Geen meldingen." rijen={Object.entries(s.perType).map(([k, v]) => [k, v])} />
+            <Tabel kop={['Soort melding', 'Aantal']} leeg="Geen meldingen." rijen={Object.entries(s.perCategorie).map(([k, v]) => [k, v])} />
             <Tabel kop={['Incidenten', 'Aantal']} leeg="Geen incidenten." rijen={s.incidenten.map(i => [i.soort, i.aantal])} />
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <Tabel kop={['Binnengekomen via', 'Aantal']} leeg="Geen meldingen." rijen={Object.entries(s.perKanaal ?? {}).map(([k, v]) => [k, v])} />
           </div>
           <div style={{ marginTop: 12 }}>
             <Tabel kop={['Hoe het afliep', 'Aantal']} leeg="Bij geen enkele melding is een afloop gekozen."

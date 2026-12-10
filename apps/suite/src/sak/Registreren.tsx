@@ -9,12 +9,17 @@ const ms = (n: string, s: number) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'" }}>{n}</span>;
 const invoer: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 8px', fontSize: 14, minWidth: 0 };
 
+const KANALEN = [['portofoon', 'Portofoon'], ['telefoon', 'Telefoon'], ['mondeling', 'Mondeling'],
+  ['eigen waarneming', 'Eigen waarneming'], ['camerabeelden', 'Camerabeelden'], ['anders', 'Anders']] as const;
+
 export function Registreren({ project, categorieen, plekken, klaar, sluit }: {
   project: string; categorieen: Categorie[]; plekken: string[]; klaar: (id: string, open: boolean) => void; sluit: () => void;
 }) {
   const [cat, setCat] = useState<string | null>(null);
   const [plek, setPlek] = useState('');
   const [tekst, setTekst] = useState('');
+  // Hoe het de meldkamer bereikte (audit punt 4): portofoon, telefoon, …
+  const [kanaal, setKanaal] = useState('portofoon');
   const [fout, setFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState(false);
   const [id] = useState(uuid7);   // één id per formulier: dubbel klikken geeft geen twee meldingen
@@ -23,7 +28,7 @@ export function Registreren({ project, categorieen, plekken, klaar, sluit }: {
     if (!cat) { setFout('Kies eerst een categorie.'); return; }
     setBezig(true);
     try {
-      await api.registreer({ id, project, categorie: cat, locatie: plek, tekst, afgehandeld });
+      await api.registreer({ id, project, categorie: cat, locatie: plek, tekst, afgehandeld, kanaal });
       klaar(id, !afgehandeld);
     } catch (e) { setFout((e as ApiFout).message); }
     finally { setBezig(false); }
@@ -52,6 +57,15 @@ export function Registreren({ project, categorieen, plekken, klaar, sluit }: {
             </button>
           );
         })}
+      </div>
+      <div role="group" aria-label="Binnengekomen via" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+        <span style={{ fontSize: 12, color: '#8a949e', marginRight: 4 }}>Via:</span>
+        {KANALEN.map(([k, n]) => (
+          <button key={k} aria-pressed={kanaal === k} onClick={() => setKanaal(k)}
+            style={{ border: `1px solid ${kanaal === k ? '#e6e9ec' : '#2c343c'}`, background: kanaal === k ? '#e6e9ec' : 'transparent', color: kanaal === k ? '#0a0c0e' : '#c3cad1', padding: '3px 8px', cursor: 'pointer', fontSize: 12 }}>
+            {n}
+          </button>
+        ))}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.4fr)', gap: 6 }}>
         <select aria-label="Plek" value={plek} onChange={e => setPlek(e.target.value)} style={invoer}>
