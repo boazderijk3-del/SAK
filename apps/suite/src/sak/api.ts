@@ -303,7 +303,9 @@ export function duur(ms: number): string {
 // ---------------------------------------------------------------- gesprekken (melders, WhatsApp)
 export type GesprekBericht = {
   id: string; tijd: string; richting: 'in' | 'uit'; door: string | null; tekst: string; snelknop: string | null;
-  status: 'ontvangen' | 'wacht' | 'verstuurd' | 'afgeleverd' | 'gelezen' | 'mislukt'; fout: string | null;
+  status: 'ontvangen' | 'wacht' | 'bezig' | 'verstuurd' | 'afgeleverd' | 'gelezen' | 'mislukt'; fout: string | null;
+  /** Vanzelf verstuurd bij een wijziging van de melding (opgepakt, onderweg, afgehandeld, ...). */
+  automatisch?: string | null;
 };
 export type Gesprek = {
   id: string; kanaal: 'web' | 'whatsapp'; meldingId: string | null; soort: 'melding' | 'informatie' | 'bericht' | null;

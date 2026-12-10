@@ -16,7 +16,7 @@ const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) => <s
 const GOUD = '#f2b33d', GROEN = '#4fd18b', ROOD = '#ff5f57', WA = '#25d366';
 const klein: CSSProperties = { border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: '4px 8px', cursor: 'pointer', fontSize: 12 };
 const STATUS: Record<string, [string, string]> = {
-  wacht: ['schedule', '#8a949e'], verstuurd: ['check', '#8a949e'], afgeleverd: ['done_all', '#8a949e'],
+  wacht: ['schedule', '#8a949e'], bezig: ['schedule', '#8a949e'], verstuurd: ['check', '#8a949e'], afgeleverd: ['done_all', '#8a949e'],
   gelezen: ['done_all', '#5cc8ff'], mislukt: ['error', ROOD], ontvangen: ['', ''],
 };
 
@@ -61,11 +61,11 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
           const uit = b.richting === 'uit';
           const [ic, kl] = STATUS[b.status] ?? ['', ''];
           return (
-            <div key={b.id} data-richting={b.richting} style={{ alignSelf: uit ? 'flex-end' : 'flex-start', maxWidth: '86%', padding: '6px 9px',
+            <div key={b.id} data-richting={b.richting} data-automatisch={b.automatisch ?? undefined} style={{ alignSelf: uit ? 'flex-end' : 'flex-start', maxWidth: '86%', padding: '6px 9px',
               background: uit ? '#1a2128' : 'rgba(242,179,61,.10)', border: `1px solid ${uit ? '#2c343c' : 'rgba(242,179,61,.45)'}` }}>
               <div style={{ fontSize: 13, lineHeight: 1.4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{b.tekst}</div>
               <div style={{ display: 'flex', gap: 5, alignItems: 'center', justifyContent: 'flex-end', fontSize: 11, color: '#8a949e', marginTop: 2 }}>
-                {uit ? (b.door ?? 'Meldkamer') : g.kanaal === 'whatsapp' ? (g.naam || 'Afzender') : 'Melder'} · {tijd(b.tijd)}
+                {uit ? (b.automatisch ? 'Automatisch' : (b.door ?? 'Meldkamer')) : g.kanaal === 'whatsapp' ? (g.naam || 'Afzender') : 'Melder'} · {tijd(b.tijd)}
                 {uit && ic && <Icoon n={ic} s={13} st={{ color: kl }} />}
               </div>
               {b.status === 'mislukt' && <div role="alert" style={{ fontSize: 11, color: ROOD }}>Niet aangekomen{b.fout ? `: ${b.fout}` : ''}</div>}

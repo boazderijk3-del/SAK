@@ -93,7 +93,8 @@ def _berichten(con, gid, voor_melder=False) -> list[dict]:
                 b["antwoorden"] = []
         return uit
     return [{"id": str(r["id"]), "tijd": r["tijd"].isoformat(), "richting": r["richting"], "door": r["naam"],
-             "tekst": r["tekst"], "snelknop": r["snelknop"], "status": r["status"], "fout": r["fout"]} for r in rijen]
+             "tekst": r["tekst"], "snelknop": r["snelknop"], "status": r["status"], "fout": r["fout"],
+             "automatisch": r["automatisch"]} for r in rijen]
 
 
 def _uit(con, gs, met_berichten=True) -> dict:
