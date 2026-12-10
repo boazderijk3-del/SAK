@@ -1,0 +1,61 @@
+# Bouwt de Android-schil (map android/). Raakt de webapp en de server niet:
+# Render bouwt uit de Dockerfile en kijkt niet naar deze workflow.
+name: Android-app
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm ci --no-audit --no-fund
+      - run: npx cap sync android
+
+      - name: Vaste sleutel klaarzetten (als die als secret bestaat)
+        env:
+          SLEUTEL: ${{ secrets.SAK_ANDROID_SLEUTEL }}
+        run: |
+          if [ -n "$SLEUTEL" ]; then
+            echo "$SLEUTEL" | base64 -d > "$RUNNER_TEMP/sak.jks"
+            echo "SAK_SLEUTEL_PAD=$RUNNER_TEMP/sak.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: APK bouwen
+        working-directory: android/android
+        env:
+          SAK_SLEUTEL_WACHTWOORD: ${{ secrets.SAK_ANDROID_SLEUTEL_WACHTWOORD }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$SAK_SLEUTEL_PAD" ]; then
+            ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/sak.apk"
+          else
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/sak.apk"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sak-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/sak.apk
+          retention-days: 30

@@ -1,0 +1,65 @@
+# Android-app (schil om de live telefoonpagina)
+
+Stand 10-12-2026. Achtergrond en afwegingen: `docs/native.md`, vooral
+"Twee manieren om de webinterface in de schil te zetten" en audit 21.
+
+## Wat het is
+
+`android/` is een Capacitor-app die **de live pagina `/sak/mobiel` opent**
+(`server.url` in `android/capacitor.config.json`). De app bevat zelf geen
+webcode. Daardoor:
+
+- **De live login verandert niet.** De pagina draait op hetzelfde adres als in
+  Chrome; cookies en sessies zijn gewoon first-party. Geen CORS, geen
+  `SameSite=None`.
+- **Elke webupdate is meteen in de app.** Geen nieuwe APK nodig na een merge.
+- **Render merkt er niets van.** De map staat buiten de npm-workspaces
+  (`apps/*`), de Dockerfile kopieert hem niet en de root-lockfile is ongewijzigd.
+- Zonder verbinding bij het openen toont de app `www/offline.html`
+  ("Spoed? Gebruik je portofoon."). Eenmaal geopend werkt de bestaande
+  offline-opslag van de pagina zoals in Chrome.
+
+## Wat het (nog) niet kan
+
+**Push.** Android-WebView kent geen Web Push. In de app ziet de beveiliger dus
+"Deze browser kan geen meldingen ontvangen. Houd de app open en luister naar
+de portofoon." Push in de app vraagt Firebase Cloud Messaging: een tweede
+pushpad naast de VAPID-push in `push.py`, achter een schakelaar, plus een
+Firebase-project van Boaz (`google-services.json` en een serviceaccount).
+**Tot dat er is, is Chrome met "Meldingen aanzetten" de betere keuze op de
+dienst.**
+
+Verder: standaardicoon van Capacitor, en geen achtergrond-GPS (SAK gebruikt
+geen GPS-tracking).
+
+## Bouwen
+
+Het Android-SDK is in de ontwikkelcontainer niet bereikbaar, dus GitHub bouwt
+de APK: workflow `.github/workflows/android.yml` (bij een wijziging in
+`android/` of met de hand via Actions → Android-app → Run workflow). De APK
+staat daarna als download bij die run (30 dagen).
+
+- Zonder secrets: een **debug-APK**. Elke bouw heeft een andere sleutel, dus
+  een nieuwe versie installeert pas na het verwijderen van de oude.
+- Met secrets `SAK_ANDROID_SLEUTEL` (keystore, base64) en
+  `SAK_ANDROID_SLEUTEL_WACHTWOORD` (alias `sak`): een **release-APK met vaste
+  sleutel**, die over de vorige heen installeert. Die keystore nooit kwijtraken
+  en nooit in de repo zetten.
+
+Lokaal (met Android Studio en Node 24):
+
+```bash
+cd android && npm ci && npx cap sync android && npx cap open android
+```
+
+## Installeren op een toestel
+
+APK downloaden op de telefoon → openen → "Installeren uit onbekende bron"
+toestaan voor de browser of bestandsbeheerder → installeren. Inloggen zoals
+altijd (inchecken met dienstcode en pin of QR).
+
+## Volgende stappen (alleen op verzoek)
+
+1. FCM-push achter een schakelaar (server + app), proef op staging.
+2. Eigen icoon en naam.
+3. Play Store (eenmalig ~25 dollar) of blijven bij een losse APK.
