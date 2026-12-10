@@ -230,10 +230,10 @@ def oplossen(mid: uuid.UUID, body: Oplossen, g: dict = Depends(sak_gebruiker)):
     notitie = body.notitie.strip()
     if body.afloop is not None and body.afloop not in AFLOOP:
         raise HTTPException(422, {"fout": "Kies hoe het afliep."})
-    # Met een vaste afloop mag de notitie leeg: de keuze zegt het al.
-    if not notitie and body.afloop is None:
-        raise HTTPException(422, {"fout": "Schrijf op wat er is gedaan, of kies hoe het afliep."})
-    if not notitie:
+    # Boaz: er is niet altijd iets extra's gedaan, dus afsluiten mag zonder
+    # toelichting en zonder afloop. Dan blijft de notitie leeg (niets verzonnen);
+    # informatie kan daarna nog als notitie bij, of de melding gaat weer open.
+    if not notitie and body.afloop:
         notitie = AFLOOP[body.afloop]
     with pool().connection() as con:
         r = _open(con, mid)
@@ -250,16 +250,14 @@ def oplossen(mid: uuid.UUID, body: Oplossen, g: dict = Depends(sak_gebruiker)):
 
 
 class Heropenen(BaseModel):
-    reden: str = Field(min_length=1, max_length=500)
+    reden: str = Field(default="", max_length=500)
 
 
 @router.post("/meldingen/{mid}/heropenen")
 def heropenen(mid: uuid.UUID, body: Heropenen, g: dict = Depends(sak_gebruiker)):
     """Een opgeloste melding weer openzetten, bv. als een medewerker hem te snel
     afsloot. Centralist is waarheid. Wat er eerder stond, blijft in het logboek."""
-    reden = body.reden.strip()
-    if not reden:
-        raise HTTPException(422, {"fout": "Waarom zet je hem weer open?"})
+    reden = body.reden.strip()    # mag leeg: het logboek toont wie en wanneer
     with pool().connection() as con:
         r = _open(con, mid)
         if r["status"] != "Opgelost":

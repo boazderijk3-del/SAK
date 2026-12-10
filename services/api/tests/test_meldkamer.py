@@ -70,8 +70,7 @@ def test_twee_keer_aannemen_geeft_409_met_naam(app_schoon, mk, publiek_melding):
     assert r.status_code == 409 and "Sam Centralist" in r.json()["detail"]["fout"]
 
 
-def test_oplossen_vraagt_een_notitie_en_sluit_af(mk, publiek_melding):
-    assert mk.post(f"/api/sak/meldingen/{publiek_melding}/oplossen", json={"notitie": "  "}).status_code == 422
+def test_oplossen_met_notitie_sluit_af(mk, publiek_melding):
     d = mk.post(f"/api/sak/meldingen/{publiek_melding}/oplossen", json={"notitie": "EHBO ter plaatse, opgehaald"}).json()
     assert d["status"] == "Opgelost" and d["opgelost"]["notitie"] == "EHBO ter plaatse, opgehaald"
     assert d["inBehandeling"] is not None

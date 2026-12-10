@@ -168,10 +168,8 @@ def test_centralist_lost_op_met_afloop_en_kan_heropenen(opzet):
     mk = opzet["mk"]
     keuzes = [k["sleutel"] for k in mk.get("/api/sak/afloop").json()["afloop"]]
     assert "verwijderd-gevolgen" in keuzes and "politie" in keuzes
-    assert mk.post(f"/api/sak/meldingen/{opzet['mid']}/oplossen", json={}).status_code == 422
     d = mk.post(f"/api/sak/meldingen/{opzet['mid']}/oplossen", json={"afloop": "politie"}).json()
     assert (d["status"], d["afloop"], d["opgelost"]["notitie"]) == ("Opgelost", "politie", "Overgedragen aan de politie")
-    assert mk.post(f"/api/sak/meldingen/{opzet['mid']}/heropenen", json={"reden": ""}).status_code == 422
     d = mk.post(f"/api/sak/meldingen/{opzet['mid']}/heropenen", json={"reden": "toch aangifte"}).json()
     assert (d["status"], d["afloop"], d["opgelost"]) == ("In behandeling", None, None)
     acties = [l["actie"] for l in d["logboek"]]
@@ -214,3 +212,18 @@ def test_urenoverzicht_telt_alleen_afgesloten_shifts_en_staat_niet_bij_de_klant(
     assert opzet["jan"].get(f"/api/sak/beheer/{pid}/uren").status_code == 403
     opzet["jan"].post(f"/api/mobiel/shift/{lopend}/einde")
 
+
+def test_afsluiten_zonder_toelichting_en_daarna_nog_informatie_of_terugzetten(opzet):
+    """Boaz 10-12: niet altijd is er iets extra's gedaan. Afsluiten zonder tekst
+    en zonder afloop mag; daarna kan er nog een notitie bij en kan hij terug."""
+    mk, mid = opzet["mk"], opzet["mid"]
+    d = mk.post(f"/api/sak/meldingen/{mid}/oplossen", json={}).json()
+    assert (d["status"], d["afloop"], d["opgelost"]["notitie"]) == ("Opgelost", None, "")
+    d = mk.post(f"/api/sak/meldingen/{mid}/notities",
+                json={"tekst": "Later gehoord: melder is veilig thuis", "via": "Telefoon"})
+    assert d.status_code == 200, d.text
+    d = d.json()
+    assert d["status"] == "Opgelost"
+    assert any(l["actie"] == "notitie" and "veilig thuis" in l["details"]["tekst"] for l in d["logboek"])
+    d = mk.post(f"/api/sak/meldingen/{mid}/heropenen", json={}).json()
+    assert d["status"] == "In behandeling" and d["opgelost"] is None

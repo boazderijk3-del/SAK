@@ -82,6 +82,19 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await page.getByRole('button', { name: /Afsluiten: opgelost/ }).click();
   await expect(page.getByText(/Opgelost door Sam Centralist/)).toBeVisible();
 
+  // Boaz 10-12: terugzetten zonder reden, afsluiten zonder toelichting of afloop,
+  // en daarna nog informatie toevoegen.
+  await page.getByRole('button', { name: 'Heropenen' }).click();
+  await page.getByRole('button', { name: 'Heropen' }).click();
+  await expect(page.getByRole('button', { name: /Afsluiten: opgelost/ })).toBeEnabled();
+  await page.getByRole('button', { name: /Afsluiten: opgelost/ }).click();
+  await expect(page.getByText(/zonder toelichting/).first()).toBeVisible();
+  await page.getByLabel('Hoe kwam dit binnen').selectOption('Telefoon');
+  await page.getByLabel('Notitie').fill('Na afloop: eigenaar betaalt de deur');
+  await page.getByRole('button', { name: 'Toevoegen' }).click();
+  await expect(page.getByText(/eigenaar betaalt de deur/)).toBeVisible();
+  await shot(page, 'meldkamer-afgesloten-zonder-toelichting');
+
   // ---- einde shift
   await tel.reload();
   await shift.getByRole('button', { name: 'Einde shift' }).click();
