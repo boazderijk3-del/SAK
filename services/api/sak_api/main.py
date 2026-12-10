@@ -34,11 +34,15 @@ async def levensduur(app: FastAPI):
     anon = asyncio.create_task(anonimiseren.lus(stop))
     # Generale repetitie: oefenmeldingen op hun tijd.
     oefen = asyncio.create_task(oefening.lus(stop))
+    # De melder vanzelf op de hoogte (melder.py) en WhatsApp versturen.
+    from . import whatsapp
+    melder = asyncio.create_task(whatsapp.lus(stop))
     yield
     stop.set()
     await lus
     await anon
     await oefen
+    await melder
     db.sluit()
 
 

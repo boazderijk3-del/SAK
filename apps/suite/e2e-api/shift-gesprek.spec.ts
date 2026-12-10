@@ -105,7 +105,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   // ---- Beheer en rapport: wel de tijden. Klantrapport: niet.
   await page.goto(`/sak/beheer?project=${pid}`);
   const sh = page.getByRole('region', { name: 'Shifts' });
-  await expect(sh.locator(`[data-shift="Bas Shift ${k}"]`)).toBeVisible();
+  await expect(sh.locator(`[data-shift="Bas Shift ${k}"]`)).toBeVisible({ timeout: 15_000 });   // de testdatabase heeft honderden testpersonen
   await sh.locator(`[data-shift="Bas Shift ${k}"]`).scrollIntoViewIfNeeded();
   await shot(page, 'beheer-shifts');
   // Audit 19: urenoverzicht per persoon, alleen afgesloten shifts.
@@ -165,5 +165,16 @@ test('melder chat via de meldpagina, meldkamer antwoordt met een vaste tekst met
   const paneel = page.getByRole('complementary', { name: 'Gesprekken' });
   await expect(paneel).toContainText('WhatsApp is nog niet aangesloten');
   await shot(page, 'meldkamer-gesprekken');
+
+  // Boaz 10-12: de meldkamer sluit af, de melder hoort het vanzelf (geen los antwoord).
+  await page.goto(`/sak/meldkamer?project=${pid}&filter=alle&m=${mid}`);
+  await page.getByRole('button', { name: /Afsluiten: opgelost/ }).click();
+  await expect(chat).toContainText(`Je melding ${j.nummer} is afgehandeld`, { timeout: 15_000 });
+  await expect(page.locator('[data-automatisch="afgehandeld"]')).toContainText('Automatisch', { timeout: 15_000 });
+  await expect(page.getByText('Automatische update aan de melder')).toBeVisible();
+  await expect(page.getByText(/Melding gedaan/).first()).toBeVisible();
+  await expect(page.getByText(/Publiek · via website/)).toBeVisible();
+  await shot(page, 'meldkamer-automatische-update');
+  await shot(tel, 'meldpagina-afgehandeld', true);
   expect(fouten).toEqual([]);
 });

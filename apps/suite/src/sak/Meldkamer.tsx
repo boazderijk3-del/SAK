@@ -487,13 +487,14 @@ function Detail({ id, ververs, naam, opGewijzigd, opKies }: { id: string; verver
   const start = new Date(r.tijd).getTime();
   const tl = r.logboek.map(l => {
     const map: Record<string, [string, string, string, string]> = {
-      binnengekomen: ['campaign', '#f2d64b', l.details.knop ? `Hulpknop ${KNOPNAAM[String(l.details.knop)] ?? String(l.details.knop)}` : 'Melding gedaan', r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')],
+      binnengekomen: ['campaign', '#f2d64b', l.details.knop ? `Hulpknop ${KNOPNAAM[String(l.details.knop)] ?? String(l.details.knop)}` : 'Melding gedaan', `${r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')}${l.details.kanaal ? ` · via ${(r.kanaal === l.details.kanaal && r.kanaalNaam ? r.kanaalNaam : String(l.details.kanaal)).toLowerCase()}` : ''}`],
       overgedragen: ['handshake', '#c792ea', `Overgedragen aan ${String(l.details.aan ?? '')}`, `${l.door ?? ''}${l.details.notitie ? ': ' + String(l.details.notitie) : ''}`],
       'sanitair.akkoord': ['check_circle', '#4fd18b', 'Akkoord gegeven', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       'sanitair.wachten': ['hourglass_top', '#ff9f43', 'Even wachten', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
       'gesprek.in': ['chat', '#f2b33d', l.details.kanaal === 'whatsapp' ? 'Bericht via WhatsApp' : 'Bericht van de melder', 'zie Gesprek met de melder'],
-      'gesprek.uit': ['reply', '#8a949e', l.details.kanaal === 'whatsapp' ? 'Antwoord via WhatsApp' : 'Antwoord aan de melder', l.door ?? ''],
+      'gesprek.uit': ['reply', '#8a949e', `${l.details.automatisch ? 'Automatische update' : 'Antwoord'} ${l.details.kanaal === 'whatsapp' ? 'via WhatsApp' : 'aan de melder'}`,
+        l.details.automatisch ? `${String(l.details.automatisch)}${l.details.fout ? ' · niet verstuurd: ' + String(l.details.fout) : ''}` : (l.door ?? '')],
       'gesprek.gekoppeld': ['link', '#8a949e', 'Gesprek gekoppeld als informatie', l.door ?? ''],
       opgelost: ['task_alt', '#4fd18b', l.details.via === 'medewerker' ? 'Afgerond door medewerker' : 'Opgelost',
         `${l.door ?? ''}${l.details.afloop ? ': ' + (keuzes.find(k => k.sleutel === l.details.afloop)?.naam ?? String(l.details.afloop)) : ''}${l.details.notitie && l.details.via !== 'medewerker' ? ': ' + String(l.details.notitie) : ''}${!l.details.notitie && !l.details.afloop ? ' · zonder toelichting' : ''}`],

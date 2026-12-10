@@ -121,12 +121,45 @@ def _verstuur(bid: uuid.UUID, payload: dict) -> None:
     except Exception as e:      # netwerk, sleutel verlopen, nummer bestaat niet: zichtbaar in de meldkamer
         wamid, status, fout = None, "mislukt", str(e)[:300]
     with pool().connection() as con:
-        con.execute("update sak.gesprek_bericht set status = %s, extern_id = coalesce(%s, extern_id), fout = %s where id = %s",
-                    (status, wamid, fout, bid))
+        # payload (met het 06-nummer) is na het versturen niet meer nodig.
+        con.execute("update sak.gesprek_bericht set status = %s, extern_id = coalesce(%s, extern_id), fout = %s, payload = null"
+                    " where id = %s", (status, wamid, fout, bid))
         gs = con.execute("select gs.* from sak.gesprek gs join sak.gesprek_bericht b on b.gesprek_id = gs.id where b.id = %s",
                          (bid,)).fetchone()
         from .gesprek import _sein
         _sein(con, gs)
+
+
+def bezorg() -> int:
+    """De postbode: verstuurt automatische berichten (melder.py) die klaarstaan.
+    Alleen gecommitte rijen zijn zichtbaar, dus een teruggerolde handeling
+    verstuurt niets. 'bezig' eerst, zodat twee processen niet dubbel sturen."""
+    if not aangesloten():
+        return 0
+    with pool().connection() as con:
+        rijen = con.execute("update sak.gesprek_bericht set status = 'bezig' where id in ("
+                            " select id from sak.gesprek_bericht where status = 'wacht' and payload is not null"
+                            " and tijd > now() - interval '1 hour' order by tijd limit 20 for update skip locked)"
+                            " returning id, payload").fetchall()
+    for r in rijen:
+        _verstuur(r["id"], r["payload"])
+    return len(rijen)
+
+
+async def lus(stop) -> None:
+    """Elke paar seconden: de volger (melder.py) en de postbode."""
+    import asyncio
+    from . import melder
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(melder.volg)
+            await asyncio.to_thread(bezorg)
+        except Exception as e:     # de melder bijwerken mag de dienst nooit laten vallen
+            print("melder bijwerken mislukt:", repr(e), flush=True)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=3.0)
+        except asyncio.TimeoutError:
+            pass
 
 
 def _achtergrond(f) -> None:

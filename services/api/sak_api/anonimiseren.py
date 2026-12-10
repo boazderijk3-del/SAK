@@ -113,7 +113,7 @@ def _gesprek(con, gid, nu) -> None:
     """Gesprek met de melder (web of WhatsApp): nummer, naam en sleutel eraf, tekst geschoond."""
     namen = [r["naam"] for r in con.execute("select naam from sak.gesprek where id = %s", (gid,)).fetchall()]
     for b in con.execute("select id, tekst from sak.gesprek_bericht where gesprek_id = %s", (gid,)).fetchall():
-        con.execute("update sak.gesprek_bericht set tekst = %s where id = %s", (schoon(b["tekst"], namen) or WEG, b["id"]))
+        con.execute("update sak.gesprek_bericht set tekst = %s, payload = null where id = %s", (schoon(b["tekst"], namen) or WEG, b["id"]))
     con.execute("update sak.gesprek set telefoon = null, naam = '', token_hash = null, gesloten = coalesce(gesloten, %s),"
                 " geanonimiseerd = %s where id = %s", (nu, nu, gid))
 

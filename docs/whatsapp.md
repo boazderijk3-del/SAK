@@ -70,6 +70,11 @@ bestand.
 - De meldkamer antwoordt met eigen tekst of een vaste tekst met knoppen
   (komen, waar ben je, signalement, ben je veilig, ingang, klaar). Elk
   verstuurd bericht toont of het verstuurd, afgeleverd, gelezen of mislukt is.
+- **De melder hoort vanzelf wat er gebeurt** (Boaz, 10-12-2026): vastgelegd als
+  melding, opgepakt, iemand onderweg, afgehandeld, heropend, samengevoegd. Een
+  korte vaste tekst, zonder namen, afloop of notities. Ook op de meldpagina-chat.
+  Buiten het 24-uursvenster zonder sjabloon gaat het niet, en dat staat dan als
+  "niet aangekomen" in de meldkamer (`services/api/sak_api/melder.py`).
 - Elk bericht van Meta wordt gecontroleerd op de handtekening (app secret);
   zonder geldige handtekening wordt het geweigerd.
 - Anonimiseren (na 3 maanden) wist telefoonnummer, naam en
