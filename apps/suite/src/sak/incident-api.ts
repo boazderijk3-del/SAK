@@ -48,7 +48,7 @@ export type Rapport = Partial<{
   ziekenhuis: string; camerabeelden: boolean; geweld: boolean; geweldToelichting: string;
 }>;
 export type Incident = IncidentRij & {
-  zicht: 'volledig' | 'ehbo'; toedracht: string; rapport: Rapport; rapportNodig: string[]; fotoIds: string[];
+  zicht: 'volledig' | 'teamleider' | 'ehbo'; toedracht: string; rapport: Rapport; rapportNodig: string[]; fotoIds: string[];
   meldingen: { id: string; nummer: string; tijd: string; type: string; prioriteit: string; locatie: string; status: string }[];
   personen: (Persoon & { rollen: Rol[] })[]; verhalen: Verhaal[]; uitvragen: Uitvraag[];
   log: { tijd: string; actie: string; door: string | null; details: Record<string, unknown> }[];

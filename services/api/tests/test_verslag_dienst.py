@@ -1,6 +1,7 @@
 """Wensen van Boaz, 09-12-2026: verslag bij een opdracht, "niets aan de hand",
 herkomst, gevonden voorwerpen voor personeel, diensten."""
 import os
+import psycopg
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -125,6 +126,12 @@ def test_dienst_openen_sluiten_en_het_rapport_blijft_zoals_het_was(opzet):
     ob = vast["dienst"]["openBijSluiten"]
     assert ob["reden"] == "ruzie loopt nog buiten" and mid in [m["id"] for m in ob["meldingen"]]
     assert "later toegevoegd" not in str(vast)
+    # Audit 6: anonimiseren laat een vastgelegd rapport met rust (bewaarplicht).
+    from sak_api import anonimiseren
+    with psycopg.connect(os.environ["DATABASE_URL"]) as c:
+        c.execute("update sak.melding set tijd = now() - interval '500 days' where id = %s", (mid,))
+    anonimiseren.draai()
+    assert mk.get(f"/api/sak/diensten/{did}/rapport").json() == vast
     assert opzet["jan"].get(f"/api/sak/beheer/{pid}/diensten").status_code == 403
 
 

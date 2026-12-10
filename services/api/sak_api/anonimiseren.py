@@ -15,6 +15,13 @@ persoonsgegevens.
    incident waar hij bij betrokken is ook (met de meldingen erbij). Hetzelfde
    zolang iemand een lopende sanctie heeft (royement, ontzegging, open boete).
 
+NOOIT: rapporten (Boaz, 10-12-2026: "dat zou rampzalig zijn"). Het vastgelegde
+dienstrapport (sak.dienst.rapport), het incidentrapport (sak.incident.rapport) en
+de uitdraai van een overdracht (sak.overdracht) vallen onder de bewaarplicht en
+blijven zoals ze zijn. Wat hier geschoond wordt is de site en de live informatie:
+de melding in de meldkamer, het gesprek met de melder, foto's, het
+personenregister en de verhalen.
+
 De taak draait dagelijks vanuit de server, en kan met de hand:
 `python -m sak_api.anonimiseren`. Elke ronde staat in audit.log.
 """
@@ -157,10 +164,10 @@ def draai(nu: datetime | None = None) -> dict:
                 con.execute("update sak.uitvraag_antwoord set gezien = %s, gedaan = %s, afhandeling = %s, foto_ids = '{}'"
                             " where uitvraag_id = %s", (schoon(a["gezien"], namen), schoon(a["gedaan"], namen),
                                                          schoon(a["afhandeling"], namen), a["uitvraag_id"]))
-            rap = {k: (schoon(v, namen) if isinstance(v, str) else v) for k, v in (i["rapport"] or {}).items()}
+            # Het incidentrapport blijft zoals het is: rapporten vallen onder de bewaarplicht (Boaz, 10-12-2026).
             _media_weg(con, i["foto_ids"])
-            con.execute("update sak.incident set toedracht = %s, rapport = %s, foto_ids = '{}', geanonimiseerd = %s"
-                        " where id = %s", (schoon(i["toedracht"], namen), json.dumps(rap), nu, i["id"]))
+            con.execute("update sak.incident set toedracht = %s, foto_ids = '{}', geanonimiseerd = %s"
+                        " where id = %s", (schoon(i["toedracht"], namen), nu, i["id"]))
             con.execute("insert into sak.incident_log (incident_id, actie, details) values (%s, 'geanonimiseerd', %s)",
                         (i["id"], json.dumps({"grens": grens.date().isoformat()})))
             tel["incidenten"] += 1

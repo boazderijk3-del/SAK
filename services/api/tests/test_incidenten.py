@@ -126,9 +126,14 @@ def test_wie_mag_wat_zien(opzet):
     # Beveiliger: niets.
     assert opzet["jan"].get("/api/mobiel/incidenten").status_code == 403
     assert opzet["jan"].get(f"/api/mobiel/incidenten/{medisch['id']}").status_code == 404
-    # Teamleider: alles in zijn project.
+    # Teamleider: zijn project, maar zonder letsel (audit 16): geen zorgvrager, geen medisch rapport.
+    opzet["mk"].patch(f"/api/sak/incidenten/{medisch['id']}", json={"rapport": {"ambulance": True, "ziekenhuis": "LUMC", "aanleiding": "glas"}})
     tl = opzet["tl"].get(f"/api/mobiel/incidenten/{medisch['id']}").json()
-    assert {p["naam"] for p in tl["personen"]} == {"Lisa", "Tom"} and len(tl["verhalen"]) == 2
+    assert tl["zicht"] == "teamleider" and [p["naam"] for p in tl["personen"]] == ["Tom"]
+    assert [v["tekst"] for v in tl["verhalen"]] == ["sloeg met glas"] and "hoofdwond" not in str(tl) and "Lisa" not in str(tl)
+    assert tl["rapport"] == {"aanleiding": "glas"}
+    assert opzet["tl"].get(f"/api/mobiel/incidenten/{medisch['id']}/fotos/{dader_foto}").status_code == 200
+    assert _verhaal(opzet, medisch["id"], "tl", "mobiel", persoon=zorg["id"], rol="zorgvrager", tekst="x").status_code == 403
     assert {i["id"] for i in opzet["tl"].get("/api/mobiel/incidenten").json()["incidenten"]} >= {medisch["id"], gewoon["id"]}
     # EHBO: alleen medisch, alleen de zorgvrager.
     lijst = {i["id"] for i in opzet["eva"].get("/api/mobiel/incidenten").json()["incidenten"]}
@@ -211,6 +216,7 @@ def test_anonimiseren_na_de_termijn_behalve_een_gemarkeerd_dossier(opzet):
     piet = _persoon(opzet, weg["id"], ["dader"], voornaam="Piet", achternaam="Weg")
     _verhaal(opzet, weg["id"], persoon=piet["id"], rol="dader", tekst="Piet sloeg", fotos=[FOTO])
     kees = _persoon(opzet, blijft["id"], ["dader"], voornaam="Kees", achternaam="Blijft")
+    opzet["mk"].patch(f"/api/sak/incidenten/{weg['id']}", json={"rapport": {"opsteller": "Sanne de Vries", "aanleiding": "Piet sloeg"}})
     opzet["mk"].post(f"/api/sak/personen/{kees['id']}/markeren", json={"gemarkeerd": True, "reden": "herhaling"})
     oud = datetime.now(timezone.utc) - timedelta(days=500)
     with psycopg.connect(os.environ["DATABASE_URL"]) as c:
@@ -223,6 +229,7 @@ def test_anonimiseren_na_de_termijn_behalve_een_gemarkeerd_dossier(opzet):
 
     w = opzet["mk"].get(f"/api/sak/incidenten/{weg['id']}").json()
     assert w["geanonimiseerd"] and w["toedracht"] == "[persoon] belde [verwijderd]"
+    assert w["rapport"]["aanleiding"] == "Piet sloeg"   # audit 6: een rapport wordt nooit geanonimiseerd
     assert w["verhalen"][0]["tekst"] == "[geanonimiseerd]" and w["verhalen"][0]["fotoIds"] == []
     assert w["personen"][0]["naam"] == "Onbekend" and w["personen"][0]["rollen"] == ["dader"]   # de rol blijft voor de statistiek
     b = opzet["mk"].get(f"/api/sak/incidenten/{blijft['id']}").json()

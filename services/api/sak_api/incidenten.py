@@ -7,7 +7,10 @@ houdt zijn gegevens na de bewaartermijn (zie anonimiseren.py).
 
 Wie wat ziet (de API dwingt het af, niet alleen het scherm):
 - beheerder en centralist: alles;
-- teamleider: alles van incidenten in zijn eigen project(en);
+- teamleider: incidenten in zijn eigen project(en), maar zonder letsel
+  (Boaz, 10-12-2026, audit 16): geen zorgvragers en hun verhalen, geen
+  ambulance/vervoerd/ziekenhuis in het rapport, en bij een medisch incident
+  geen foto's van het incident zelf;
 - EHBO: alleen medische incidenten, en daarin alleen de zorgvragers en hun
   verhalen. Geen daders, geen getuigen, geen logboek.
 Elke inzage en elke export staat in het logboek van het incident.
@@ -45,6 +48,7 @@ ROLNAAM = {"dader": "Dader / verdachte", "slachtoffer": "Slachtoffer", "getuige"
 RAPPORT_TEKST = {"opsteller", "aanleiding", "maatregelen", "afloop", "nazorg", "overig",
                  "politieReg", "politieEenheid", "ziekenhuis", "geweldToelichting"}
 RAPPORT_JANEE = {"politie", "ambulance", "vervoerd", "camerabeelden", "geweld"}
+MEDISCH_RAPPORT = ("ambulance", "vervoerd", "ziekenhuis")
 RAPPORT_NODIG = [("opsteller", "Opgesteld door"), ("aanleiding", "Aanleiding"),
                  ("maatregelen", "Genomen maatregelen"), ("afloop", "Afloop")]
 
@@ -137,16 +141,18 @@ def _incident_rij(con, iid) -> dict:
 
 
 def _detail(con, iid, zicht: str) -> dict:
-    """zicht: 'volledig' (meldkamer, teamleider) of 'ehbo'."""
+    """zicht: 'volledig' (meldkamer), 'teamleider' (zonder letsel) of 'ehbo'."""
     r = _incident_rij(con, iid)
     d = _rij(r)
     ehbo = zicht == "ehbo"
+    tl = zicht == "teamleider"
     d["zicht"] = zicht
     d["toedracht"] = "" if ehbo else r["toedracht"]
     rap = r["rapport"] or {}
-    d["rapport"] = ({k: rap[k] for k in ("ambulance", "vervoerd", "ziekenhuis") if k in rap} if ehbo else rap)
+    d["rapport"] = ({k: rap[k] for k in MEDISCH_RAPPORT if k in rap} if ehbo
+                    else {k: v for k, v in rap.items() if k not in MEDISCH_RAPPORT} if tl else rap)
     d["rapportNodig"] = [] if ehbo else [naam for k, naam in RAPPORT_NODIG if not str(rap.get(k) or "").strip()]
-    d["fotoIds"] = [] if ehbo else [str(f) for f in r["foto_ids"]]
+    d["fotoIds"] = [] if ehbo or (tl and r["medisch"]) else [str(f) for f in r["foto_ids"]]
     d["meldingen"] = [] if ehbo else [
         {"id": str(m["id"]), "nummer": f"M-{m['nummer']:04d}", "tijd": m["tijd"].isoformat(), "type": m["type"],
          "prioriteit": m["prioriteit"], "locatie": m["locatie"], "status": m["status"]}
@@ -158,6 +164,9 @@ def _detail(con, iid, zicht: str) -> dict:
         " where ip.incident_id = %s order by ip.tijd", (iid,)).fetchall()
     if ehbo:
         personen = [p for p in personen if "zorgvrager" in p["rollen"]]
+    elif tl:   # wie alleen zorgvrager is, ziet de teamleider niet; bij de rest valt die rol weg
+        personen = [{**p, "rollen": [x for x in p["rollen"] if x != "zorgvrager"]} for p in personen
+                    if set(p["rollen"]) - {"zorgvrager"}]
     n = _aantallen(con, [p["id"] for p in personen])
     d["personen"] = []
     for p in personen:
@@ -174,6 +183,8 @@ def _detail(con, iid, zicht: str) -> dict:
         " where v.incident_id = %s order by v.tijd, v.id", (iid,)).fetchall()
     if ehbo:
         verhalen = [v for v in verhalen if v["rol"] == "zorgvrager"]
+    elif tl:
+        verhalen = [v for v in verhalen if v["rol"] != "zorgvrager"]
     d["verhalen"] = [{"id": str(v["id"]), "persoonId": str(v["persoon_id"]) if v["persoon_id"] else None,
                       "rol": v["rol"], "tekst": v["tekst"], "fotoIds": [str(f) for f in v["foto_ids"]],
                       "aanvullingOp": str(v["aanvulling_op"]) if v["aanvulling_op"] else None,
@@ -816,7 +827,7 @@ def uitvraag_foto(uid: uuid.UUID, fid: uuid.UUID, g: dict = Depends(sak_gebruike
 def _mobiel_zicht(g, project_id) -> str | None:
     rollen = {p["rol"] for p in g["plekken"] if p["project_id"] == project_id}
     if "Teamleider" in rollen:
-        return "volledig"
+        return "teamleider"
     if "EHBO" in rollen:
         return "ehbo"
     return None
@@ -836,7 +847,7 @@ def mobiel_incidenten(g: dict = Depends(personeel_gebruiker)):
             "select i.* from sak.incident i where i.project_id = any(%s) and i.geanonimiseerd is null"
             " order by i.tijd desc limit 200", (list(zicht),)).fetchall()
     return {"incidenten": [_rij(r) for r in rijen
-                           if zicht[r["project_id"]] == "volledig" or r["medisch"]]}
+                           if zicht[r["project_id"]] == "teamleider" or r["medisch"]]}
 
 
 def _mobiel_detail(con, iid, g, ip) -> dict:
@@ -852,7 +863,7 @@ def _mobiel_detail(con, iid, g, ip) -> dict:
 def mobiel_incident(iid: uuid.UUID, request: Request, g: dict = Depends(personeel_gebruiker)):
     with pool().connection() as con:
         d, zicht = _mobiel_detail(con, iid, g, _ip(request))
-        _inzage(con, iid, g, _ip(request), "teamleider" if zicht == "volledig" else "ehbo")
+        _inzage(con, iid, g, _ip(request), zicht)
         return d
 
 
@@ -860,6 +871,8 @@ def mobiel_incident(iid: uuid.UUID, request: Request, g: dict = Depends(personee
 def mobiel_verhaal(iid: uuid.UUID, body: NieuwVerhaal, request: Request, g: dict = Depends(personeel_gebruiker)):
     with pool().connection() as con:
         _, zicht = _mobiel_detail(con, iid, g, _ip(request))
+        if zicht == "teamleider" and body.rol == "zorgvrager":
+            raise HTTPException(403, {"fout": "Het verhaal van een zorgvrager is voor EHBO en de meldkamer."})
         _verhaal(con, iid, body, g, alleen_rol="zorgvrager" if zicht == "ehbo" else None)
         return _detail(con, iid, zicht)
 
