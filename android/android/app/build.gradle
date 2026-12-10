@@ -7,15 +7,18 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// GitHub telt elke bouw op, zodat een nieuwe APK over de oude heen installeert.
+// (Niet inline: `versionCode (x).toInteger()` leest Groovy als versionCode(x).)
+def bouwNummer = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
 android {
     namespace = "nl.sak.mobiel"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "nl.sak.mobiel"
         minSdkVersion rootProject.ext.minSdkVersion
-        // GitHub telt elke bouw op, zodat een nieuwe APK over de oude heen installeert.
-        versionCode (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
-        versionName "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        versionCode bouwNummer
+        versionName "0.1." + bouwNummer
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
