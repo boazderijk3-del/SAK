@@ -73,7 +73,10 @@ LIJST_VELDEN = """
   (select h.nummer from sak.melding h where h.id = m.hoort_bij) as hoort_bij_nummer,
   (select count(*) from sak.melding k where k.hoort_bij = m.id) as erbij,
   (select count(*) from sak.gesprek_bericht gb join sak.gesprek gs on gs.id = gb.gesprek_id
-    where gs.melding_id = m.id and gb.richting = 'in' and gb.tijd > coalesce(gs.gelezen_tot, '-infinity'::timestamptz)) as ongelezen
+    where gs.melding_id = m.id and gb.richting = 'in' and gb.tijd > coalesce(gs.gelezen_tot, '-infinity'::timestamptz)) as ongelezen,
+  (select to_jsonb(hp) from sak.hulp_positie hp where hp.melding_id = m.id) as positie,
+  (select vi.aan from sak.verdieping_instelling vi where vi.project_id = m.project_id) as verdieping_aan,
+  now() as nu
 """
 
 
@@ -101,7 +104,22 @@ def _rij(r: dict) -> dict:
         "afloop": r.get("afloop"), "afloopNaam": _afloop_naam(r.get("afloop")),
         # Berichten van de melder die de meldkamer nog niet las (gesprek.py).
         "ongelezen": r.get("ongelezen", 0),
+        # Verdieping bij een hulpknop (verdieping.py).
+        "positie": _positie(r),
     }
+
+
+def _positie(r: dict) -> dict | None:
+    from .verdieping import positie_uit
+    if r.get("positie"):
+        return positie_uit(r["positie"])
+    # Staat het aan en is het een hulpknop, dan is "niets" ook een antwoord (regel 1 en 2).
+    if not r.get("verdieping_aan") or not (r.get("soort") or "").startswith("hulp-") or r.get("bron") != "medewerker":
+        return None
+    wacht = r.get("nu") is not None and (r["nu"] - r["tijd"]).total_seconds() < 30
+    return {"verdieping": None, "of": None, "tekst": "Verdieping: wacht op meting" if wacht else "Verdieping onbekend",
+            "naam": "onbekend", "uitleg": "" if wacht else "Geen meting ontvangen: telefoon zonder de app, of geen bereik",
+            "gemeten": None, "herkomst": {}}
 
 
 def _soortnaam(k):

@@ -5,6 +5,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ApiFout, inchecken } from './api';
+import { ijk, inDeApp } from './sensoren';
 
 const veld: CSSProperties = {
   width: '100%', minWidth: 0, minHeight: 52, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec',
@@ -51,6 +52,8 @@ export function Inchecken() {
     setBezig(true);
     try {
       await (eerste ? inchecken.aanmelden(uitUrl, naam, pin) : inchecken.inloggen(uitUrl, naam, pin));
+      // In de Android-app is inchecken bij de ingang een ijkmoment voor de verdieping (sensoren.ts).
+      if (inDeApp()) await ijk('inchecken');
       // Volledig herladen: de sessie is nieuw, en de app leest hem bij het starten.
       window.location.assign('/sak/mobiel');
     } catch (e) {
