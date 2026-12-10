@@ -378,6 +378,7 @@ export function Beheer() {
 
             <Diensten pid={d.project.id} />
             <Shifts pid={d.project.id} personeel={d.personeel.filter(x => x.stand === 'Actief').map(x => ({ id: x.id, naam: x.naam }))} />
+            <Uren pid={d.project.id} />
 
             <Oefening pid={d.project.id} />
             <WhatsappBeheer paneel={paneel} kop={kop} projecten={projecten.map(p => ({ id: p.id, naam: `${p.og} · ${p.naam}` }))} />
@@ -403,6 +404,44 @@ export function Beheer() {
         </main>
       )}
     </div>
+  );
+}
+
+type UrenRij = { gebruikerId: string; naam: string; rol: string | null; shifts: number; afgesloten: number; minuten: number; lopend: number; vergeten: number };
+
+/** Audit 19 (Boaz 10-12-2026): uren per persoon voor het beveiligingsbedrijf. Nooit in het klantrapport.
+ *  Alleen afgesloten shifts tellen; wat nog loopt of vergeten is staat er apart bij. */
+function Uren({ pid }: { pid: string }) {
+  const [rijen, setRijen] = useState<UrenRij[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(`/api/sak/beheer/${pid}/uren`, { credentials: 'same-origin' })
+      .then(async r => { const x = await r.json().catch(() => null); if (!r.ok) throw new ApiFout(r.status, x?.detail?.fout ?? `Fout ${r.status}`); return x as { uren: UrenRij[] }; })
+      .then(x => { setRijen(x.uren); setFout(null); })
+      .catch(e => setFout(e instanceof ApiFout ? e.message : 'Geen verbinding met de server.'));
+  }, [pid]);
+  const u = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  return (
+    <section style={paneel} aria-label="Urenoverzicht">
+      <div style={{ ...kop, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ flex: 1 }}>Urenoverzicht · alleen voor de beveiliging</span>
+        <a href={`/api/sak/beheer/${pid}/uren.csv`} style={{ color: '#c3cad1', fontSize: 12, textTransform: 'none', letterSpacing: 0 }}>Exporteren (CSV)</a>
+      </div>
+      {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>Uren konden niet worden geladen: {fout}</div>}
+      {!rijen && !fout && <div style={{ fontSize: 13, color: '#8a949e' }}>Laden…</div>}
+      {rijen && rijen.length === 0 && <div style={{ fontSize: 13, color: '#8a949e' }}>Nog geen shifts, dus nog geen uren.</div>}
+      {rijen && rijen.map(r => (
+        <div key={r.gebruikerId} data-uren={r.naam} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 70px minmax(0,1.2fr)', gap: 8, fontSize: 13, padding: '4px 0', borderTop: '1px solid #161b20' }}>
+          <span>{r.naam}{r.rol ? <span style={{ color: '#8a949e' }}> · {r.rol}</span> : null}</span>
+          <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{u(r.minuten)}</span>
+          <span style={{ color: '#8a949e' }}>
+            {r.afgesloten} van {r.shifts} shift{r.shifts === 1 ? '' : 's'} afgesloten
+            {r.lopend > 0 && <span style={{ color: '#c3cad1' }}> · loopt nog</span>}
+            {r.vergeten > 0 && <span style={{ color: '#e8b04a' }}> · {r.vergeten}× vergeten af te sluiten (telt niet mee)</span>}
+          </span>
+        </div>
+      ))}
+    </section>
   );
 }
 

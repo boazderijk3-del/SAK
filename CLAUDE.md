@@ -52,6 +52,7 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | e2e/API-test zocht "Jan Beveiliger" op naam | elke `opzet` maakt een nieuwe Jan in dezelfde database; `next(... naam == "Jan Beveiliger")` pakte die van een eerdere test. Alleen in de volledige run. Nu op id (`opzet["jan_id"]`) |
 | ik nam aan dat een nieuwe knop geen bestaande test raakte | de afloopknoppen "Overgedragen aan de politie/EHBO" in de meldkamer maakten `getByRole('button', { name: 'Overgedragen' })` in `rapport.spec` dubbelzinnig. Alleen in de volledige e2e-run. Nu `exact: true` |
 | e2e nam aan dat er geen open hulpvragen van eerdere tests stonden | de alarmbalken tonen er hooguit drie, opgepakt achteraan; door hulpvragen uit de API-tests viel de balk van de nieuwe test buiten beeld. Alleen in een vuile database. Nu zet `audit.spec` open hulpvragen eerst dicht |
+| ik nam aan dat `npx tsc --noEmit -p apps/suite` typecheckte | `apps/suite/tsconfig.json` heeft `files: []` met alleen references: dat commando controleert NIETS en zegt altijd ok. Een ontbrekende `vraag` in Beheer kwam er zo doorheen; pas `tsc -p apps/suite/tsconfig.app.json` (of `npm run build`, dat `tsc -b` doet) ving hem. Nu altijd het app-config of de build |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen

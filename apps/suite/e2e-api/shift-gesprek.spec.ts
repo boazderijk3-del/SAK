@@ -95,6 +95,11 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await expect(sh.locator(`[data-shift="Bas Shift ${k}"]`)).toBeVisible();
   await sh.locator(`[data-shift="Bas Shift ${k}"]`).scrollIntoViewIfNeeded();
   await shot(page, 'beheer-shifts');
+  // Audit 19: urenoverzicht per persoon, alleen afgesloten shifts.
+  const uren = page.getByRole('region', { name: 'Urenoverzicht' }).locator(`[data-uren="Bas Shift ${k}"]`);
+  await expect(uren).toContainText('1 van 1 shift afgesloten');
+  await uren.scrollIntoViewIfNeeded();
+  await shot(page, 'beheer-uren');
   const r = await (await page.request.get(`/api/sak/rapport/${pid}`)).json();
   expect(r.personeel.find((p: { naam: string }) => p.naam === `Bas Shift ${k}`).shifts[0].einde).toBeTruthy();
   const kr = await (await page.request.get(`/api/sak/klantrapport/${pid}`)).text();

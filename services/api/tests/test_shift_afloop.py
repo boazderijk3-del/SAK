@@ -193,3 +193,24 @@ def test_zonder_bereik_telt_het_moment_van_drukken(opzet):
     opzet["jan"].post("/api/mobiel/shift/begin", json={"id": sid2, "project": pid, "getikt": (nu + timedelta(hours=3)).isoformat()})
     s2 = next(x for x in opzet["mk"].get(f"/api/sak/beheer/{pid}/shifts").json()["shifts"] if x["id"] == sid2)
     assert datetime.fromisoformat(s2["begin"]) < nu + timedelta(minutes=1)
+
+
+def test_urenoverzicht_telt_alleen_afgesloten_shifts_en_staat_niet_bij_de_klant(opzet):
+    """Audit 19: uren per persoon voor het beveiligingsbedrijf; lopend en vergeten apart, nooit verzonnen."""
+    import psycopg, os
+    pid = _project(opzet)
+    sid = str(uuid.uuid4())
+    opzet["jan"].post("/api/mobiel/shift/begin", json={"id": sid, "project": pid})
+    opzet["jan"].post(f"/api/mobiel/shift/{sid}/einde")
+    with psycopg.connect(os.environ["DATABASE_URL"]) as c:
+        c.execute("update sak.shift set begin = einde - interval '4 hours 30 minutes' where id = %s", (sid,))
+    lopend = str(uuid.uuid4())
+    opzet["jan"].post("/api/mobiel/shift/begin", json={"id": lopend, "project": pid})
+    u = opzet["mk"].get(f"/api/sak/beheer/{pid}/uren").json()["uren"]
+    jan = next(x for x in u if x["gebruikerId"] == opzet["jan_id"])
+    assert jan["lopend"] == 1 and jan["minuten"] >= 270 and jan["afgesloten"] >= 1
+    csv = opzet["mk"].get(f"/api/sak/beheer/{pid}/uren.csv")
+    assert csv.status_code == 200 and "Jan Beveiliger" in csv.text and "attachment" in csv.headers["content-disposition"]
+    assert opzet["jan"].get(f"/api/sak/beheer/{pid}/uren").status_code == 403
+    opzet["jan"].post(f"/api/mobiel/shift/{lopend}/einde")
+
