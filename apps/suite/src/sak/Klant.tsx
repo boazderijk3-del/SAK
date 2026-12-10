@@ -4,6 +4,7 @@
 //
 // Geen live-stroom voor de klant (die staat op de meldkamer); elke 30 s opnieuw,
 // en bij een storing zegt het scherm dat, in plaats van leeg te lijken.
+import { KOP } from './stijl';
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiFout } from './api';
@@ -30,7 +31,7 @@ async function haal<T>(pad: string): Promise<T> {
 }
 
 const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: '#8a949e' };
+const kop: CSSProperties = { ...KOP };
 const groot: CSSProperties = { font: "700 34px/1 'JetBrains Mono',monospace" };
 const uur = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 const STATUSKLEUR: Record<string, string> = { Nieuw: '#f2b33d', 'In behandeling': '#c792ea', Opgelost: '#4fd18b', Afgewezen: '#8a949e' };
@@ -126,7 +127,7 @@ export function Klant() {
                 <div key={m.id} data-klantmelding={m.nummer} style={{ display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 14, borderBottom: '1px solid #161b20', paddingBottom: 6 }}>
                   <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>{uur(m.tijd)}</span>
                   <span style={{ flex: 1, minWidth: 0 }}>{m.type}{m.locatie ? <span style={{ color: '#8a949e' }}> · {m.locatie}</span> : null}</span>
-                  <span style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase', color: STATUSKLEUR[m.status] ?? '#8a949e' }}>{m.status}</span>
+                  <span style={{ font: "700 13px Barlow, sans-serif", color: STATUSKLEUR[m.status] ?? '#8a949e' }}>{m.status}</span>
                 </div>
               ))}
               <div style={{ fontSize: 12, color: '#6b757f' }}>Zonder tekst en namen: die blijven bij de beveiliging. Het klantrapport geeft het hele overzicht na afloop.</div>

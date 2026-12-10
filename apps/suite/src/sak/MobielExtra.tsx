@@ -4,6 +4,7 @@
 //
 // AVG: de deur ziet alleen naam, vereniging, lidnummer, foto en tot wanneer.
 // Geen reden, geen incident: dat hoeft het deurteam niet te weten.
+import { KOP } from './stijl';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ApiFout, tijd } from './api';
 import { fotoNaarData, mobielInc, ROLNAAM, ROLLEN, type DeurPersoon, type Incident, type IncidentRij, type Rol, type Uitvraag } from './incident-api';
@@ -15,9 +16,9 @@ export type Verstuur = <T>(pad: string, body: unknown, label: string) => Promise
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e' };
+const kop: CSSProperties = { ...KOP };
 const veld: CSSProperties = { width: '100%', minWidth: 0, minHeight: 48, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: 10, fontSize: 16, fontFamily: 'inherit' };
-const hoofdknop = (aan: boolean, kleur = '#f2b33d'): CSSProperties => ({ flex: 1, minHeight: 52, border: 0, background: aan ? kleur : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' });
+const hoofdknop = (aan: boolean, kleur = '#f2b33d'): CSSProperties => ({ flex: 1, minHeight: 52, border: 0, background: aan ? kleur : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 15px Barlow, sans-serif" });
 const losknop: CSSProperties = { minHeight: 48, padding: '0 14px', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer', fontSize: 14 };
 const GOUD = '#f2b33d', MEDISCH = '#5cc8ff', ROOD = '#ff5f57';
 const leeg: CSSProperties = { padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' };
@@ -189,7 +190,7 @@ function IncidentOpen({ inc, setInc, team, ikId, terug }: {
             <div style={{ fontSize: 12, color: '#8a949e' }}>{p.rollen.map(r => ROLNAAM[r]).join(', ')}{p.vereniging ? ` · ${p.vereniging}` : ''}</div>
           </div>
           {(p.sancties ?? []).some(s => s.toestand === 'Actief' && s.soort !== 'Boete') && !ehbo &&
-            <span style={{ font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase', color: ROOD, border: `1px solid ${ROOD}`, padding: '2px 6px' }}>Niet binnen</span>}
+            <span style={{ font: "700 12px Barlow, sans-serif", color: ROOD, border: `1px solid ${ROOD}`, padding: '2px 6px' }}>Niet binnen</span>}
         </div>
       ))}
 
@@ -327,7 +328,7 @@ function DeurKaart({ p }: { p: DeurPersoon }) {
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
         <span style={{ fontSize: 17, fontWeight: 700 }}>{p.naam}</span>
         <span style={{ fontSize: 13, color: '#c3cad1' }}>{[p.vereniging, p.lidnummer && `lid ${p.lidnummer}`].filter(Boolean).join(' · ')}</span>
-        <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase', color: k }}>
+        <span style={{ font: "700 15px Barlow, sans-serif", color: k }}>
           {p.nietBinnen ? 'Niet binnen' : 'Boete open'}
         </span>
         {p.sancties.filter(s => s.soort !== 'Boete open').map((s, i) => (

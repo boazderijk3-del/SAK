@@ -4,6 +4,7 @@
 // - Kapot gemeld staat bovenaan in goud: hier moet een mens naar kijken.
 // - Defect gaat niet uit. Werkend innemen haalt een defect niet weg; alleen
 //   Gerepareerd, Vervangen of Afschrijven doet dat.
+import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, beheer, geleden, materiaal as mat, wanneer, type BeheerPersoon, type Ding, type Opdrachtgever, type Voorraad } from './api';
@@ -11,7 +12,7 @@ import { api, ApiFout, beheer, geleden, materiaal as mat, wanneer, type BeheerPe
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
 const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: '#8a949e' };
+const kop: CSSProperties = { ...KOP };
 const invoer: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13, minWidth: 0 };
 const knop = (sterk = false, kleur = '#f2b33d'): CSSProperties => ({
   border: sterk ? 0 : '1px solid #2c343c', background: sterk ? kleur : 'transparent', color: sterk ? '#0a0c0e' : '#c3cad1',

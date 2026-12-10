@@ -58,7 +58,7 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   const dialoog = bevP.getByRole('alertdialog', { name: 'Nieuwe opdracht' });
   await expect(dialoog).toBeVisible({ timeout: 5000 });
   await expect(dialoog.getByText('Rij buiten rechtzetten')).toBeVisible();
-  await dialoog.getByRole('button', { name: 'Ontvangen' }).click();
+  await dialoog.getByRole('button', { name: 'Alleen ontvangen, ik kan nog niet weg' }).click();
 
   // De meldkamer ziet de taak, grijs, in behandeling bij de teamleider.
   await page.goto(`/sak/meldkamer?project=${sr}`);

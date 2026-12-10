@@ -4,6 +4,7 @@
 // ontologie, meldingen (verwijzingen, geen kopieën), betrokkenen met meer
 // rollen, verhalen per persoon en rol, verslagen, het incidentrapport, foto's
 // en het logboek. Elke keer dat iemand een incident opent staat in het logboek.
+import { SECTIETITEL } from './stijl';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, useStroom, wanneer, type Melding, type Opdrachtgever } from './api';
@@ -23,7 +24,7 @@ const knop = (sterk = false, kleur = '#f2b33d'): CSSProperties => ({
   padding: '5px 9px', cursor: 'pointer', fontSize: 13, fontWeight: sterk ? 700 : 400, whiteSpace: 'nowrap',
 });
 const sectiekop: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #232a31', paddingBottom: 6, marginBottom: 8 };
-const sectietitel: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 };
+const sectietitel: CSSProperties = SECTIETITEL;
 const label: CSSProperties = { fontSize: 12, color: '#8a949e' };
 const BLAUW = '#4da3ff';    // medisch (Boaz, 08-12-2026)
 const GOUD = '#f2b33d';
@@ -95,8 +96,8 @@ export function Incidenten() {
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(260px,340px) minmax(0,1fr)' }}>
         <aside style={{ borderRight: '1px solid #232a31', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
-            <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Incidenten</span>
-            <button onClick={nieuw} disabled={!pid} style={{ border: `1px solid ${GOUD}`, background: 'transparent', color: GOUD, padding: '4px 9px', cursor: 'pointer', font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>+ Incident</button>
+            <span style={{ font: "700 15px Barlow, sans-serif", flex: 1 }}>Incidenten</span>
+            <button onClick={nieuw} disabled={!pid} style={{ border: `1px solid ${GOUD}`, background: 'transparent', color: GOUD, padding: '4px 9px', cursor: 'pointer', font: "700 12px Barlow, sans-serif" }}>+ Incident</button>
           </div>
           <div style={{ display: 'flex', gap: 2, padding: '6px 12px', borderBottom: '1px solid #232a31' }}>
             {(['Lopend', 'Afgesloten', 'Alle'] as const).map(f => (
@@ -170,10 +171,10 @@ function Detail({ id, project, ont, ververs, opGewijzigd }: { id: string; projec
         <div style={{ flex: 1, minWidth: 0 }}>
           <input aria-label="Titel" key={d.titel} defaultValue={d.titel} disabled={dicht}
             onBlur={e => { const t = e.target.value.trim(); if (t && t !== d.titel) doe(() => inc.wijzig(d.id, { titel: t })); }}
-            style={{ ...invoer, width: '100%', border: '1px solid transparent', background: 'transparent', padding: '0 2px', font: "700 22px 'Barlow Condensed',sans-serif", letterSpacing: '.03em', textTransform: 'uppercase' }} />
+            style={{ ...invoer, width: '100%', border: '1px solid transparent', background: 'transparent', padding: '0 2px', font: "700 23px Barlow, sans-serif" }} />
           <div style={{ font: "500 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>{d.nummer} · {wanneer(d.tijd)}{d.medisch ? ' · medisch' : ''}</div>
         </div>
-        <span style={{ font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', padding: '3px 7px', border: `1px solid ${d.status === 'Lopend' ? GOUD : '#4fd18b'}`, color: d.status === 'Lopend' ? GOUD : '#4fd18b' }}>{d.status}</span>
+        <span style={{ font: "700 12px Barlow, sans-serif", padding: '3px 7px', border: `1px solid ${d.status === 'Lopend' ? GOUD : '#4fd18b'}`, color: d.status === 'Lopend' ? GOUD : '#4fd18b' }}>{d.status}</span>
         <Link to={`/sak/incidenten/rapport?id=${d.id}`} target="_blank" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 5, textDecoration: 'none' }}>{ms('picture_as_pdf', 16)}Rapport</Link>
       </div>
       {d.geanonimiseerd && <div style={{ padding: '8px 10px', border: '1px solid #5b646d', fontSize: 13, color: '#c3cad1' }}>Geanonimiseerd op {wanneer(d.geanonimiseerd)}: namen, verhalen en foto's zijn eraf. Indeling, rollen en afloop blijven voor de statistiek.</div>}
@@ -297,9 +298,9 @@ function Betrokkenen({ d, bezig, doe, dicht, setFout }: { d: Incident; bezig: bo
             <button onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}
               style={{ border: 0, background: 'transparent', color: '#e6e9ec', padding: 0, cursor: 'pointer', fontSize: 15, fontWeight: 600, textAlign: 'left' }}>{p.naam}</button>
             <span style={label}>{[p.vereniging, p.lidnummer && `lid ${p.lidnummer}`].filter(Boolean).join(' · ')}</span>
-            {p.dossier && <span title="Betrokken bij meer incidenten" style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: '#0a0c0e', background: GOUD, padding: '2px 6px' }}>Dossier · {p.incidenten} incidenten</span>}
-            {(p.sancties ?? []).some(x => x.toestand === 'Actief') && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: '#0a0c0e', background: '#ff5f57', padding: '2px 6px' }}>Niet binnen</span>}
-            {p.gemarkeerd && <span title={p.gemarkeerd.reden} style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: '#c792ea', border: '1px solid #c792ea', padding: '1px 6px' }}>Gemarkeerd</span>}
+            {p.dossier && <span title="Betrokken bij meer incidenten" style={{ font: "700 11px Barlow, sans-serif", color: '#0a0c0e', background: GOUD, padding: '2px 6px' }}>Dossier · {p.incidenten} incidenten</span>}
+            {(p.sancties ?? []).some(x => x.toestand === 'Actief') && <span style={{ font: "700 11px Barlow, sans-serif", color: '#0a0c0e', background: '#ff5f57', padding: '2px 6px' }}>Niet binnen</span>}
+            {p.gemarkeerd && <span title={p.gemarkeerd.reden} style={{ font: "700 11px Barlow, sans-serif", color: '#c792ea', border: '1px solid #c792ea', padding: '1px 6px' }}>Gemarkeerd</span>}
           </div>
           <div style={{ marginTop: 6 }}>
             <RolKnoppen rollen={p.rollen} uit={dicht || bezig} wissel={r => {
@@ -500,7 +501,7 @@ function RapportVelden({ d, bezig, doe, dicht }: { d: Incident; bezig: boolean; 
   );
   return (
     <Sectie titel="Incidentrapport" rechts={
-      <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: d.rapportNodig.length ? GOUD : '#4fd18b' }}>
+      <span style={{ font: "700 11px Barlow, sans-serif", color: d.rapportNodig.length ? GOUD : '#4fd18b' }}>
         {d.rapportNodig.length ? 'Nog in te vullen' : 'Compleet'}
       </span>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

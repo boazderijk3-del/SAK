@@ -6,6 +6,7 @@
 // - "Wacht op rol" is goud: hier moet een mens (beheer of centralist) naar kijken.
 // - Een lege lijst zegt wat leeg betekent; een fout is een rode balk, geen leegte.
 // - Intrekken vraagt één extra klik, geen browservenster.
+import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever } from './api';
@@ -16,7 +17,7 @@ import { AlgemeneTelling, EvenementGegevens } from './Evenement';
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
 const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: '#8a949e' };
+const kop: CSSProperties = { ...KOP };
 const invoer: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13, minWidth: 0 };
 const knop = (sterk = false, kleur = '#f2b33d'): CSSProperties => ({
   border: sterk ? 0 : '1px solid #2c343c', background: sterk ? kleur : 'transparent', color: sterk ? '#0a0c0e' : '#c3cad1',
@@ -646,14 +647,14 @@ function Langslopen({ did, pid, sluit, annuleer }: {
   };
   const post = (pad: string) => fetch(pad, { method: 'POST', credentials: 'same-origin' }).then(r => { if (!r.ok) throw new ApiFout(r.status, `Fout ${r.status}`); });
   const kopje = (t: string, n: number) => (
-    <div style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', color: n ? '#f2b33d' : '#4fd18b', marginTop: 8 }}>
+    <div style={{ font: "700 13px Barlow, sans-serif", color: n ? '#f2b33d' : '#4fd18b', marginTop: 8 }}>
       {t} · {n ? `${n} open` : 'niets open'}
     </div>
   );
   return (
     <div role="region" aria-label="Langslopen" style={{ border: '1px solid #f2b33d', padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Einde dienst: langslopen</span>
+        <span style={{ font: "700 15px Barlow, sans-serif", flex: 1 }}>Einde dienst: langslopen</span>
         <button onClick={annuleer} style={knop()}>Terug</button>
       </div>
       {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}

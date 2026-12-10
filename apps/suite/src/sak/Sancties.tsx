@@ -54,7 +54,7 @@ export function Sancties() {
               <thead><tr>{['', 'Persoon', 'Sanctie', 'Reden', 'Incident', 'Door'].map(k => <th key={k} style={{ textAlign: 'left', padding: '4px 6px', borderBottom: '1px solid #2c343c', color: '#8a949e', fontWeight: 600 }}>{k}</th>)}</tr></thead>
               <tbody>{lijst.map(s => (
                 <tr key={s.id} data-sanctie={s.naam}>
-                  <td style={{ padding: '6px', borderBottom: '1px solid #161b20' }}><span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: TOESTANDKLEUR[s.toestand] }}>{s.toestand}</span></td>
+                  <td style={{ padding: '6px', borderBottom: '1px solid #161b20' }}><span style={{ font: "700 11px Barlow, sans-serif", color: TOESTANDKLEUR[s.toestand] }}>{s.toestand}</span></td>
                   <td style={{ padding: '6px', borderBottom: '1px solid #161b20' }}>{s.naam}<div style={{ color: '#8a949e', fontSize: 12 }}>{[s.vereniging, s.lidnummer && `lid ${s.lidnummer}`].filter(Boolean).join(' · ')}</div></td>
                   <td style={{ padding: '6px', borderBottom: '1px solid #161b20' }}>{sanctieTekst(s)}{s.projectId ? ' · alleen dit evenement' : ''}</td>
                   <td style={{ padding: '6px', borderBottom: '1px solid #161b20', color: '#c3cad1' }}>{s.reden}{s.ingetrokken ? ` · ingetrokken: ${s.ingetrokken.reden}` : ''}</td>

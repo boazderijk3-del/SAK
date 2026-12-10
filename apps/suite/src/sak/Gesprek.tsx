@@ -151,7 +151,7 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
     <aside aria-label="Gesprekken" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, background: '#0d1013', borderLeft: '1px solid #232a31' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
         <Icoon n="chat" s={18} st={{ color: GOUD }} />
-        <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Gesprekken</span>
+        <span style={{ font: "700 15px Barlow, sans-serif", flex: 1 }}>Gesprekken</span>
         <button onClick={sluit} aria-label="Sluit gesprekken" style={klein}><Icoon n="close" s={15} /></button>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 8 }}>

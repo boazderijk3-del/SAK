@@ -5,9 +5,11 @@
 // offline wachtrij, melden, kaart, registers, terugkoppeling. De tabbalk heeft
 // daarom alleen Taken en Berichten. Een knop die niets doet is erger dan een
 // knop die er niet is. Bovenaan Taken staan de hulpknoppen (Boaz, 08-12-2026).
+import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSessie } from '../sessie/sessie';
 import { ApiFout, mmss, tijd, useStroom, type OpdrachtStatus } from './api';
+import type { Verstuur } from './MobielExtra';
 import { mobiel, type Hulpvraag, type Ik, type Knop, type MijnDing, type MijnStand, type MobielOpdracht } from './mobiel-api';
 import { HulpKnoppen, MobielBerichten, PRIO, vanAan } from './MobielHulp';
 import type { Bericht } from './api';
@@ -23,8 +25,11 @@ import { useWachtrij } from './wachtrij';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e' };
-const STAPPEN: OpdrachtStatus[] = ['Onderweg', 'Ter plaatse', 'Afgerond'];
+const kop: CSSProperties = { ...KOP };
+// De volgende stap van een eigen opdracht (stroomlijnen, Boaz 10-12-2026): één grote knop
+// die meeloopt in plaats van drie statusknoppen. Ter plaatse mag je overslaan.
+const VOLGENDE: Partial<Record<OpdrachtStatus, OpdrachtStatus>> = { Ontvangen: 'Onderweg', Onderweg: 'Ter plaatse' };
+const BALK: OpdrachtStatus[] = ['Ontvangen', 'Onderweg', 'Ter plaatse', 'Afgerond'];
 // Laatst bekende stand per toestel: zonder bereik opent de app dan met wat je
 // had (de balk zegt dat het verouderd kan zijn), niet met een leeg scherm.
 const bewaard = <T,>(k: string): T | null => { try { return JSON.parse(localStorage.getItem('sak-mobiel-' + k) ?? 'null'); } catch { return null; } };
@@ -278,15 +283,21 @@ export function Mobiel() {
               style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 56, border: `2px solid ${ongelezen.some(b => b.prioriteit === 'P1') ? PRIO.P1 : '#f2b33d'}`, background: 'rgba(242,179,61,.08)', color: '#e6e9ec', padding: '10px 12px', cursor: 'pointer', textAlign: 'left' }}>
               {ms('forum', 24, { color: '#f2b33d' })}
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase', color: '#f2b33d' }}>
+                <span style={{ display: 'block', font: "700 15px Barlow, sans-serif", color: '#f2b33d' }}>
                   {aantalOngelezen === 1 ? '1 nieuw bericht' : `${aantalOngelezen} nieuwe berichten`} · {vanAan(ongelezen[0], ik?.id ?? null)}
                 </span>
                 <span style={{ display: 'block', fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ongelezen[0].tekst || (ongelezen[0].media?.length ? 'Foto of filmpje' : '')}</span>
               </span>
             </button>
           )}
+          {lopend.length > 0 && <>
+            <div style={kop}>Mijn acties</div>
+            {lopend.map(t => (
+              <OpdrachtKaart key={t.id} t={t} bezig={bezig} zetStatus={zetStatus} verstuur={wacht.verstuur} setStand={setStand} />
+            ))}
+          </>}
           <UitvraagKaarten verstuur={wacht.verstuur} uitvragen={uitvragen} bijgewerkt={() => mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {})} />
-          <HulpKnoppen hulp={hulp} positie={plek?.post ?? ''} bezig={bezig} verstuur={vraagHulp} sluit={sluitHulp} />
+          <HulpKnoppen hulp={hulp} positie={plek?.post ?? ''} bezig={bezig} verstuur={vraagHulp} sluit={sluitHulp} compact={lopend.length > 0} />
           {stand?.team && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
@@ -323,7 +334,7 @@ export function Mobiel() {
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button type="submit" disabled={bezig || !taak.titel.trim() || !taak.aan.length}
-                      style={{ flex: 1, minHeight: 48, border: 0, background: taak.titel.trim() && taak.aan.length ? '#f2b33d' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                      style={{ flex: 1, minHeight: 48, border: 0, background: taak.titel.trim() && taak.aan.length ? '#f2b33d' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 15px Barlow, sans-serif" }}>
                       Uitzetten
                     </button>
                     <button type="button" onClick={() => setTaak(null)}
@@ -336,7 +347,7 @@ export function Mobiel() {
                 <div key={e.id} style={{ border: '2px solid #ff5f57', background: 'rgba(255,95,87,.08)', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {ms('notification_important', 20, { color: '#ff5f57' })}
-                    <span style={{ font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: '#ff5f57' }}>Niet bevestigd</span>
+                    <span style={{ font: "700 15px Barlow, sans-serif", color: '#ff5f57' }}>Niet bevestigd</span>
                     <span style={{ flex: 1 }} />
                     <span style={{ font: "700 14px 'JetBrains Mono',monospace", color: '#ff5f57' }}>{mmss(verstreken(e))}</span>
                   </div>
@@ -344,11 +355,11 @@ export function Mobiel() {
                   <div style={{ fontSize: 13, color: '#c3cad1' }}>→ {e.toegewezen.map(t => t.naam).join(', ')} · {e.melding.nummer}</div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                     <button disabled={bezig} onClick={() => doe(() => mobiel.bevestigd(e.id))}
-                      style={{ minHeight: 52, border: '2px solid #f2b33d', background: 'transparent', color: '#f2b33d', cursor: 'pointer', font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                      style={{ minHeight: 52, border: '2px solid #f2b33d', background: 'transparent', color: '#f2b33d', cursor: 'pointer', font: "700 14px Barlow, sans-serif" }}>
                       Bevestigd via portofoon
                     </button>
                     <button disabled={bezig} onClick={() => doe(() => mobiel.overnemen(e.id))}
-                      style={{ minHeight: 52, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer', font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                      style={{ minHeight: 52, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px Barlow, sans-serif" }}>
                       Overnemen
                     </button>
                   </div>
@@ -364,7 +375,7 @@ export function Mobiel() {
                         {[r.rol, r.post, r.opdracht].filter(Boolean).join(' · ')}
                       </div>
                     </div>
-                    <span style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: TEAMKLEUR(r.status), textAlign: 'right' }}>{r.status}</span>
+                    <span style={{ font: "700 13px Barlow, sans-serif", color: TEAMKLEUR(r.status), textAlign: 'right' }}>{r.status}</span>
                   </div>
                 ))}
                 {stand.team.length <= 1 && <div style={{ padding: '12px 0', fontSize: 14, color: '#8a949e' }}>Er staat nog niemand anders in je team.</div>}
@@ -378,7 +389,7 @@ export function Mobiel() {
                       <div key={o.id} data-teamopdracht={o.id} style={{ border: '1px solid #232a31', borderLeft: `3px solid ${TSC[o.status]}`, background: '#12161a', padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
                           <span style={{ flex: 1, fontSize: 15, fontWeight: 600 }}>{o.titel}</span>
-                          <span style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: TSC[o.status] }}>{o.status}</span>
+                          <span style={{ font: "700 13px Barlow, sans-serif", color: TSC[o.status] }}>{o.status}</span>
                         </div>
                         <div style={{ fontSize: 13, color: '#8a949e' }}>→ {o.toegewezen.map(t => t.naam).join(', ')} · {o.melding.nummer}</div>
                         {!o.vanCentralist && o.status !== 'Afgerond' && verdeel?.id !== o.id && (
@@ -403,7 +414,7 @@ export function Mobiel() {
                             <div style={{ display: 'flex', gap: 6 }}>
                               <button disabled={bezig || !verdeel.aan.length}
                                 onClick={async () => { await doe(() => mobiel.herverdelen(o.id, verdeel.aan)); setVerdeel(null); }}
-                                style={{ flex: 1, minHeight: 48, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                                style={{ flex: 1, minHeight: 48, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer', font: "700 15px Barlow, sans-serif" }}>
                                 Opnieuw uitzetten
                               </button>
                               <button onClick={() => setVerdeel(null)}
@@ -436,7 +447,7 @@ export function Mobiel() {
                             <div style={{ display: 'flex', gap: 6 }}>
                               <button disabled={bezig || !vraag.status}
                                 onClick={async () => { await doe(() => mobiel.terugzetverzoek(o.id, vraag.status!, vraag.reden)); setVraag(null); }}
-                                style={{ flex: 1, minHeight: 48, border: 0, background: vraag.status ? '#f2b33d' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                                style={{ flex: 1, minHeight: 48, border: 0, background: vraag.status ? '#f2b33d' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 15px Barlow, sans-serif" }}>
                                 Vraag de centralist
                               </button>
                               <button onClick={() => setVraag(null)}
@@ -491,7 +502,7 @@ export function Mobiel() {
                           }
                           catch (e) { setFout((e as ApiFout).message); }
                           finally { setBezig(false); }
-                        }} style={{ flex: 1, minHeight: 48, border: 0, background: kapot.tekst.trim() ? '#ff5f57' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                        }} style={{ flex: 1, minHeight: 48, border: 0, background: kapot.tekst.trim() ? '#ff5f57' : '#5b646d', color: '#0a0c0e', cursor: 'pointer', font: "700 15px Barlow, sans-serif" }}>
                           Meld kapot
                         </button>
                         <button onClick={() => setKapot(null)} style={{ minHeight: 48, padding: '0 14px', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer' }}>Annuleer</button>
@@ -504,42 +515,13 @@ export function Mobiel() {
             </div>
           )}
 
-          <div style={kop}>Mijn acties</div>
-          {stand === null && !fout && <div style={{ fontSize: 15, color: '#8a949e' }}>Opdrachten laden…</div>}
-          {stand !== null && lopend.length === 0 && (
-            <div style={{ padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' }}>Geen acties voor jou. Blijf op je post.</div>
-          )}
-          {lopend.map(t => {
-            const col = TSC[t.status];
-            return (
-              <div key={t.id} data-opdracht={t.id} style={{ border: `2px solid ${col}`, background: '#12161a', padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>{t.melding.nummer}</span>
-                  <span style={{ flex: 1 }} />
-                  <span style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: col }}>{t.status}</span>
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.2 }}>{t.titel}</div>
-                <div style={{ fontSize: 14, color: '#c3cad1' }}>{t.melding.type}{t.melding.locatie ? ' · ' + t.melding.locatie : ''}</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 6 }}>
-                  {STAPPEN.map(s => {
-                    const on = t.status === s, gedaan = STAPPEN.indexOf(s) <= STAPPEN.indexOf(t.status as OpdrachtStatus);
-                    return (
-                      <button key={s} disabled={bezig || gedaan} aria-pressed={on} onClick={() => zetStatus(t.id, s, t.titel)}
-                        style={{ minHeight: 52, border: `2px solid ${on ? TSC[s] : '#2c343c'}`, background: on ? TSC[s] : 'transparent', color: on ? '#0a0c0e' : (gedaan ? '#5b646d' : '#e6e9ec'), cursor: gedaan ? 'default' : 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
-                        {s}
-                      </button>
-                    );
-                  })}
-                </div>
-                {t.status !== 'Uitgezet' && (
-                  <OpdrachtActies id={t.id} titel={t.titel} verstuur={wacht.verstuur} klaar={(s, wachtend, afgerond) => {
-                    if (s) setStand(s);
-                    else if (wachtend && afgerond) setStand(x => x && { ...x, opdrachten: x.opdrachten.map(o => o.id === t.id ? { ...o, status: 'Afgerond' } : o) });
-                  }} />
-                )}
-              </div>
-            );
-          })}
+          {lopend.length === 0 && <>
+            <div style={kop}>Mijn acties</div>
+            {stand === null && !fout && <div style={{ fontSize: 15, color: '#8a949e' }}>Opdrachten laden…</div>}
+            {stand !== null && (
+              <div className="sak-kaart" style={{ padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' }}>Geen acties voor jou. Blijf op je post.</div>
+            )}
+          </>}
           <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />
           <GevondenLijst />
           </>}
@@ -550,7 +532,7 @@ export function Mobiel() {
             <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}
               style={{ position: 'relative', minHeight: 62, border: 0, background: 'transparent', color: tab === k ? '#f2b33d' : '#8a949e', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
               {ms(ic, 26)}
-              <span style={{ font: "700 11px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase' }}>{label}</span>
+              <span style={{ font: "700 12px Barlow, sans-serif" }}>{label}</span>
               {n > 0 && (
                 <span aria-label={`${n} nieuw`} style={{ position: 'absolute', top: 6, right: '30%', minWidth: 18, height: 18, padding: '0 4px', borderRadius: 9, background: '#ff5f57', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{n}</span>
               )}
@@ -567,7 +549,7 @@ export function Mobiel() {
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', background: laat ? '#ff5f57' : ack.melding.type === 'Onwel' ? '#5cc8ff' : '#f2d64b', color: '#0a0c0e', flex: 'none' }}>
                     {ms('campaign', 26)}
-                    <span style={{ flex: 1, font: "700 20px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>Nieuwe opdracht</span>
+                    <span style={{ flex: 1, font: "700 21px Barlow, sans-serif" }}>Nieuwe opdracht</span>
                     <span style={{ font: "700 18px 'JetBrains Mono',monospace" }}>{laat ? '+' + mmss(el - ack.termijnS * 1000) : mmss(ack.termijnS * 1000 - el)}</span>
                   </div>
                   <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -594,9 +576,14 @@ export function Mobiel() {
                     {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 14 }}>{fout}</div>}
                   </div>
                   <div style={{ padding: '14px 16px 20px', borderTop: '1px solid #232a31', display: 'flex', flexDirection: 'column', gap: 8, flex: 'none' }}>
+                    {/* Ontvangen en meteen op weg: één druk, twee tijden in het logboek (stroomlijnen 10-12-2026). */}
+                    <button disabled={bezig} onClick={async () => { const a = ack; await zetStatus(a.id, 'Ontvangen', a.titel); await zetStatus(a.id, 'Onderweg', a.titel); }}
+                      style={{ width: '100%', minHeight: 72, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer', fontSize: 23, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                      {ms('directions_run', 28)}Ontvangen, ik ga
+                    </button>
                     <button disabled={bezig} onClick={() => zetStatus(ack.id, 'Ontvangen', ack.titel)}
-                      style={{ width: '100%', minHeight: 72, border: 0, background: '#f2b33d', color: '#0a0c0e', cursor: 'pointer', font: "700 24px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>
-                      Ontvangen
+                      style={{ width: '100%', minHeight: 48, border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer', fontSize: 16 }}>
+                      Alleen ontvangen, ik kan nog niet weg
                     </button>
                     {nieuw.length > 1 && (
                       <div style={{ textAlign: 'center', fontSize: 13, color: '#8a949e' }}>
@@ -610,6 +597,59 @@ export function Mobiel() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Een lopende eigen opdracht: wat en waar, een balk met de stappen, en één knop
+ *  voor de volgende stap. Afronden opent het blad met de afloop. */
+function OpdrachtKaart({ t, bezig, zetStatus, verstuur, setStand }: {
+  t: MobielOpdracht; bezig: boolean; zetStatus: (id: string, s: OpdrachtStatus, titel: string) => Promise<void>;
+  verstuur: Verstuur; setStand: React.Dispatch<React.SetStateAction<MijnStand | null>>;
+}) {
+  const [afronden, setAfronden] = useState(false);
+  const col = TSC[t.status];
+  const volgende = VOLGENDE[t.status];
+  const hier = BALK.indexOf(t.status);
+  // De titel is vaak "type · plek": dan niet nog een keer eronder.
+  const extra = t.melding.tekst && t.melding.tekst !== t.titel ? t.melding.tekst : '';
+  return (
+    <div data-opdracht={t.id} className="sak-kaart" style={{ background: '#12161a', boxShadow: `inset 0 0 0 2px ${col}`, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#8a949e', flex: 1 }}>{t.melding.nummer} · {tijd(t.uitgezetOp)}</span>
+        <span data-status={t.status} className="sak-pill" style={{ fontSize: 13, fontWeight: 700, padding: '3px 10px', color: col, background: col + '26' }}>{t.status}</span>
+      </div>
+      <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>{t.titel}</div>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 15, color: '#c3cad1', lineHeight: 1.35 }}>
+        {ms('location_on', 20, { color: '#f2b33d' })}
+        <span>{t.melding.locatie || 'Locatie onbekend'}{extra ? ` · ${extra}` : ''}</span>
+      </div>
+      <div aria-hidden="true" style={{ display: 'flex', gap: 4 }}>
+        {BALK.map((s, i) => <i key={s} style={{ flex: 1, height: 4, borderRadius: 2, background: i <= hier ? TSC[s] : '#232a31' }} />)}
+      </div>
+      {!afronden && (
+        volgende ? (
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button disabled={bezig} onClick={() => zetStatus(t.id, volgende, t.titel)}
+              style={{ flex: 2, minHeight: 60, border: 0, background: TSC[volgende], color: '#0a0c0e', cursor: 'pointer', fontSize: 19, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              {ms(volgende === 'Onderweg' ? 'directions_run' : 'where_to_vote', 24)}{volgende}
+            </button>
+            <button disabled={bezig} onClick={() => setAfronden(true)}
+              style={{ flex: 1, minHeight: 60, border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', cursor: 'pointer', fontSize: 16 }}>
+              Afronden
+            </button>
+          </div>
+        ) : (
+          <button disabled={bezig} onClick={() => setAfronden(true)}
+            style={{ width: '100%', minHeight: 60, border: 0, background: TSC.Afgerond, color: '#0a0c0e', cursor: 'pointer', fontSize: 19, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            {ms('task_alt', 24)}Afronden
+          </button>
+        )
+      )}
+      <OpdrachtActies id={t.id} titel={t.titel} verstuur={verstuur} open={afronden} sluit={() => setAfronden(false)} klaar={(s, wachtend, afgerond) => {
+        if (s) setStand(s);
+        else if (wachtend && afgerond) setStand(x => x && { ...x, opdrachten: x.opdrachten.map(o => o.id === t.id ? { ...o, status: 'Afgerond' } : o) });
+      }} />
     </div>
   );
 }

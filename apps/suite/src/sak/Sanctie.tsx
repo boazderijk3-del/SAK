@@ -38,13 +38,13 @@ export function Sancties({ persoon, incident, lijst, opNieuw }: { persoon: strin
   return (
     <div style={{ border: '1px solid #232a31', padding: '8px 10px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-        <span style={{ font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 }}>Sancties</span>
+        <span style={{ font: "700 14px Barlow, sans-serif", flex: 1 }}>Sancties</span>
         <button onClick={() => setOpen(!open)} aria-expanded={open} style={knop()}>Sanctie opleggen</button>
       </div>
       {lijst.length === 0 && !open && <div style={{ fontSize: 12, color: '#8a949e' }}>Geen sancties.</div>}
       {lijst.map(s => (
         <div key={s.id} data-sanctie={s.soort} style={{ display: 'flex', gap: 8, alignItems: 'baseline', padding: '4px 0', borderTop: '1px solid #161b20', fontSize: 13 }}>
-          <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: TOESTANDKLEUR[s.toestand], minWidth: 70 }}>{s.toestand}</span>
+          <span style={{ font: "700 11px Barlow, sans-serif", color: TOESTANDKLEUR[s.toestand], minWidth: 70 }}>{s.toestand}</span>
           <span style={{ flex: 1 }}>{sanctieTekst(s)}<span style={{ color: '#8a949e' }}> · {s.reden}{s.doorgegevenAan ? ` · doorgegeven aan ${s.doorgegevenAan}` : ''}{s.ingetrokken ? ` · ingetrokken: ${s.ingetrokken.reden}` : ''}</span></span>
           {s.toestand === 'Boete open' || (s.bedrag && !s.betaald && !s.ingetrokken)
             ? <button disabled={bezig} onClick={() => doe(() => sa.betaald(s.id))} style={knop()}>Betaald</button> : null}

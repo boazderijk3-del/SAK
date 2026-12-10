@@ -13,7 +13,7 @@ const veld: CSSProperties = {
 const label: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14, color: '#c3cad1' };
 const knop = (aan: boolean): CSSProperties => ({
   width: '100%', minHeight: 60, border: 0, background: aan ? '#f2b33d' : '#5b646d', color: '#0a0c0e', cursor: aan ? 'pointer' : 'default',
-  font: "700 20px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase',
+  font: "700 21px Barlow, sans-serif",
 });
 
 export function Inchecken() {
@@ -66,7 +66,7 @@ export function Inchecken() {
       <div style={{ width: '100%', maxWidth: 440, display: 'flex', flexDirection: 'column', background: '#0a0c0e', borderLeft: '1px solid #161b20', borderRight: '1px solid #161b20' }}>
         <header style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid #232a31', background: '#0d1013' }}>
           <span style={{ font: "700 18px 'JetBrains Mono',monospace", color: '#f2b33d' }}>SAK</span>
-          <span style={{ font: "700 16px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>Inchecken</span>
+          <span style={{ font: "700 17px Barlow, sans-serif" }}>Inchecken</span>
         </header>
         <main style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 18 }}>
           {!uitUrl && (
@@ -92,7 +92,7 @@ export function Inchecken() {
           {info && (
             <>
               <div>
-                <div style={{ font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e' }}>{info.opdrachtgever}</div>
+                <div style={{ font: "700 14px Barlow, sans-serif", color: '#8a949e' }}>{info.opdrachtgever}</div>
                 <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>{info.project}</div>
               </div>
               <div role="tablist" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', border: '1px solid #2c343c' }}>

@@ -1,6 +1,7 @@
 // Uitvraag: de meldkamer vraagt medewerkers om een verslag van wat ze zagen,
 // deden en hoe het is afgehandeld (Boaz, 08-12-2026). Een vraag zonder
 // antwoord staat in goud: daar moet nog iemand iets mee (architectuur, regel 4).
+import { SECTIETITEL } from './stijl';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { api, ApiFout, wanneer, type Personeelslid } from './api';
 import type { Uitvraag } from './incident-api';
@@ -8,7 +9,7 @@ import type { Uitvraag } from './incident-api';
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
 const sectiekop: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #232a31', paddingBottom: 6, marginBottom: 8 };
-const sectietitel: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase', flex: 1 };
+const sectietitel: CSSProperties = SECTIETITEL;
 
 export function Uitvragen({ project, uitvragen, fotoPad, vragen }: {
   project: string; uitvragen: Uitvraag[];
@@ -39,7 +40,7 @@ export function Uitvragen({ project, uitvragen, fotoPad, vragen }: {
     <div>
       <div style={sectiekop}>
         <span style={sectietitel}>Verslagen</span>
-        {wacht > 0 && <span style={{ font: "700 10px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: '#f2b33d' }}>{wacht} wacht</span>}
+        {wacht > 0 && <span style={{ font: "700 11px Barlow, sans-serif", color: '#f2b33d' }}>{wacht} wacht</span>}
         <button onClick={() => setOpen(!open)} aria-expanded={open}
           style={{ display: 'flex', alignItems: 'center', gap: 5, border: '1px solid #f2b33d', background: 'transparent', color: '#f2b33d', padding: '4px 9px', cursor: 'pointer', fontSize: 12 }}>
           {ms('rate_review', 15)}Verslag vragen

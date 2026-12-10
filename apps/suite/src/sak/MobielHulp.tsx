@@ -1,6 +1,7 @@
 // Hulpknoppen en berichten in SAK Mobiel (Boaz, 08-12-2026). Geen ontwerp in het
 // pakket: opgebouwd uit de tokens en de onderdelen van specs/SAK Mobiel.md
 // (knopmaten, kaarten, de berichtenlijst onder "isBer").
+import { KOP } from './stijl';
 import { useState, type CSSProperties } from 'react';
 import { datumTijd, tijd, type Bericht } from './api';
 import type { Hulpvraag, Knop } from './mobiel-api';
@@ -8,8 +9,8 @@ import { groepeer, KlaarRij, Media, MediaKiezer } from './Draad';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
-const kop: CSSProperties = { font: "700 13px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e' };
-const knopTekst: CSSProperties = { font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' };
+const kop: CSSProperties = { ...KOP };
+const knopTekst: CSSProperties = { font: "700 15px Barlow, sans-serif" };
 export const PRIO: Record<string, string> = { P1: '#ff5f57', P2: '#ff9f43', P3: '#4fd18b' };
 const MEDISCH = '#5cc8ff';
 
@@ -23,8 +24,10 @@ const KNOP: Record<Knop, { titel: string; sub: string; icoon: string; kleur: str
 };
 const REDENEN = ['Pauze', 'WC', 'Eten'];
 
-export function HulpKnoppen({ hulp, positie, bezig, verstuur, sluit }: {
+export function HulpKnoppen({ hulp, positie, bezig, verstuur, sluit, compact = false }: {
   hulp: Hulpvraag[] | null; positie: string; bezig: boolean;
+  /** Terwijl er een opdracht loopt: één rij kleine knoppen, zodat de opdracht bovenaan past. */
+  compact?: boolean;
   verstuur: (knop: Knop, reden: string | null, tekst: string) => Promise<boolean>;
   sluit: (id: string) => void;
 }) {
@@ -38,7 +41,7 @@ export function HulpKnoppen({ hulp, positie, bezig, verstuur, sluit }: {
       <button key={knop} data-knop={knop} onClick={() => setOpen({ knop, reden: null, tekst: '' })}
         style={{ minHeight: 96, border: 0, background: d.kleur, color: '#0a0c0e', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6 }}>
         {ms(d.icoon, 30)}
-        <span style={{ font: "700 17px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>{d.titel}</span>
+        <span style={{ font: "700 18px Barlow, sans-serif" }}>{d.titel}</span>
         <span style={{ font: "600 11px 'JetBrains Mono',monospace" }}>{d.sub}</span>
       </button>
     );
@@ -50,9 +53,20 @@ export function HulpKnoppen({ hulp, positie, bezig, verstuur, sluit }: {
         style={{ minHeight: 64, border: `2px solid ${knop === 'ehbo' ? MEDISCH : '#2c343c'}`, background: '#12161a', color: knop === 'ehbo' ? MEDISCH : '#e6e9ec', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '6px 10px' }}>
         {ms(d.icoon, 26)}
         <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-          <span style={{ font: "700 16px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>{d.titel}</span>
+          <span style={{ font: "700 17px Barlow, sans-serif" }}>{d.titel}</span>
           <span style={{ fontSize: 12, color: '#8a949e' }}>{d.sub}</span>
         </span>
+      </button>
+    );
+  };
+
+  const mini = (knop: Knop) => {
+    const d = KNOP[knop], vol = knop === 'rood' || knop === 'oranje' || knop === 'groen';
+    return (
+      <button key={knop} data-knop={knop} onClick={() => setOpen({ knop, reden: null, tekst: '' })} title={`${d.titel} · ${d.sub}`}
+        style={{ minHeight: 58, border: vol ? 0 : `2px solid ${knop === 'ehbo' ? MEDISCH : '#2c343c'}`, background: vol ? d.kleur : '#12161a', color: vol ? '#0a0c0e' : knop === 'ehbo' ? MEDISCH : '#e6e9ec', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, padding: 4 }}>
+        {ms(d.icoon, 22)}
+        <span style={{ fontSize: 12, fontWeight: 700 }}>{knop === 'oranje' ? 'Assist' : d.titel}</span>
       </button>
     );
   };
@@ -60,12 +74,18 @@ export function HulpKnoppen({ hulp, positie, bezig, verstuur, sluit }: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={kop}>Hulp nodig?</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 6 }}>
-        {(['rood', 'oranje', 'groen'] as Knop[]).map(groot)}
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 6 }}>
-        {(['sanitair', 'ehbo'] as Knop[]).map(klein)}
-      </div>
+      {compact ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 6 }}>
+          {(['rood', 'oranje', 'groen', 'sanitair', 'ehbo'] as Knop[]).map(mini)}
+        </div>
+      ) : <>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 6 }}>
+          {(['rood', 'oranje', 'groen'] as Knop[]).map(groot)}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 6 }}>
+          {(['sanitair', 'ehbo'] as Knop[]).map(klein)}
+        </div>
+      </>}
 
       {lopend.map(h => {
         const d = KNOP[h.knop];
@@ -99,7 +119,7 @@ export function HulpKnoppen({ hulp, positie, bezig, verstuur, sluit }: {
         <div role="dialog" aria-label={k.titel} style={{ position: 'absolute', inset: 0, zIndex: 7, background: '#0a0c0e', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', background: k.kleur, color: '#0a0c0e', flex: 'none' }}>
             {ms(k.icoon, 26)}
-            <span style={{ flex: 1, font: "700 20px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase' }}>{k.titel}</span>
+            <span style={{ flex: 1, font: "700 21px Barlow, sans-serif" }}>{k.titel}</span>
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontSize: 18, lineHeight: 1.4 }}>{k.uitleg}</div>
@@ -128,7 +148,7 @@ export function HulpKnoppen({ hulp, positie, bezig, verstuur, sluit }: {
           <div style={{ padding: '14px 16px 20px', borderTop: '1px solid #232a31', display: 'flex', flexDirection: 'column', gap: 8, flex: 'none' }}>
             <button disabled={bezig || (open.knop === 'sanitair' && !open.reden)}
               onClick={async () => { if (await verstuur(open.knop, open.reden, open.tekst)) setOpen(null); }}
-              style={{ width: '100%', minHeight: 72, border: 0, background: open.knop === 'sanitair' && !open.reden ? '#5b646d' : k.kleur, color: '#0a0c0e', cursor: 'pointer', font: "700 24px 'Barlow Condensed',sans-serif", letterSpacing: '.12em', textTransform: 'uppercase' }}>
+              style={{ width: '100%', minHeight: 72, border: 0, background: open.knop === 'sanitair' && !open.reden ? '#5b646d' : k.kleur, color: '#0a0c0e', cursor: 'pointer', font: "700 25px Barlow, sans-serif" }}>
               Versturen
             </button>
             <button onClick={() => setOpen(null)}

@@ -53,6 +53,20 @@ def test_niets_aan_de_hand_is_een_druk_en_zet_hem_op_afgerond(opzet):
     assert (d["status"], d["afloop"], d["opgelost"]["via"]) == ("Opgelost", "niets", "medewerker")
 
 
+def test_afronden_met_alleen_een_afloop_is_een_tik_en_sluit_de_melding(opzet):
+    """Stroomlijnen (10-12-2026): op de telefoon rondt één tik op de afloop af,
+    ook zonder tekst. Een verslag zonder afronden moet wel iets zeggen."""
+    oid, _ = uitzetten(opzet, [opzet["jan_id"]])
+    zonder = {"id": str(uuid.uuid4()), "afloop": "verwijderd"}
+    assert opzet["jan"].post(f"/api/mobiel/opdrachten/{oid}/verslag", json=zonder).status_code == 422
+    r = opzet["jan"].post(f"/api/mobiel/opdrachten/{oid}/verslag", json={**zonder, "afronden": True})
+    assert r.status_code == 200 and oid not in [o["id"] for o in r.json()["opdrachten"]]
+    d = opzet["mk"].get(f"/api/sak/meldingen/{opzet['mid']}").json()
+    assert next(x for x in d["opdrachten"] if x["id"] == oid)["status"] == "Afgerond"
+    assert (d["status"], d["afloop"], d["opgelost"]["via"]) == ("Opgelost", "verwijderd", "medewerker")
+    assert [(v["tekst"], v["afloop"], v["niets"]) for v in d["verslagen"]] == [("", "verwijderd", False)]
+
+
 def test_herkomst_zegt_hoe_alles_binnenkwam_met_vingerafdruk_en_wie_keek(opzet):
     import hashlib, base64
     oid, _ = uitzetten(opzet, [opzet["jan_id"]])

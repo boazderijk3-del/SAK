@@ -61,7 +61,7 @@ export function ShiftKaart({ verstuur, ververs }: { verstuur: Verstuur; ververs:
         if (s.open) {
           const o = s.open;
           return (
-            <section key={s.projectId} aria-label={`Shift${meer}`} style={{ flex: 'none', border: '1px solid #2c343c', padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <section key={s.projectId} aria-label={`Shift${meer}`} className="sak-kaart" style={{ flex: 'none', border: '1px solid #2c343c', padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 {ms('schedule', 22, { color: GROEN })}
                 <span style={{ flex: 1, fontSize: 15 }}>
@@ -89,7 +89,7 @@ export function ShiftKaart({ verstuur, ververs }: { verstuur: Verstuur; ververs:
                     <button disabled={bezig || s.openTaken > 0}
                       onClick={() => stuur(s.projectId, `/api/mobiel/shift/${o.id}/einde`, { getikt: new Date().toISOString() }, 'Einde shift',
                         x => ({ ...x, open: null, laatste: { ...o, einde: new Date().toISOString(), eindeVia: 'app', minuten: null } }))}
-                      style={{ flex: 1, minHeight: 52, border: 0, background: s.openTaken > 0 ? '#5b646d' : GOUD, color: '#0a0c0e', cursor: 'pointer', font: "700 14px 'Barlow Condensed',sans-serif", letterSpacing: '.06em', textTransform: 'uppercase' }}>
+                      style={{ flex: 1, minHeight: 52, border: 0, background: s.openTaken > 0 ? '#5b646d' : GOUD, color: '#0a0c0e', cursor: 'pointer', font: "700 15px Barlow, sans-serif" }}>
                       Ja, einde shift
                     </button>
                     <button onClick={() => setVraag(null)} style={losknop}>Annuleer</button>
@@ -103,7 +103,7 @@ export function ShiftKaart({ verstuur, ververs }: { verstuur: Verstuur; ververs:
         const l = s.laatste;
         const nieuw = { id: uuid7(), begin: new Date().toISOString(), einde: null, beginVia: 'app', eindeVia: null, vergeten: false, minuten: null };
         return (
-          <section key={s.projectId} aria-label={`Shift${meer}`} style={{ flex: 'none', border: `1px solid ${l?.einde ? '#2c343c' : GOUD}`, padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <section key={s.projectId} aria-label={`Shift${meer}`} className="sak-kaart" style={{ flex: 'none', border: `1px solid ${l?.einde ? '#2c343c' : GOUD}`, padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {ms(l?.einde ? 'event_available' : 'play_circle', 22, { color: l?.einde ? '#8a949e' : GOUD })}
             <span style={{ flex: 1, minWidth: 160, fontSize: 15 }}>
               {l?.einde

@@ -45,7 +45,7 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
 
   // 1 · uitzetten naar Eva
   await page.getByRole('textbox', { name: 'Opdracht' }).fill('EHBO naar de biljartzaal');
-  await page.getByRole('button', { name: /^Eva Jansen/ }).click();
+  await page.locator('[data-uitzetten]').getByRole('button', { name: /^Eva Jansen/ }).click();
   await page.getByRole('button', { name: 'Uitzetten', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: /Wacht op ontvangst · nog 2:5\d/ })).toBeVisible();
 
@@ -55,10 +55,10 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await expect(dialoog.getByText('EHBO naar de biljartzaal')).toBeVisible();
   await expect(dialoog).toContainText(/location_on\s*Biljartzaal/);
   if (process.env.SCHERMAFDRUK_MAP) await evaP.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/mobiel-nieuw.png' });
-  await dialoog.getByRole('button', { name: 'Ontvangen' }).click();
+  // Ontvangen en meteen op weg: één druk (stroomlijnen 10-12-2026).
+  await dialoog.getByRole('button', { name: 'Ontvangen, ik ga' }).click();
   await expect(dialoog).toBeHidden();
-  await evaP.getByRole('button', { name: 'Onderweg' }).click();
-  await expect(evaP.getByRole('button', { name: 'Onderweg' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(evaP.locator('[data-opdracht]').filter({ hasText: 'EHBO naar de biljartzaal' }).locator('[data-status]')).toHaveText('Onderweg');
 
   // 3 · meldkamer ziet het zonder verversen
   await expect(page.getByText('Ontvangen door Eva Jansen via app')).toBeVisible({ timeout: 5000 });
@@ -67,7 +67,7 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
 
   // 4 · tweede opdracht, niet bevestigd: de server zet hem door
   await page.getByRole('textbox', { name: 'Opdracht' }).fill('Deken halen bij de garderobe');
-  await page.getByRole('button', { name: /^Eva Jansen/ }).click();
+  await page.locator('[data-uitzetten]').getByRole('button', { name: /^Eva Jansen/ }).click();
   await page.getByRole('button', { name: 'Uitzetten', exact: true }).click();
   await expect(evaP.getByRole('alertdialog', { name: 'Nieuwe opdracht' })).toBeVisible({ timeout: 5000 });
   python(`from sak_api.db import pool
@@ -87,9 +87,9 @@ with pool().connection() as c: c.execute("update sak.opdracht set uitgezet_op = 
   await expect(evaP.getByRole('alertdialog')).toBeHidden({ timeout: 5000 });
 
   // 5 · de teamleider vraagt terugzetten; alleen de centralist doet het (Boaz, 08-12-2026)
-  const evaKaart = evaP.locator('div').filter({ has: evaP.getByText('EHBO naar de biljartzaal', { exact: true }) })
-    .filter({ has: evaP.getByRole('button', { name: 'Afgerond' }) }).last();
-  await evaKaart.getByRole('button', { name: 'Afgerond' }).click();
+  const evaKaart = evaP.locator('[data-opdracht]').filter({ hasText: 'EHBO naar de biljartzaal' });
+  await evaKaart.getByRole('button', { name: 'Afronden' }).click();
+  await evaKaart.getByRole('group', { name: 'Hoe liep het af' }).getByRole('button', { name: 'Overgedragen aan EHBO of ambulance' }).click();
   const teamkaart = tlP.locator('[data-teamopdracht]').filter({ hasText: 'EHBO naar de biljartzaal' }).first();
   await expect(teamkaart).toContainText('Afgerond', { timeout: 5000 });
   await teamkaart.getByRole('button', { name: 'Terugzetten vragen' }).click();
@@ -103,5 +103,5 @@ with pool().connection() as c: c.execute("update sak.opdracht set uitgezet_op = 
   await verzoek.getByRole('button', { name: 'Terugzetten naar Onderweg' }).click();
   await expect(verzoek).toBeHidden();
   await expect(page.getByText(/Teruggezet naar Onderweg/)).toBeVisible();
-  await expect(evaKaart.getByRole('button', { name: 'Onderweg' })).toHaveAttribute('aria-pressed', 'true', { timeout: 5000 });
+  await expect(evaKaart.locator('[data-status]')).toHaveText('Onderweg', { timeout: 5000 });
 });

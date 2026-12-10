@@ -1,0 +1,33 @@
+/* SAK iets moderner (Boaz, 10-12-2026; docs/beslissingen.md, beslissing 21).
+   Wijkt bewust af van docs/handoff/sak/design-tokens.json (radius.default 0).
+   Het ontwerppakket blijft ongewijzigd; de afwijking staat hier, op één plek.
+   Alleen vorm: hoeken, pillen, zachtere lijnen. Kleuren blijven zoals ze zijn.
+   :where() heeft geen gewicht, dus elke klasse of inline-stijl gaat voor. */
+:root {
+  --sak-r-control: 8px;   /* knoppen, velden */
+  --sak-r-card: 12px;     /* kaarten, blokken, menu's */
+  --sak-r-pill: 999px;    /* status, prioriteit, tellers */
+}
+
+/* Alleen op /sak/… (App.tsx zet .sak-app). */
+:where(.sak-app) :where(button, input, select, textarea) { border-radius: var(--sak-r-control); }
+
+/* Kaarten: op klasse, of op de data-kenmerken die de schermen al dragen. */
+.sak-kaart,
+:where(.sak-app) :where([data-opdracht], [data-teamopdracht], [data-hulpvraag], [data-uitvraag], [data-verslag],
+       [data-voorwerp], [data-bericht], [data-draad], [data-shift], [data-push], [data-incident],
+       [data-sanctie], [data-situatie], [data-melding], [data-teller], [data-nood-kaart]) {
+  border-radius: var(--sak-r-card);
+}
+.sak-pill { border-radius: var(--sak-r-pill); }
+
+/* Menu's: een rij licht op onder de muis en bij toetsenbordfocus. */
+.sak-menu button { border-radius: var(--sak-r-control); }
+.sak-menu button:hover:not(:disabled), .sak-menu button:focus-visible { background: #232a31; }
+
+/* Zichtbare focus voor wie met toetsen werkt (meldkamer). */
+:where(.sak-app) :where(button, a, select, input, textarea):focus-visible { outline: 2px solid #f2b33d; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.sak-app) :where(button) { transition: background-color .12s, border-color .12s, color .12s; }
+}
