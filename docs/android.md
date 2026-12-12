@@ -73,6 +73,11 @@ APK downloaden op de telefoon → openen → "Installeren uit onbekende bron"
 toestaan voor de browser of bestandsbeheerder → installeren. Inloggen zoals
 altijd (inchecken met dienstcode en pin of QR).
 
+## Luchtdruk (verdieping bij de hulpknop)
+
+`SensorenPlugin.java` leest de barometer en geeft hem alleen aan de eigen
+server door. Zie `docs/verdieping.md`. Vraagt geen toestemming.
+
 ## Volgende stappen (alleen op verzoek)
 
 1. FCM-push achter een schakelaar (server + app), proef op staging.

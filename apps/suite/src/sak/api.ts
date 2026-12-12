@@ -20,6 +20,13 @@ export type Melding = {
   afgewezen: { naam: string; tijd: string } | null;
   afloop: string | null; afloopNaam: string | null;
   ongelezen?: number;
+  /** Verdieping bij een hulpknop (verdieping.py). null: niet van toepassing. */
+  positie?: HulpPositie | null;
+};
+export type HulpPositie = {
+  verdieping: number | null; of: number | null; tekst: string; naam: string; uitleg: string; gemeten: string | null;
+  herkomst: { gemeten?: string; hpa?: number; hoogte_m?: number; ijk?: { tijd: string; verdieping: number; bron: string };
+    referentie?: { tijd: string; hpa: number } };
 };
 export type Afloop = { sleutel: string; naam: string; afsluitbaar: boolean };
 export type MeldingDetail = Melding & {

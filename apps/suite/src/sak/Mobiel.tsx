@@ -22,6 +22,7 @@ import { ShiftKaart } from './MobielShift';
 import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielExtra';
 import { mobielInc, type Uitvraag } from './incident-api';
 import { useWachtrij } from './wachtrij';
+import { ReferentieBalk, useVerdieping } from './MobielVerdieping';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -71,6 +72,7 @@ export function Mobiel() {
   useEffect(() => { if (stand) bewaar<MijnStand>('stand')(stand); }, [stand]);
   useEffect(() => { if (berichten) bewaar<Bericht[]>('berichten')(berichten); }, [berichten]);
   const wacht = useWachtrij(laad);
+  const verd = useVerdieping();
   // Seintjes komen in vlagen (de centralist zet vijf opdrachten uit): bundel ze
   // 300 ms en haal alleen op wat veranderde. Met 80 telefoons scheelt dat
   // honderden verzoeken per druk op een knop (belastingtest 09-12-2026).
@@ -79,6 +81,7 @@ export function Mobiel() {
     let d: unknown = null;
     try { d = data ? JSON.parse(data) : null; } catch { /* dan alles */ }
     const o = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>;
+    if (soort === 'opdracht' && verd.opSein(o)) return;
     const wat = vlaag.current.wat;
     if (soort === 'bericht') wat.add('berichten');
     else if (soort !== 'opdracht') wat.add('alles');
@@ -103,7 +106,7 @@ export function Mobiel() {
       if (w.has('uitvragen')) { mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {}); setVervers(n => n + 1); }
       if (w.has('berichten')) laadBerichten();
     }, opnieuw ? 300 + Math.random() * 2000 : 300);
-  }, [laad, laadBerichten]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [laad, laadBerichten, verd.opSein]); // eslint-disable-line react-hooks/exhaustive-deps
   const verbonden = useStroom(opSein, '/api/mobiel/stroom', ['opdracht', 'bericht']);
   useEffect(() => { if (verbonden) void wacht.leeg(); }, [verbonden]); // eslint-disable-line react-hooks/exhaustive-deps
   const laadIk = useCallback(() => { mobiel.ik().then(bewaar('ik')).then(setIk).catch(weg); }, []);
@@ -162,10 +165,15 @@ export function Mobiel() {
   }
   async function vraagHulp(knop: Knop, reden: string | null, tekst: string): Promise<boolean> {
     setBezig(true);
+    // Verdieping (alleen in de app): meten op het moment van de tik, versturen ná de hulpvraag.
+    const meting = knop === 'sanitair' ? null : verd.startMeting();
+    const id = uuid7();
     try {
-      const u = await wacht.verstuur<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp', { id: uuid7(), knop, reden, tekst }, `Hulpknop ${knop}`);
+      const u = await wacht.verstuur<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp', { id, knop, reden, tekst }, `Hulpknop ${knop}`);
       if (u.klaar) setHulp(u.data.hulp);
-      setFout(null); return true;
+      setFout(null);
+      if (meting) void meting.then(m => m && wacht.verstuur(`/api/mobiel/hulp/${id}/positie`, m, 'Verdieping bij hulpknop')).catch(() => {});
+      return true;
     }
     catch (e) { setFout((e as ApiFout).message); return false; }
     finally { setBezig(false); }
@@ -243,6 +251,7 @@ export function Mobiel() {
           </span>
         </header>
 
+        {verd.referentie && <ReferentieBalk verdieping={verd.referentie.referentieVerdieping} laatst={verd.laatst} />}
         {stuk && (
           <div role="alert" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', background: 'rgba(242,179,61,.1)', borderBottom: '1px solid #f2b33d', fontSize: 14, lineHeight: 1.4, flex: 'none' }}>
             {ms('cloud_off', 22, { color: '#f2b33d' })}

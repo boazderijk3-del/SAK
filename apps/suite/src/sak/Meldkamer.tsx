@@ -14,7 +14,7 @@ import { useSessie } from '../sessie/sessie';
 import { snelKeuzes, TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, gesprekApi, geleden, getiktBinnen, tijdSec, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio } from './api';
+import { api, ApiFout, duur, gesprekApi, geleden, getiktBinnen, tijdSec, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio, type HulpPositie } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
 import { GesprekBlok, GesprekkenPaneel } from './Gesprek';
 
@@ -62,7 +62,31 @@ const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
 const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={ms(s, st)}>{n}</span>;
 
-const waar = (m: Melding) => m.locatie || 'Locatie onbekend';
+const waar = (m: Melding) => [m.locatie || 'Locatie onbekend', m.positie?.verdieping != null ? m.positie.tekst : null].filter(Boolean).join(' · ');
+const klok = (t?: string) => t ? new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+const IJKBRON: Record<string, string> = { inchecken: 'bij inchecken', beheer: 'bij de briefing' };
+const verdNaam = (n: number) => n === 0 ? 'begane grond' : n < 0 ? `kelder ${-n}` : `${n}e`;
+
+/** Verdieping bij een hulpknop, met waar hij op rust (architectuur regel 3). Onzeker of onbekend = goud. */
+function PositieRegel({ p }: { p: HulpPositie }) {
+  const zeker = p.verdieping !== null && p.of === null;
+  const h = p.herkomst;
+  const bron = [
+    h.gemeten && `luchtdruk ${klok(h.gemeten)}`,
+    h.ijk && `geijkt ${klok(h.ijk.tijd)} ${IJKBRON[h.ijk.bron] ?? h.ijk.bron} (${verdNaam(h.ijk.verdieping)})`,
+    h.referentie && `referentie ${klok(h.referentie.tijd)}`,
+  ].filter(Boolean).join(' · ');
+  return (
+    <div data-positie style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 700, color: zeker ? '#e6e9ec' : '#f2b33d' }}>
+        <Icoon n="stairs" s={18} st={{ color: zeker ? '#8a949e' : '#f2b33d' }} />
+        {p.tekst}
+        {p.uitleg && <span style={{ fontWeight: 400, fontSize: 13, color: '#c3cad1' }}>· {p.uitleg}</span>}
+      </div>
+      {bron && <div style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e', paddingLeft: 24 }}>{bron}</div>}
+    </div>
+  );
+}
 
 // Volgorde "belangrijkst eerst" (audit punt 3), zoals de wachtrij van een meldkamersysteem:
 // eerst prioriteit, dan hoe vaak het gemeld is, dan wie het langst wacht. Wat door
@@ -630,6 +654,7 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
             </a>
           )}
         </div>
+        {r.positie && <PositieRegel p={r.positie} />}
         {r.bron === 'medewerker' && getiktBinnen(r.voorvalTijd, r.tijd) && (
           <div data-getikt style={{ display: 'flex', alignItems: 'center', gap: 6, font: "600 13px 'JetBrains Mono',monospace", color: '#f2b33d' }}>
             <Icoon n="schedule" s={16} />{getiktBinnen(r.voorvalTijd, r.tijd)!.replace('getikt', 'Getikt')}
