@@ -1,4 +1,5 @@
 import { Link } from '../Site';
+import sakLogo from '../beeld/sak-logo-licht.svg';
 
 const DELEN: [string, string][] = [
   ['Melden', 'Een QR-code aan de muur, een melding in een minuut. Anoniem, of met je 06 zodat we je terugbellen.'],
@@ -13,6 +14,8 @@ export function Producten() {
     <>
       <section className="held held-klein">
         <div className="breed held-binnen">
+          {/* Lichte variant van het SAK-logo: de site blijft licht (Boaz, 09-12-2026). */}
+          <img src={sakLogo} alt="SAK, Security Assistance Kit" width={120} height={176} style={{ display: 'block', marginBottom: 20 }} />
           <h1>Alles wat een veilige nacht nodig heeft, in één systeem.</h1>
         </div>
       </section>

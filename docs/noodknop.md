@@ -1,6 +1,6 @@
 # GPS bij de hulpknop en de Bluetooth-noodknop
 
-Stand 13-12-2026. Besluit 25 in `beslissingen.md`. Verdieping: `docs/verdieping.md`.
+Stand 13-12-2026. Besluit 26 in `beslissingen.md`. Verdieping: `docs/verdieping.md`.
 
 ## Wat het doet
 

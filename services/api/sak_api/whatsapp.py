@@ -27,13 +27,29 @@ Regels van WhatsApp die hier zijn ingebouwd:
   (extern_id, uniek), dus dubbel = één keer.
 - Elke webhook draagt een handtekening (X-Hub-Signature-256). Zonder geldige
   handtekening doen we niets.
+
+Twilio als tweede aansluiting (Boaz, 13-12-2026: "de twillio optie moet er ook
+gelijk bij worden gebouwd"). Kiezen met WHATSAPP_AANBIEDER=twilio, plus:
+
+  TWILIO_ACCOUNT_SID      Account SID (AC...)
+  TWILIO_AUTH_TOKEN       Auth token: versturen én de handtekening van Twilio controleren
+  TWILIO_WHATSAPP_NUMMER  het WhatsApp-nummer bij Twilio, bv. +14155238886 (sandbox)
+  WHATSAPP_SJABLOON       bij Twilio: de Content SID (HX...) van een goedgekeurd sjabloon
+
+De rest van SAK merkt het verschil niet: het bericht wordt klaargezet in de
+vorm van Meta (zo staat het ook in sak.gesprek_bericht.payload) en pas bij het
+versturen omgezet. Twilio kent geen knoppen zonder vooraf gemaakt sjabloon, dus
+antwoordknoppen worden een genummerd lijstje; "1" terug wordt het eerste
+antwoord. Binnenkomen: POST /api/whatsapp/twilio (formulier, X-Twilio-Signature).
 """
+import base64
 import hashlib
 import hmac
 import json
 import os
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -48,24 +64,38 @@ router = APIRouter()
 
 VENSTER = timedelta(hours=24)
 API = "https://graph.facebook.com/v23.0"
+TWILIO_API = "https://api.twilio.com"
 
 
 def instelling() -> dict:
     return {"token": os.environ.get("WHATSAPP_TOKEN", ""), "telefoon_id": os.environ.get("WHATSAPP_TELEFOON_ID", ""),
             "geheim": os.environ.get("WHATSAPP_APP_GEHEIM", ""), "verifieer": os.environ.get("WHATSAPP_VERIFIEER", ""),
             "sjabloon": os.environ.get("WHATSAPP_SJABLOON", ""), "taal": os.environ.get("WHATSAPP_TAAL", "") or "nl",
-            "api": os.environ.get("WHATSAPP_API", "") or API}
+            "api": os.environ.get("WHATSAPP_API", "") or API,
+            "aanbieder": "twilio" if os.environ.get("WHATSAPP_AANBIEDER", "").strip().lower() == "twilio" else "meta",
+            "twilio_sid": os.environ.get("TWILIO_ACCOUNT_SID", ""), "twilio_token": os.environ.get("TWILIO_AUTH_TOKEN", ""),
+            "twilio_nummer": "".join(ch for ch in os.environ.get("TWILIO_WHATSAPP_NUMMER", "") if ch.isdigit()),
+            "twilio_api": os.environ.get("TWILIO_API", "") or TWILIO_API}
+
+
+def _meta_aan(c: dict) -> bool:
+    return c["aanbieder"] == "meta" and all(c[k] for k in ("token", "telefoon_id", "geheim", "verifieer"))
+
+
+def _twilio_aan(c: dict) -> bool:
+    return c["aanbieder"] == "twilio" and all(c[k] for k in ("twilio_sid", "twilio_token", "twilio_nummer"))
 
 
 def aangesloten() -> bool:
     c = instelling()
-    return all(c[k] for k in ("token", "telefoon_id", "geheim", "verifieer"))
+    return _meta_aan(c) or _twilio_aan(c)
 
 
 def stand(con) -> dict:
     r = con.execute("select w.project_id, p.naam from sak.whatsapp w left join ssot.project p on p.id = w.project_id"
                     " where w.id = 1").fetchone()
-    return {"aangesloten": aangesloten(), "sjabloon": bool(instelling()["sjabloon"]),
+    c = instelling()
+    return {"aangesloten": aangesloten(), "aanbieder": c["aanbieder"], "sjabloon": bool(c["sjabloon"]),
             "project": {"id": str(r["project_id"]), "naam": r["naam"]} if r and r["project_id"] else None}
 
 
@@ -113,10 +143,54 @@ def _post(pad: str, data: dict) -> dict:
         raise RuntimeError(f"{e.code}: {fout.get('message') or e.reason}")
 
 
+def twilio_formulier(payload: dict) -> dict:
+    """Het klaargezette bericht (vorm van Meta) als formulier voor Twilio."""
+    c = instelling()
+    f = {"From": f"whatsapp:+{c['twilio_nummer']}", "To": f"whatsapp:+{payload['to']}"}
+    t = payload.get("type")
+    if t == "text":
+        return f | {"Body": payload["text"]["body"]}
+    if t == "interactive":
+        i = payload["interactive"]
+        knoppen = [b["reply"]["title"] for b in i["action"]["buttons"]]
+        lijst = "\n".join(f"{n}. {k}" for n, k in enumerate(knoppen, 1))
+        return f | {"Body": f"{i['body']['text']}\n\nAntwoord met het nummer:\n{lijst}"}
+    if t == "template":
+        tekst = payload["template"]["components"][0]["parameters"][0]["text"]
+        return f | {"ContentSid": payload["template"]["name"], "ContentVariables": json.dumps({"1": tekst})}
+    raise ValueError(f"onbekend soort bericht: {t}")
+
+
+def _twilio_post(data: dict) -> dict:
+    c = instelling()
+    sleutel = base64.b64encode(f"{c['twilio_sid']}:{c['twilio_token']}".encode()).decode()
+    req = urllib.request.Request(f"{c['twilio_api']}/2010-04-01/Accounts/{c['twilio_sid']}/Messages.json",
+                                 data=urllib.parse.urlencode(data).encode(), method="POST",
+                                 headers={"Authorization": f"Basic {sleutel}",
+                                          "Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            fout = json.loads(e.read() or b"{}")
+        except ValueError:
+            fout = {}
+        raise RuntimeError(f"{e.code}: {fout.get('message') or e.reason}")
+
+
+def _stuur(payload: dict) -> str | None:
+    """Verstuurt bij de gekozen aanbieder; geeft het id terug waarmee statussen binnenkomen."""
+    c = instelling()
+    if c["aanbieder"] == "twilio":
+        return _twilio_post(twilio_formulier(payload)).get("sid")
+    antwoord = _post(f"{c['telefoon_id']}/messages", payload)
+    return (antwoord.get("messages") or [{}])[0].get("id")
+
+
 def _verstuur(bid: uuid.UUID, payload: dict) -> None:
     try:
-        antwoord = _post(f"{instelling()['telefoon_id']}/messages", payload)
-        wamid = (antwoord.get("messages") or [{}])[0].get("id")
+        wamid = _stuur(payload)
         status, fout = "verstuurd", None
     except Exception as e:      # netwerk, sleutel verlopen, nummer bestaat niet: zichtbaar in de meldkamer
         wamid, status, fout = None, "mislukt", str(e)[:300]
@@ -178,7 +252,7 @@ def controle(request: Request):
     """Meta controleert eenmalig of de webhook van ons is."""
     c = instelling()
     q = request.query_params
-    if not aangesloten() or q.get("hub.mode") != "subscribe" or not hmac.compare_digest(q.get("hub.verify_token", ""), c["verifieer"]):
+    if not _meta_aan(c) or q.get("hub.mode") != "subscribe" or not hmac.compare_digest(q.get("hub.verify_token", ""), c["verifieer"]):
         raise HTTPException(404, {"fout": "niet gevonden"})
     return Response(q.get("hub.challenge", ""), media_type="text/plain")
 
@@ -212,14 +286,14 @@ def _tekst(m: dict) -> tuple[str, str | None]:
     return f"[{naam} ontvangen; die kan SAK nog niet tonen. Vraag om het in tekst te zetten.]" + (f" {bij}" if bij else ""), None
 
 
-def _binnen(con, m: dict, naam: str) -> None:
+def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None = None) -> None:
     van = "".join(ch for ch in str(m.get("from", "")) if ch.isdigit())[:20]
     wamid = str(m.get("id", ""))[:200]
     if not van or not wamid:
         return
     if con.execute("select 1 from sak.gesprek_bericht where extern_id = %s", (wamid,)).fetchone():
         return      # Meta stuurde hem nog een keer
-    tekst, knop = _tekst(m)
+    tekst, knop = kanaal_tekst or _tekst(m)
     tekst = (tekst or "[leeg bericht]")[:2000]
     gs = con.execute("select * from sak.gesprek where kanaal = 'whatsapp' and telefoon = %s and gesloten is null"
                      " and geanonimiseerd is null order by gemaakt desc limit 1", (van,)).fetchone()
@@ -232,6 +306,8 @@ def _binnen(con, m: dict, naam: str) -> None:
         con.execute("insert into sak.gesprek (id, project_id, kanaal, telefoon, naam) values (%s, %s, 'whatsapp', %s, %s)",
                     (gid, w["project_id"], van, naam[:100]))
         gs = con.execute("select * from sak.gesprek where id = %s", (gid,)).fetchone()
+    if kanaal_tekst and knop is None:
+        tekst, knop = _genummerd(con, gs["id"], tekst)
     bid = uuid.uuid4()
     con.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, tekst, snelknop, status, extern_id)"
                 " values (%s, %s, 'in', %s, %s, 'ontvangen', %s) on conflict (extern_id) do nothing",
@@ -272,7 +348,7 @@ def _status(con, s: dict) -> None:
 
 @router.post("/api/whatsapp/webhook")
 async def webhook(request: Request):
-    if not aangesloten():
+    if not _meta_aan(instelling()):
         raise HTTPException(404, {"fout": "niet gevonden"})
     ruw = await request.body()
     if not _echt(ruw, request.headers.get("x-hub-signature-256", "")):
@@ -294,6 +370,81 @@ async def webhook(request: Request):
                 for s in v.get("statuses") or []:
                     _status(con, s)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- binnenkomen via Twilio
+
+TWILIO_STATUS = {"sent": "sent", "delivered": "delivered", "read": "read", "failed": "failed", "undelivered": "failed"}
+
+
+def _genummerd(con, gid, tekst: str) -> tuple[str, str | None]:
+    """Twilio heeft geen knoppen: wij stuurden een genummerd lijstje. Komt er
+    alleen een cijfer terug, dan is dat het antwoord van het laatste lijstje."""
+    t = tekst.strip().rstrip(".")
+    if not (t.isdigit() and len(t) == 1):
+        return tekst, None
+    r = con.execute("select snelknop from sak.gesprek_bericht where gesprek_id = %s and richting = 'uit'"
+                    " order by tijd desc limit 1", (gid,)).fetchone()
+    from .gesprek import SNEL
+    antwoorden = SNEL.get((r or {}).get("snelknop") or "", {}).get("antwoorden", [])
+    n = int(t) - 1
+    if 0 <= n < len(antwoorden):
+        return antwoorden[n], f"a{n}"
+    return tekst, None
+
+
+def _twilio_echt(url: str, velden: list[tuple[str, str]], kop: str) -> bool:
+    """Twilio: HMAC-SHA1 met het auth token over de URL plus alle velden op naam gesorteerd."""
+    tekst = url + "".join(k + v for k, v in sorted(velden, key=lambda kv: kv[0]))
+    verwacht = base64.b64encode(hmac.new(instelling()["twilio_token"].encode(), tekst.encode(), hashlib.sha1).digest()).decode()
+    return hmac.compare_digest(verwacht, kop or "")
+
+
+def _publieke_url(request: Request) -> str:
+    """De URL zoals Twilio hem aanriep: Render zet https ervoor, de server zelf ziet http."""
+    schema = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{schema}://{host}{request.url.path}" + (f"?{request.url.query}" if request.url.query else "")
+
+
+def _twilio_tekst(v: dict) -> tuple[str, str | None]:
+    if v.get("ButtonText"):
+        return v["ButtonText"].strip(), None
+    if v.get("Latitude") and v.get("Longitude"):
+        plek = ", ".join(x for x in (v.get("Label"), v.get("Address")) if x)
+        return f"Locatie gedeeld: {v['Latitude']}, {v['Longitude']}" + (f" ({plek})" if plek else ""), None
+    body = (v.get("Body") or "").strip()
+    if int(v.get("NumMedia") or 0) > 0:
+        soort = (v.get("MediaContentType0") or "").split("/")[0]
+        naam = {"image": "Foto", "audio": "Spraakbericht", "video": "Filmpje"}.get(soort, "Bestand")
+        return f"[{naam} ontvangen; die kan SAK nog niet tonen. Vraag om het in tekst te zetten.]" + (f" {body}" if body else ""), None
+    return body, None
+
+
+LEEG_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
+
+
+@router.post("/api/whatsapp/twilio")
+async def twilio_webhook(request: Request):
+    c = instelling()
+    if not _twilio_aan(c):
+        raise HTTPException(404, {"fout": "niet gevonden"})
+    # Zelf ontleden: Twilio stuurt altijd urlencoded, en zo is er geen extra pakket nodig.
+    velden = urllib.parse.parse_qsl((await request.body()).decode("utf-8", "replace"), keep_blank_values=True)
+    if not _twilio_echt(_publieke_url(request), velden, request.headers.get("x-twilio-signature", "")):
+        raise HTTPException(401, {"fout": "handtekening klopt niet"})
+    v = dict(velden)
+    sid = v.get("MessageSid") or v.get("SmsMessageSid") or ""
+    with pool().connection() as con:
+        status = v.get("MessageStatus", "")
+        if status in TWILIO_STATUS:
+            fout = v.get("ErrorMessage") or ("niet afgeleverd" if status == "undelivered" else "mislukt")
+            _status(con, {"id": sid, "status": TWILIO_STATUS[status], "errors": [{"code": v.get("ErrorCode", ""), "title": fout}]})
+        elif status in ("", "received") and v.get("From", "").startswith("whatsapp:"):
+            naar = "".join(ch for ch in v.get("To", "") if ch.isdigit())
+            if naar == c["twilio_nummer"]:      # een ander nummer op hetzelfde account: niet voor ons
+                _binnen(con, {"from": v.get("From"), "id": sid}, v.get("ProfileName", ""), _twilio_tekst(v))
+    return Response(LEEG_TWIML, media_type="text/xml")
 
 
 # ---------------------------------------------------------------- beheer

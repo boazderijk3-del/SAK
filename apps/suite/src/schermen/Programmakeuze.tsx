@@ -1,6 +1,7 @@
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
 import { OPDRACHTGEVERS, SAK_TEGELS } from '../seed';
+import { SakSchild } from '../onderdelen/SakSchild';
 
 export function Programmakeuze() {
   const { gebruiker } = useSessie();
@@ -65,8 +66,9 @@ export function Programmakeuze() {
           <div className="kaart kaart-sak">
             <div className="kaart-kop">
               <div className="sak-woordmerk">
+                <SakSchild h={24} />
                 <b>SAK</b>
-                <span>SECURITY AWARENESS KIT</span>
+                <span>SECURITY ASSISTANCE KIT</span>
               </div>
               <span className="kaart-rol">{gebruiker?.rollen.sak}</span>
             </div>

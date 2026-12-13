@@ -326,7 +326,7 @@ export type Gesprek = {
   venster?: { open: boolean; tot: string | null; sjabloon: boolean }; berichten?: GesprekBericht[]; laatst?: string | null;
 };
 export type Snelknop = { sleutel: string; tekst: string; antwoorden?: string[] };
-export type WhatsappStand = { aangesloten: boolean; sjabloon: boolean; project: { id: string; naam: string } | null };
+export type WhatsappStand = { aangesloten: boolean; aanbieder?: 'meta' | 'twilio'; sjabloon: boolean; project: { id: string; naam: string } | null };
 export const gesprekApi = {
   lijst: (project: string | null) =>
     vraag<{ gesprekken: Gesprek[]; snel: Snelknop[]; whatsapp: WhatsappStand }>(`/api/sak/gesprekken${project ? `?project=${project}` : ''}`),

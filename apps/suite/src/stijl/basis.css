@@ -27,7 +27,6 @@ body {
 .kop-links { display: flex; align-items: center; gap: 14px; }
 .merktekens { display: flex; align-items: center; gap: 6px; }
 .merk-phylax  { width: 14px; height: 14px; border-radius: 4px;  border: 2px solid var(--color-accent-teal); }
-.merk-sak     { width: 14px; height: 14px; border-radius: 2px;  background: #f2b33d; }
 .merk-ophanim { width: 14px; height: 14px; border-radius: 50%;  border: 2px solid #8a949e; }
 .woordmerk { font-size: var(--font-size-lg); font-weight: 600; letter-spacing: .01em; }
 
@@ -156,7 +155,7 @@ body {
    Hem weglaten zou verbergen dat hij komt; hem klikbaar maken zou liegen. */
 .kaart-later { border: 1px dashed rgba(255,255,255,.12); opacity: .6; }
 
-.kaart-kop { display: flex; align-items: center; justify-content: space-between; }
+.kaart-kop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kaart-merk { display: flex; align-items: center; gap: 10px; }
 .kaart-merk-phylax { width: 22px; height: 22px; border-radius: var(--radius-control); border: 2px solid var(--color-accent-teal); }
 .kaart-merk-ophanim { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #8a949e; }

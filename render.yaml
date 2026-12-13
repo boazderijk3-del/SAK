@@ -25,6 +25,15 @@ services:
         sync: false
       - key: WHATSAPP_SJABLOON
         sync: false
+      # Of via Twilio: WHATSAPP_AANBIEDER=twilio plus de drie TWILIO-sleutels.
+      - key: WHATSAPP_AANBIEDER
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_WHATSAPP_NUMMER
+        sync: false
 
   # De publieke website (apps/website): een losse statische site, gratis bij
   # Render. Bezoekers raken de SAK-server alleen via /api/kaart (vijf minuten

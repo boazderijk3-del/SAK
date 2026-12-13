@@ -20,8 +20,9 @@ import { GesprekBlok, GesprekkenPaneel } from './Gesprek';
 
 import { uuid7 } from './uuid7';
 import { useGeluid } from './geluid';
+import { SakSchild } from '../onderdelen/SakSchild';
 
-const MEDISCH = '#5cc8ff';
+export const MEDISCH = '#5cc8ff';
 // Taken (komen met uitzetten) worden grijs: #8a949e.
 const TY: Record<string, [string, string]> = {
   Vechtpartij: ['sports_mma', '#ff5f57'], Agressie: ['report', '#ff9f43'], Onwel: ['medical_services', MEDISCH],
@@ -31,7 +32,7 @@ const TY: Record<string, [string, string]> = {
   Assistentie: ['e911_emergency', '#ff5f57'], Sanitair: ['wc', '#9aa4ad'],
 };
 /** Assistentie neemt de kleur van de knop (P1 rood, P2 oranje, P3 groen). */
-const typeIcoon = (m: { type: string; prioriteit: string }): [string, string] =>
+export const typeIcoon = (m: { type: string; prioriteit: string }): [string, string] =>
   m.type === 'Assistentie' ? [TY.Assistentie[0], PRC[m.prioriteit]] : (TY[m.type] ?? TY.Overig);
 /** Een lijst uit het logboek als tekst. De tijdlijn rekent ALLE soorten uit voor elke
  *  regel, dus dit mag nooit vallen over een veld dat bij een andere soort iets anders is. */
@@ -40,16 +41,16 @@ const KNOPNAAM: Record<string, string> = { rood: 'rood (spoed)', oranje: 'oranje
 // Kleuren besloten door Boaz (08-12-2026), in plaats van prototype en 02-ontwerp:
 // P1 rood, P2 oranje, P3 groen, medisch blauw, taken grijs. Blauw is dus
 // alleen nog voor medisch; "In behandeling" en "Verdachte situatie" zijn neutraal.
-const PRC: Record<string, string> = { P1: '#ff5f57', P2: '#ff9f43', P3: '#4fd18b' };
-const NEUTRAAL = '#c9d1d9';
+export const PRC: Record<string, string> = { P1: '#ff5f57', P2: '#ff9f43', P3: '#4fd18b' };
+export const NEUTRAAL = '#c9d1d9';
 /** De kleur van de rand links: medisch is altijd blauw, anders de prioriteit. */
 // Blauw blijft medisch, taken zijn grijs (Boaz, 08-12-2026).
-const isMedisch = (m: { type: string; soort?: string }) => m.type === 'Onwel' || m.soort === 'hulp-ehbo';
-const randKleur = (m: { type: string; prioriteit: string; soort?: string }) => isMedisch(m) ? MEDISCH : m.type === 'Taak' ? '#8a949e' : PRC[m.prioriteit];
-const RST: Record<string, string> = {
+export const isMedisch = (m: { type: string; soort?: string }) => m.type === 'Onwel' || m.soort === 'hulp-ehbo';
+export const randKleur = (m: { type: string; prioriteit: string; soort?: string }) => isMedisch(m) ? MEDISCH : m.type === 'Taak' ? '#8a949e' : PRC[m.prioriteit];
+export const RST: Record<string, string> = {
   Nieuw: '#f2d64b', Open: '#f2d64b', 'In behandeling': NEUTRAAL, Omgezet: '#8a949e', Opgelost: '#4fd18b', Afgewezen: '#5b646d', Samengevoegd: '#5b646d',
 };
-const isOpen = (m: Melding) => m.status === 'Nieuw' || m.status === 'In behandeling';
+export const isOpen = (m: Melding) => m.status === 'Nieuw' || m.status === 'In behandeling';
 const MF: Record<string, [string, (m: Melding) => boolean]> = {
   open: ['Open', isOpen],
   publiek: ['Publiek', m => m.bron === 'publiek' && isOpen(m)],
@@ -62,7 +63,7 @@ const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
 const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={ms(s, st)}>{n}</span>;
 
-const waar = (m: Melding) => [m.locatie || 'Locatie onbekend', m.positie?.verdieping != null ? m.positie.tekst : null,
+export const waar = (m: Melding) => [m.locatie || 'Locatie onbekend', m.positie?.verdieping != null ? m.positie.tekst : null,
   m.positie?.gps ? `GPS ±${Math.round(m.positie.gps.nauwkeurigheid ?? 0)} m` : null].filter(Boolean).join(' · ');
 /** Zo ruim of zo oud is een GPS-plek nog bruikbaar zonder dat iemand ernaar kijkt; daarboven goud (regel 4). */
 const GPS_RUIM_M = 30, GPS_OUD_S = 60;
@@ -71,7 +72,7 @@ const IJKBRON: Record<string, string> = { inchecken: 'bij inchecken', beheer: 'b
 const verdNaam = (n: number) => n === 0 ? 'begane grond' : n < 0 ? `kelder ${-n}` : `${n}e`;
 
 /** Verdieping bij een hulpknop, met waar hij op rust (architectuur regel 3). Onzeker of onbekend = goud. */
-function PositieRegel({ p }: { p: HulpPositie }) {
+export function PositieRegel({ p }: { p: HulpPositie }) {
   const zeker = p.verdieping !== null && p.of === null;
   const h = p.herkomst;
   const bron = [
@@ -131,16 +132,16 @@ function GpsRegel({ p }: { p: HulpPositie }) {
 // de melding zelf) en zegt dat er ook bij. Geen score: elke stap is te zien.
 export const VEEL = 3;
 const PRIO_N: Record<string, number> = { P1: 0, P2: 1, P3: 2 };
-const veel = (m: Melding) => (m.aantal ?? 1) >= VEEL;
+export const veel = (m: Melding) => (m.aantal ?? 1) >= VEEL;
 const rang = (m: Melding) => Math.max(0, (PRIO_N[m.prioriteit] ?? 2) - (veel(m) && m.prioriteit !== 'P1' ? 1 : 0));
-const opBelang = (a: Melding, b: Melding) =>
+export const opBelang = (a: Melding, b: Melding) =>
   rang(a) - rang(b) || (b.aantal ?? 1) - (a.aantal ?? 1) || a.tijd.localeCompare(b.tijd);
-const doorTekst = (m: Melding) => m.bron === 'publiek' ? (m.melder ? 'Publiek · ' + m.melder : 'Publiek · anoniem') : (m.door ?? 'Meldkamer');
+export const doorTekst = (m: Melding) => m.bron === 'publiek' ? (m.melder ? 'Publiek · ' + m.melder : 'Publiek · anoniem') : (m.door ?? 'Meldkamer');
 
-type Nood = { sleutel: string; naam: string; waar: string; extra: string; spoed: boolean; ehbo: boolean; opgepakt: string | null; meldingen: Melding[] };
+export type Nood = { sleutel: string; naam: string; waar: string; extra: string; spoed: boolean; ehbo: boolean; opgepakt: string | null; meldingen: Melding[] };
 /** Open hulpvragen rood en EHBO, één regel per persoon. Niet opgepakt eerst, dan de oudste.
  *  "Opgepakt" alleen als ALLES van die persoon in behandeling is. */
-function noodPerPersoon(lijst: Melding[]): Nood[] {
+export function noodPerPersoon(lijst: Melding[]): Nood[] {
   const per = new Map<string, Melding[]>();
   for (const m of lijst) {
     if (!isOpen(m) || (m.soort !== 'hulp-rood' && m.soort !== 'hulp-ehbo')) continue;
@@ -159,6 +160,16 @@ function noodPerPersoon(lijst: Melding[]): Nood[] {
   });
   const oudste = (n: Nood) => n.meldingen[n.meldingen.length - 1].tijd;
   return uit.sort((a, b) => Number(!!a.opgepakt) - Number(!!b.opgepakt) || oudste(a).localeCompare(oudste(b)));
+}
+
+function useSmal(grens = 820): boolean {
+  const [smal, setSmal] = useState(() => window.innerWidth < grens);
+  useEffect(() => {
+    const h = () => setSmal(window.innerWidth < grens);
+    window.addEventListener('resize', h);
+    return () => window.removeEventListener('resize', h);
+  }, [grens]);
+  return smal;
 }
 
 export function Meldkamer() {
@@ -291,11 +302,14 @@ export function Meldkamer() {
 
   // Een storing ziet er nooit uit als een lege lijst (CLAUDE.md, regel 2).
   const stuk = fout !== null || (lijst !== null && !verbonden);
+  // Op een telefoon past deze meldkamer niet: wijs de mobiele variant aan (nood, Boaz 13-12-2026).
+  const smal = useSmal();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif' }}>
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', minHeight: 52, flex: 'none', padding: '8px 14px', borderBottom: '1px solid #232a31', background: '#0d1013', position: 'relative', zIndex: 5 }}>
         <a href="/" title="Wissel van programma" style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 6px', margin: '-4px -6px', color: 'inherit', textDecoration: 'none' }}>
+          <SakSchild h={22} />
           <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: '#f2b33d', letterSpacing: '.06em' }}>SAK</span>
           <span style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: '#8a949e' }}>Meldkamer</span>
           <Icoon n="expand_more" s={18} st={{ color: '#8a949e', alignSelf: 'center' }} />
@@ -335,6 +349,12 @@ export function Meldkamer() {
         </button>
       </header>
 
+      {smal && (
+        <Link to={'/sak/meldkamer/mobiel' + location.search} data-naar-mobiel
+          style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'rgba(242,179,61,.12)', borderBottom: '1px solid #f2b33d', color: '#f2b33d', textDecoration: 'none', fontSize: 14, fontWeight: 700, flex: 'none' }}>
+          <Icoon n="smartphone" s={18} />Klein scherm: open de mobiele meldkamer
+        </Link>
+      )}
       {stuk && (
         <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: '1px solid #ff5f57', color: '#ff5f57', fontSize: 13, flex: 'none' }}>
           <Icoon n="wifi_off" s={18} />
@@ -946,7 +966,7 @@ function Overdragen({ overdrachten, bezig, opslaan }: {
 
 /** Sanitair (pauze, wc, eten): de centralist geeft akkoord of laat wachten.
  *  Het antwoord staat meteen op de telefoon, ook als bericht. */
-function SanitairAntwoord({ bezig, antwoord }: { bezig: boolean; antwoord: (akkoord: boolean, tekst: string) => Promise<void> }) {
+export function SanitairAntwoord({ bezig, antwoord }: { bezig: boolean; antwoord: (akkoord: boolean, tekst: string) => Promise<void> }) {
   const [t, setT] = useState('');
   const doe = async (ok: boolean) => { await antwoord(ok, t.trim()); setT(''); };
   return (

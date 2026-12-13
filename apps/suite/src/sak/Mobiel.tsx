@@ -26,6 +26,7 @@ import { ReferentieBalk, useVerdieping } from './MobielVerdieping';
 import { plekBijHulp } from './sensoren';
 import { LocatieKnop } from './MobielPlek';
 import { NoodknopKaart } from './MobielNoodknop';
+import { SakSchild } from '../onderdelen/SakSchild';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -42,6 +43,7 @@ const TEAMKLEUR = (s: string) => s === 'Vrij' ? '#4fd18b' : s === 'Niet bevestig
 
 export function Mobiel() {
   const { gebruiker } = useSessie();
+  const meldkamerRol = gebruiker?.rollen.sak === 'beheerder' || gebruiker?.rollen.sak === 'centralist';
   const [ik, setIk] = useState<Ik | null>(() => bewaard<Ik>('ik'));
   const [stand, setStand] = useState<MijnStand | null>(() => bewaard<MijnStand>('stand'));
   const [fout, setFout] = useState<string | null>(null);
@@ -217,10 +219,27 @@ export function Mobiel() {
           {ms(geenToegang ? 'person_off' : 'hourglass_top', 44, { color: geenToegang ? '#ff5f57' : '#f2b33d' })}
           {geenToegang ? (
             <>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>Geen toegang</div>
-              <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.45 }}>
-                {fout ?? 'Je toegang is ingetrokken of verlopen.'} Meld je bij de centralist. Scan daarna de QR-code van de dienst opnieuw.
-              </div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{meldkamerRol ? 'Niet ingedeeld als personeel' : 'Geen toegang'}</div>
+              {meldkamerRol ? (
+                // Beheerder of centralist zonder plek als personeel (Boaz 13-12-2026): dit is de app voor
+                // beveiligers. Wijs de mobiele meldkamer aan, en hoe je deze app zelf kunt proberen.
+                <>
+                  <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.45 }}>
+                    Dit is de app voor beveiligers, en je staat (nog) niet als personeel in een project. Als {gebruiker?.rollen.sak} wil je waarschijnlijk de meldkamer.
+                  </div>
+                  <a href="/sak/meldkamer/mobiel" data-naar-meldkamer-mobiel
+                    style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 48, padding: '0 18px', background: '#f2b33d', color: '#0a0c0e', textDecoration: 'none', font: "700 16px Barlow, sans-serif", borderRadius: 'var(--sak-r-card)' }}>
+                    {ms('smartphone', 20)}Open de mobiele meldkamer
+                  </a>
+                  <div style={{ fontSize: 14, color: '#8a949e', lineHeight: 1.45 }}>
+                    Deze app zelf proberen? Zet jezelf in Beheer bij “Vast account toevoegen” (soort Personeel, je eigen e-mailadres) en geef jezelf een rol. Je blijft dan gewoon {gebruiker?.rollen.sak}.
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.45 }}>
+                  {fout ?? 'Je toegang is ingetrokken of verlopen.'} Meld je bij de centralist. Scan daarna de QR-code van de dienst opnieuw.
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -239,7 +258,10 @@ export function Mobiel() {
     <div style={{ height: '100vh', display: 'flex', justifyContent: 'center', background: '#050607', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif' }}>
       <div style={{ position: 'relative', width: '100%', maxWidth: 440, height: '100%', display: 'flex', flexDirection: 'column', background: '#0a0c0e', borderLeft: '1px solid #161b20', borderRight: '1px solid #161b20' }}>
         <header style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderBottom: '1px solid #232a31', background: '#0d1013', flex: 'none' }}>
-          <span style={{ font: "700 18px 'JetBrains Mono',monospace", color: '#f2b33d' }}>SAK</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 'none' }}>
+            <SakSchild h={22} />
+            <span style={{ font: "700 18px 'JetBrains Mono',monospace", color: '#f2b33d' }}>SAK</span>
+          </span>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {ik?.naam ?? gebruiker?.naam}{plek?.rol ? ` · ${plek.rol}` : ''}

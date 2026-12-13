@@ -107,7 +107,7 @@ test('S4 · alleen een SAK-rol → geen Phylax-kaart en geen Phylax in de wissel
   await logIn(page);
 
   // De SAK-kaart staat er wel ...
-  await expect(page.getByText('SECURITY AWARENESS KIT')).toBeVisible();
+  await expect(page.getByText('SECURITY ASSISTANCE KIT')).toBeVisible();
   // ... en Phylax staat er NIET. Hem tonen en dan bij de klik weigeren is een
   // belofte die je daarna breekt.
   await expect(page.getByRole('link', { name: /Open Phylax/ })).toHaveCount(0);

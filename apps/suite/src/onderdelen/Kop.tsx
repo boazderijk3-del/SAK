@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
+import { SakSchild } from './SakSchild';
 
 export function Kop() {
   const { gebruiker, uitloggen } = useSessie();
@@ -29,7 +30,7 @@ export function Kop() {
       <div className="kop-links">
         <div className="merktekens" aria-hidden="true">
           <span className="merk-phylax" />
-          <span className="merk-sak" />
+          <SakSchild h={16} />
           <span className="merk-ophanim" />
         </div>
         <div className="woordmerk">Phylax · SAK · Ophanim</div>
