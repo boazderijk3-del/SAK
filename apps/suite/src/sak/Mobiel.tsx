@@ -39,6 +39,7 @@ const TEAMKLEUR = (s: string) => s === 'Vrij' ? '#4fd18b' : s === 'Niet bevestig
 
 export function Mobiel() {
   const { gebruiker } = useSessie();
+  const meldkamerRol = gebruiker?.rollen.sak === 'beheerder' || gebruiker?.rollen.sak === 'centralist';
   const [ik, setIk] = useState<Ik | null>(() => bewaard<Ik>('ik'));
   const [stand, setStand] = useState<MijnStand | null>(() => bewaard<MijnStand>('stand'));
   const [fout, setFout] = useState<string | null>(null);
@@ -214,10 +215,27 @@ export function Mobiel() {
           {ms(geenToegang ? 'person_off' : 'hourglass_top', 44, { color: geenToegang ? '#ff5f57' : '#f2b33d' })}
           {geenToegang ? (
             <>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>Geen toegang</div>
-              <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.45 }}>
-                {fout ?? 'Je toegang is ingetrokken of verlopen.'} Meld je bij de centralist. Scan daarna de QR-code van de dienst opnieuw.
-              </div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{meldkamerRol ? 'Niet ingedeeld als personeel' : 'Geen toegang'}</div>
+              {meldkamerRol ? (
+                // Beheerder of centralist zonder plek als personeel (Boaz 13-12-2026): dit is de app voor
+                // beveiligers. Wijs de mobiele meldkamer aan, en hoe je deze app zelf kunt proberen.
+                <>
+                  <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.45 }}>
+                    Dit is de app voor beveiligers, en je staat (nog) niet als personeel in een project. Als {gebruiker?.rollen.sak} wil je waarschijnlijk de meldkamer.
+                  </div>
+                  <a href="/sak/meldkamer/mobiel" data-naar-meldkamer-mobiel
+                    style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 48, padding: '0 18px', background: '#f2b33d', color: '#0a0c0e', textDecoration: 'none', font: "700 16px Barlow, sans-serif", borderRadius: 'var(--sak-r-card)' }}>
+                    {ms('smartphone', 20)}Open de mobiele meldkamer
+                  </a>
+                  <div style={{ fontSize: 14, color: '#8a949e', lineHeight: 1.45 }}>
+                    Deze app zelf proberen? Zet jezelf in Beheer bij “Vast account toevoegen” (soort Personeel, je eigen e-mailadres) en geef jezelf een rol. Je blijft dan gewoon {gebruiker?.rollen.sak}.
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: 16, color: '#c3cad1', lineHeight: 1.45 }}>
+                  {fout ?? 'Je toegang is ingetrokken of verlopen.'} Meld je bij de centralist. Scan daarna de QR-code van de dienst opnieuw.
+                </div>
+              )}
             </>
           ) : (
             <>
