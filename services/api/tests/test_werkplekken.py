@@ -27,7 +27,7 @@ def _voorwerp(client):
 def test_ik_geeft_werkplek_en_rechten(team):
     plek = team["kim"].get("/api/mobiel/ik").json()["plekken"][0]
     assert plek["werkplek"] == "schoonmaak"
-    assert plek["rechten"] == {"deur": False, "gevonden": False, "gevonden_toevoegen": True, "iedereen": True}
+    assert plek["rechten"] == {"deur": False, "gevonden": False, "gevonden_toevoegen": True, "iedereen": True, "alarmen": False}
     jan = team["jan"].get("/api/mobiel/ik").json()["plekken"][0]
     assert jan["werkplek"] == "beveiliging" and jan["rechten"]["deur"] and jan["rechten"]["gevonden"]
 
@@ -111,3 +111,47 @@ def test_beheer_geeft_rollen_per_werkplek_en_accepteert_de_nieuwe_rollen(team):
     for rol in ("Site crew", "Licht en geluid", "Kassa", "Handhaving", "Straatcoach"):
         assert team["mk"].put(f"/api/sak/beheer/{pid}/personeel/{team['piet_id']}", json={"rol": rol}).status_code == 200
     assert team["mk"].put(f"/api/sak/beheer/{pid}/personeel/{team['piet_id']}", json={"rol": "Brandweer"}).status_code == 422
+
+
+def test_extern_ziet_de_noodknop_zonder_naam(team):
+    assert team["kim"].get("/api/mobiel/alarmen").status_code == 403
+    assert team["jan"].post("/api/mobiel/hulp", json={"id": str(uuid.uuid4()), "knop": "oranje"}).status_code == 200
+    rood = str(uuid.uuid4())
+    assert team["jan"].post("/api/mobiel/hulp", json={"id": rood, "knop": "rood"}).status_code == 200
+    r = team["agent"].get("/api/mobiel/alarmen")
+    assert r.status_code == 200, r.text
+    a = r.json()["alarmen"]
+    # Alleen rood, en wel waar: de post van Jan. Geen naam.
+    assert [x["id"] for x in a][0] == rood and a[0]["locatie"] == "Hoofdingang" and a[0]["open"]
+    assert "Jan" not in r.text
+    # Afgehandeld door de meldkamer: blijft in de lijst, niet meer open.
+    assert team["mk"].post(f"/api/sak/meldingen/{rood}/oplossen", json={"notitie": "opgelost"}).status_code == 200
+    na = next(x for x in team["agent"].get("/api/mobiel/alarmen").json()["alarmen"] if x["id"] == rood)
+    assert na["open"] is False
+
+
+def test_extern_ziet_geen_team_en_de_opdracht_zonder_melder(team):
+    oid, _ = uitzetten(team, [team["agent_id"]], titel="Graag kijken bij de ingang")
+    d = team["agent"].get("/api/mobiel/opdrachten").json()
+    assert [o["id"] for o in d["opdrachten"]] == [oid] and d["team"] is None
+    assert "0612345678" not in str(d) and "contact" not in d["opdrachten"][0]["melding"]
+    assert team["agent"].post(f"/api/mobiel/opdrachten/{oid}/status", json={"status": "Onderweg"}).status_code == 200
+
+
+def test_extern_geeft_aan_dat_hij_gaat_en_de_meldkamer_ziet_het(team):
+    rood = str(uuid.uuid4())
+    team["jan"].post("/api/mobiel/hulp", json={"id": rood, "knop": "rood"})
+    assert team["kim"].post(f"/api/mobiel/alarmen/{rood}/ik-ga").status_code == 403
+    for _ in range(2):   # twee keer tikken is één opdracht
+        r = team["agent"].post(f"/api/mobiel/alarmen/{rood}/ik-ga")
+        assert r.status_code == 200, r.text
+    mijn = r.json()["opdrachten"]
+    assert len(mijn) == 1 and mijn[0]["status"] == "Onderweg"
+    assert next(a for a in team["agent"].get("/api/mobiel/alarmen").json()["alarmen"] if a["id"] == rood)["ikGa"] is True
+    m = team["mk"].get(f"/api/sak/meldingen/{rood}").json()
+    assert [(o["titel"], o["status"]) for o in m["opdrachten"]] == [("Agent Bakker gaat erheen", "Onderweg")]
+    # Ter plaatse en afronden zoals een beveiliger.
+    assert team["agent"].post(f"/api/mobiel/opdrachten/{mijn[0]['id']}/status", json={"status": "Ter plaatse"}).status_code == 200
+    # Afgehandeld: niet meer.
+    team["mk"].post(f"/api/sak/meldingen/{rood}/oplossen", json={"notitie": "klaar"})
+    assert team["agent"].post(f"/api/mobiel/alarmen/{rood}/ik-ga").status_code == 409

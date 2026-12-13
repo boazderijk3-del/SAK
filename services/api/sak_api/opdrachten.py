@@ -562,7 +562,9 @@ def voor_telefoon(ik: str, plekken: list, kanaal: str, payload: str) -> bool:
                 or (aan == "persoon" and d.get("aan_id") == ik)
                 or (aan == "groep" and d.get("aan_id") in groepen))
     if "hulp" in d:
-        return "door" not in d or d["door"] == ik or project in tl
+        # Extern (werkplekken.py, `alarmen`) ziet elke noodknop; dit seintje zegt niet welke knop: bij twijfel ja.
+        alarm = {str(p["project_id"]) for p in plekken if p.get("rol") and werkplekken.mag(p, "alarmen")}
+        return "door" not in d or d["door"] == ik or project in tl or project in alarm
     if "materiaal" in d:
         return "aan" not in d or d["aan"] is None or d["aan"] == ik
     if "toegewezen" in d and "project" in d:

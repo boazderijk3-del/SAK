@@ -25,6 +25,7 @@ import { useWachtrij } from './wachtrij';
 import { ReferentieBalk, useVerdieping } from './MobielVerdieping';
 import { SakSchild } from '../onderdelen/SakSchild';
 import type { Rechten } from './werkplekken';
+import { Alarmen } from './MobielAlarmen';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -203,7 +204,7 @@ export function Mobiel() {
   // Incidenten alleen voor teamleider en EHBO (de server bepaalt wat ze zien). De deur en de lijst met
   // gevonden voorwerpen per werkplek (werkplekken.py): schoonmaak of stroom ziet geen deurlijst.
   const magInc = (ik?.plekken ?? []).some(p => p.rol === 'Teamleider' || p.rol === 'EHBO');
-  const recht = (r: keyof Rechten) => (ik?.plekken ?? []).some(p => p.rol && (p.rechten ? p.rechten[r] : true));
+  const recht = (r: keyof Rechten) => (ik?.plekken ?? []).some(p => p.rol && (p.rechten ? !!p.rechten[r] : r !== 'alarmen'));
   const magDeur = recht('deur');
   const openVerslag = (uitvragen ?? []).filter(u => !u.antwoord).length;
   const tabs: ['taken' | 'ber' | 'inc' | 'deur', string, string, number][] = [
@@ -312,6 +313,7 @@ export function Mobiel() {
           ) : tab === 'deur' && magDeur ? (
             <><Teller positie={plek?.post ?? ''} verstuur={wacht.verstuur} /><Deur /></>
           ) : <>
+          {recht('alarmen') && <Alarmen signaal={hulp} ververs={laad} />}
           <ShiftKaart verstuur={wacht.verstuur} ververs={ververs} />
           {aantalOngelezen > 0 && (
             <button onClick={() => setTab('ber')} data-nieuwbericht

@@ -7,7 +7,7 @@
 // - Een lege lijst zegt wat leeg betekent; een fout is een rode balk, geen leegte.
 // - Intrekken vraagt één extra klik, geen browservenster.
 import { KOP } from './stijl';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever } from './api';
 import { uuid7 } from './uuid7';
@@ -800,10 +800,12 @@ function Diensten({ pid }: { pid: string }) {
 }
 
 /** De rollen per werkplek (Boaz 13-12-2026): beveiliging, zorg, schoonmaak, site crew, … en extern.
- *  Een server van vóór de werkplekken stuurt alleen `rollen`: dan de platte lijst. */
-function RolOpties({ d }: { d: B }) {
+ *  Een server van vóór de werkplekken stuurt alleen `rollen`: dan de platte lijst.
+ *  Gememoïseerd: deze lijst staat in elke rij van de personeelstabel (honderden), en
+ *  verandert bijna nooit; zonder memo tekent elke opslag in Beheer alles opnieuw. */
+const RolOpties = memo(function RolOpties({ d }: { d: B }) {
   if (!d.werkplekken?.length) return <>{d.rollen.map(r => <option key={r} value={r}>{r}</option>)}</>;
   return <>{d.werkplekken.map(w => (
     <optgroup key={w.id} label={w.naam}>{w.rollen.map(r => <option key={r} value={r}>{r}</option>)}</optgroup>
   ))}</>;
-}
+}, (a, b) => JSON.stringify([a.d.rollen, a.d.werkplekken]) === JSON.stringify([b.d.rollen, b.d.werkplekken]));

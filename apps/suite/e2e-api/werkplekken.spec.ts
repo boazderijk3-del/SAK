@@ -101,3 +101,34 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await shot(tel, 'schoonmaak-taken');
   expect(fouten).toEqual([]);
 });
+
+test('extern · politie ziet de noodknop als P2000, zonder naam, en geeft aan dat hij gaat', async ({ browser }) => {
+  test.setTimeout(60_000);
+  python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("update sak.personeel set actief = false")`);
+  const k = randomUUID().slice(0, 4);
+  const bas = maakAccount(`Bas Beveiliger ${k}`, 'personeel'); inProject(bas.email, 'Beveiliger', 'Kade Noord');
+  const agent = maakAccount(`Agent Bakker ${k}`, 'personeel'); inProject(agent.email, 'Politie', '');
+
+  const pol = await toestel(browser, agent);
+  const tabs = pol.getByRole('navigation', { name: 'Tabbladen' });
+  await expect(tabs.getByRole('button', { name: /Deur/ })).toHaveCount(0);
+  await expect(pol.getByRole('button', { name: 'Gevonden voorwerp melden' })).toHaveCount(0);
+  const lijst = pol.getByRole('region', { name: 'Noodknoppen' });
+  await expect(lijst).toBeVisible();
+
+  // Bas drukt op rood.
+  const tel = await toestel(browser, bas);
+  await tel.locator('[data-knop="rood"]').click();
+  await tel.getByRole('dialog', { name: 'Spoed' }).getByRole('button', { name: 'Versturen' }).click();
+
+  const alarm = lijst.locator('[data-alarm="open"]').filter({ hasText: 'Kade Noord' }).first();
+  await expect(alarm).toBeVisible({ timeout: 20_000 });
+  await expect(lijst).not.toContainText(`Bas Beveiliger ${k}`);
+  await shot(pol, 'extern-alarm');
+  await alarm.getByRole('button', { name: 'Ik ga erheen' }).click();
+  await expect(pol.getByText(`Agent Bakker ${k} gaat erheen`)).toBeVisible({ timeout: 8000 });
+  await expect(alarm).toContainText('Je gaat erheen');
+  await shot(pol, 'extern-ik-ga');
+  expect(fouten).toEqual([]);
+});

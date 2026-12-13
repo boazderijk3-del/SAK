@@ -12,32 +12,41 @@ persoonsgegevens raakt, gaat alleen naar wie het voor zijn werk nodig heeft:
   weggeven is niet nodig").
 - iedereen: krijgt berichten aan "iedereen". Extern niet: politie of
   handhaving hoort de interne ruis niet te krijgen, alleen wat aan hen gericht is.
+- alarmen: ziet de noodknoppen (rood) van iedereen in het evenement als een
+  P2000-lijst: waar, wanneer, verdieping, open of afgehandeld; geen naam
+  (Boaz 13-12-2026: "geen interne en persoonlijke info"). Voor extern: druk
+  iemand op de noodknop, dan is er echt iets en moet de politie erheen.
+  Beveiliging krijgt rood al via de teamleider en de meldkamer.
+
+Extern doet verder wat een beveiliger met een opdracht doet: de melding zien
+(zonder melder of contact), aangeven of je gaat, foto en notitie in het
+verslag. Geen team, geen deurlijst, geen incidenten, geen lost & found.
 
 Dit is de enige plek waar dit staat. De database kent alleen de rollen.
 """
 
-FACILITAIR = {"deur": False, "gevonden": False, "gevonden_toevoegen": True, "iedereen": True}
+FACILITAIR = {"deur": False, "gevonden": False, "gevonden_toevoegen": True, "iedereen": True, "alarmen": False}
+INTERN = {"deur": True, "gevonden": True, "gevonden_toevoegen": True, "iedereen": True, "alarmen": False}
 
 WERKPLEKKEN = [
     {"id": "beveiliging", "naam": "Beveiliging",
      "rollen": ["Teamleider", "Beveiliger", "Evenementen Beveiliger", "Horeca Portier", "Support",
                 "Hondengeleider Surveillance Hond", "Hondengeleider Speurhond"],
-     "rechten": {"deur": True, "gevonden": True, "gevonden_toevoegen": True, "iedereen": True}},
-    {"id": "zorg", "naam": "Zorg", "rollen": ["EHBO"],
-     "rechten": {"deur": True, "gevonden": True, "gevonden_toevoegen": True, "iedereen": True}},
+     "rechten": INTERN},
+    {"id": "zorg", "naam": "Zorg", "rollen": ["EHBO"], "rechten": INTERN},
     {"id": "schoonmaak", "naam": "Schoonmaak", "rollen": ["Schoonmaak"], "rechten": FACILITAIR},
     {"id": "sitecrew", "naam": "Site crew", "rollen": ["Site crew"], "rechten": FACILITAIR},
     {"id": "licht-geluid", "naam": "Licht en geluid", "rollen": ["Licht en geluid"], "rechten": FACILITAIR},
     {"id": "stroom", "naam": "Stroom", "rollen": ["Stroom"], "rechten": FACILITAIR},
     {"id": "kassa", "naam": "Kassa", "rollen": ["Kassa"], "rechten": FACILITAIR},
     {"id": "extern", "naam": "Extern", "rollen": ["Politie", "Handhaving", "Straatcoach"],
-     "rechten": {"deur": False, "gevonden": False, "gevonden_toevoegen": False, "iedereen": False}},
+     "rechten": {"deur": False, "gevonden": False, "gevonden_toevoegen": False, "iedereen": False, "alarmen": True}},
 ]
 
 ROLLEN = [r for w in WERKPLEKKEN for r in w["rollen"]]
 _PER_ROL = {r: w for w in WERKPLEKKEN for r in w["rollen"]}
 _PER_ID = {w["id"]: w for w in WERKPLEKKEN}
-GEEN_RECHTEN = {"deur": False, "gevonden": False, "gevonden_toevoegen": False, "iedereen": False}
+GEEN_RECHTEN = {"deur": False, "gevonden": False, "gevonden_toevoegen": False, "iedereen": False, "alarmen": False}
 
 
 def van_rol(rol: str | None) -> dict | None:
