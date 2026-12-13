@@ -7,7 +7,8 @@ binnenkomen zijn gratis. Een tussenpartij (Twilio, MessageBird) kan later ook:
 alleen `_post` en `webhook` horen dan anders te praten; de rest van SAK ziet
 alleen sak.gesprek.
 
-Aanzetten = vijf omgevingsvariabelen op de server (docs/whatsapp.md):
+Aanzetten = vijf sleutels, op de Systeempagina (/sak/systeem, sleutels.py) of
+als omgevingsvariabelen op de server (docs/whatsapp.md). De Systeempagina gaat voor:
 
   WHATSAPP_TOKEN          permanente toegangssleutel (systeemgebruiker in Meta Business)
   WHATSAPP_TELEFOON_ID    het id van het WhatsApp-nummer (niet het nummer zelf)
@@ -59,6 +60,7 @@ from pydantic import BaseModel
 
 from .auth import _audit, _ip
 from .db import pool
+from . import sleutels
 
 router = APIRouter()
 
@@ -68,13 +70,15 @@ TWILIO_API = "https://api.twilio.com"
 
 
 def instelling() -> dict:
-    return {"token": os.environ.get("WHATSAPP_TOKEN", ""), "telefoon_id": os.environ.get("WHATSAPP_TELEFOON_ID", ""),
-            "geheim": os.environ.get("WHATSAPP_APP_GEHEIM", ""), "verifieer": os.environ.get("WHATSAPP_VERIFIEER", ""),
-            "sjabloon": os.environ.get("WHATSAPP_SJABLOON", ""), "taal": os.environ.get("WHATSAPP_TAAL", "") or "nl",
+    """Uit de Systeempagina (sleutels.py), anders uit de omgeving zoals voorheen."""
+    w = sleutels.waarde
+    return {"token": w("WHATSAPP_TOKEN"), "telefoon_id": w("WHATSAPP_TELEFOON_ID"),
+            "geheim": w("WHATSAPP_APP_GEHEIM"), "verifieer": w("WHATSAPP_VERIFIEER"),
+            "sjabloon": w("WHATSAPP_SJABLOON"), "taal": w("WHATSAPP_TAAL") or "nl",
             "api": os.environ.get("WHATSAPP_API", "") or API,
-            "aanbieder": "twilio" if os.environ.get("WHATSAPP_AANBIEDER", "").strip().lower() == "twilio" else "meta",
-            "twilio_sid": os.environ.get("TWILIO_ACCOUNT_SID", ""), "twilio_token": os.environ.get("TWILIO_AUTH_TOKEN", ""),
-            "twilio_nummer": "".join(ch for ch in os.environ.get("TWILIO_WHATSAPP_NUMMER", "") if ch.isdigit()),
+            "aanbieder": "twilio" if w("WHATSAPP_AANBIEDER").strip().lower() == "twilio" else "meta",
+            "twilio_sid": w("TWILIO_ACCOUNT_SID"), "twilio_token": w("TWILIO_AUTH_TOKEN"),
+            "twilio_nummer": "".join(ch for ch in w("TWILIO_WHATSAPP_NUMMER") if ch.isdigit()),
             "twilio_api": os.environ.get("TWILIO_API", "") or TWILIO_API}
 
 

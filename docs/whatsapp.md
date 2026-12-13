@@ -35,7 +35,9 @@ bestand.
 5. **App secret**: App settings → Basic → App secret → Show.
 6. **Verifieer-woord**: verzin zelf een lange willekeurige tekst. Die vul je
    op twee plekken in: bij Render en bij Meta.
-7. **In Render** (dienst `sak` → Environment) vullen:
+7. **Op de Systeempagina** (Beheer → Systeem, zie [systeem.md](systeem.md)) of
+   **in Render** (dienst `sak` → Environment) vullen. De Systeempagina hoeft
+   geen herstart en gaat voor wat in Render staat:
 
    | sleutel | wat |
    |---|---|

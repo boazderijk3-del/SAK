@@ -5,4 +5,5 @@ argon2-cffi==25.1.0
 pyotp==2.12.4
 segno==1.6.6
 pywebpush==2.5.0
+cryptography==50.0.1
 tzdata==2026.6

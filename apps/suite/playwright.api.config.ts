@@ -22,6 +22,8 @@ export default defineConfig({
       DATABASE_URL: process.env.DATABASE_URL ?? '',
       STATIC_DIR: '../../apps/suite/dist',
       PUBLIEK_DIR: '../../apps/sak-public/dist',
+      // Systeempagina (sleutels.py): zonder hoofdsleutel slaat SAK geen geheimen op.
+      SAK_SLEUTEL: process.env.SAK_SLEUTEL ?? 'e2e-hoofdsleutel-alleen-voor-de-tests-0123456789',
     },
     url: 'http://127.0.0.1:8012/api/gezond',
     reuseExistingServer: false,

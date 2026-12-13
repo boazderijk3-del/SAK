@@ -24,6 +24,7 @@ import { Klant } from './sak/Klant';
 import { KlantRapport } from './sak/KlantRapport';
 import { Onveilig } from './sak/Onveilig';
 import { Website } from './sak/Website';
+import { Systeem } from './sak/Systeem';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
  *  en na het inloggen terug op DIE url. De bestemming gaat mee in de
@@ -81,6 +82,7 @@ export function App() {
         <Route path="/sak/klantrapport" element={<KlantRapport />} />
         <Route path="/sak/onveilig" element={<Onveilig />} />
         <Route path="/sak/website" element={<Website />} />
+        <Route path="/sak/systeem" element={<Systeem />} />
         <Route path="/klant" element={<Klant />} />
         <Route path="/klant/rapport" element={<KlantRapport />} />
       </Route>
