@@ -61,6 +61,42 @@ bestand.
     bijvoorbeeld: `Bericht van de beveiliging: {{1}}`. Na goedkeuring de naam
     in `WHATSAPP_SJABLOON` zetten.
 
+## Of via Twilio
+
+Sinds 13-12-2026 kan SAK ook via Twilio (Boaz: "de twillio optie moet er ook
+gelijk bij worden gebouwd"). Er staat er altijd één aan: Meta, tenzij
+`WHATSAPP_AANBIEDER=twilio`. Wisselen = de sleutels in Render aanpassen; de
+meldkamer, gesprekken en automatische updates blijven gelijk. Twilio rekent
+een eigen bedrag per bericht bovenop de Meta-prijs.
+
+1. **Testen in de sandbox**: Twilio Console → Messaging → Try it out → Send a
+   WhatsApp message. Stuur vanaf je telefoon `join <jouw-code>` naar het
+   sandboxnummer (+1 415 523 8886). Iedereen die wil testen moet dat eerst doen.
+2. **Sandbox settings**: bij "When a message comes in" én bij "Status callback
+   URL" invullen: `https://sak-4oh2.onrender.com/api/whatsapp/twilio`, methode POST.
+   (Bij een eigen nummer: Messaging → Senders → WhatsApp senders → het nummer
+   → dezelfde twee URL's.)
+3. **In Render** vullen:
+
+   | sleutel | wat |
+   |---|---|
+   | `WHATSAPP_AANBIEDER` | `twilio` |
+   | `TWILIO_ACCOUNT_SID` | Account SID (begint met AC), op de startpagina van de Console |
+   | `TWILIO_AUTH_TOKEN` | Auth Token, op dezelfde plek |
+   | `TWILIO_WHATSAPP_NUMMER` | het WhatsApp-nummer bij Twilio, bv. `+14155238886` |
+   | `WHATSAPP_SJABLOON` | optioneel: de **Content SID** (begint met HX) van een goedgekeurd sjabloon met één invulplek `{{1}}` |
+
+4. **In SAK**: Beheer → WhatsApp toont "Aangesloten via Twilio". Kies de opdracht.
+5. **Eigen nummer**: Messaging → Senders → WhatsApp senders → het aanmeldscherm
+   koppelt je Meta Business-account (dat blijft altijd nodig). Daarna
+   `TWILIO_WHATSAPP_NUMMER` aanpassen.
+
+Verschil met Meta: Twilio stuurt geen knoppen zonder vooraf gemaakt sjabloon.
+De vaste teksten met antwoorden (ben je veilig, kom naar de ingang) gaan als
+genummerd lijstje; stuurt de melder alleen het cijfer terug, dan ziet de
+meldkamer het antwoord voluit. De handtekening van Twilio (X-Twilio-Signature)
+wordt gecontroleerd met het Auth Token; zonder geldige handtekening gebeurt er niets.
+
 ## Wat SAK ermee doet
 
 - Een binnenkomend bericht komt in het open gesprek van dat nummer, of opent
