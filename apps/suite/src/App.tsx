@@ -8,6 +8,7 @@ import { Programmakeuze } from './schermen/Programmakeuze';
 import { Account } from './schermen/Account';
 import { useSessie } from './sessie/sessie';
 import { Meldkamer } from './sak/Meldkamer';
+import { MeldkamerMobiel } from './sak/MeldkamerMobiel';
 import { Mobiel } from './sak/Mobiel';
 import { Dashboard } from './sak/Dashboard';
 import { Beheer } from './sak/Beheer';
@@ -66,6 +67,7 @@ export function App() {
       </Route>
       <Route element={<Beveiligd />}>
         <Route path="/sak/meldkamer" element={<Meldkamer />} />
+        <Route path="/sak/meldkamer/mobiel" element={<MeldkamerMobiel />} />
         <Route path="/sak/mobiel" element={<Mobiel />} />
         <Route path="/sak/dashboard" element={<Dashboard />} />
         <Route path="/sak/rapport" element={<Rapport />} />
