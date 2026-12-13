@@ -24,6 +24,7 @@ import { mobielInc, type Uitvraag } from './incident-api';
 import { useWachtrij } from './wachtrij';
 import { ReferentieBalk, useVerdieping } from './MobielVerdieping';
 import { SakSchild } from '../onderdelen/SakSchild';
+import type { Rechten } from './werkplekken';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -199,14 +200,17 @@ export function Mobiel() {
     finally { setBezig(false); }
   }
 
-  // Incidenten alleen voor teamleider en EHBO (de server bepaalt wat ze zien); de deur voor iedereen met een rol.
+  // Incidenten alleen voor teamleider en EHBO (de server bepaalt wat ze zien). De deur en de lijst met
+  // gevonden voorwerpen per werkplek (werkplekken.py): schoonmaak of stroom ziet geen deurlijst.
   const magInc = (ik?.plekken ?? []).some(p => p.rol === 'Teamleider' || p.rol === 'EHBO');
+  const recht = (r: keyof Rechten) => (ik?.plekken ?? []).some(p => p.rol && (p.rechten ? p.rechten[r] : true));
+  const magDeur = recht('deur');
   const openVerslag = (uitvragen ?? []).filter(u => !u.antwoord).length;
   const tabs: ['taken' | 'ber' | 'inc' | 'deur', string, string, number][] = [
     ['taken', 'task_alt', 'Taken', (stand?.opdrachten.length ?? 0) + (stand?.nietBevestigd.length ?? 0) + openVerslag],
     ['ber', 'forum', 'Berichten', aantalOngelezen],
     ...(magInc ? [['inc', 'folder_shared', 'Incidenten', 0] as ['inc', string, string, number]] : []),
-    ['deur', 'door_front', 'Deur', 0],
+    ...(magDeur ? [['deur', 'door_front', 'Deur', 0] as ['deur', string, string, number]] : []),
   ];
 
   if (geenToegang || wachtOpRol) {
@@ -305,7 +309,7 @@ export function Mobiel() {
             <MobielBerichten berichten={berichten} ikId={ik?.id ?? null} gezien={gezien} bezig={bezig} stuur={stuur} positie={plek?.post ?? ''} />
           ) : tab === 'inc' ? (
             <MobielIncidenten team={stand?.team ?? null} ikId={ik?.id ?? null} ververs={ververs} />
-          ) : tab === 'deur' ? (
+          ) : tab === 'deur' && magDeur ? (
             <><Teller positie={plek?.post ?? ''} verstuur={wacht.verstuur} /><Deur /></>
           ) : <>
           <ShiftKaart verstuur={wacht.verstuur} ververs={ververs} />
@@ -553,8 +557,8 @@ export function Mobiel() {
               <div className="sak-kaart" style={{ padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' }}>Geen acties voor jou. Blijf op je post.</div>
             )}
           </>}
-          <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />
-          <GevondenLijst />
+          {recht('gevonden_toevoegen') && <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />}
+          {recht('gevonden') && <GevondenLijst />}
           </>}
         </main>
 

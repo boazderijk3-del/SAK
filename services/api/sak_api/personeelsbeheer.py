@@ -29,6 +29,7 @@ from .auth import (SESSIEDUUR, _NEP_HASH, _audit, _hash_token, _ip, _mislukt, _w
 from .db import pool
 from .meldkamer import sak_gebruiker
 from .opdrachten import ROLLEN
+from . import werkplekken
 from .shift import begin_shift
 
 router = APIRouter()
@@ -217,6 +218,7 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(beheer_gebruiker)):
             "ik": {"id": str(g["id"]), "rol": g["sakRol"]},
             "toegang": {"code": t["code"], "open": t["open"]} if t else None,
             "rollen": ROLLEN,
+            "werkplekken": werkplekken.voor_api(),
             "personeel": _personeel(con, pid),
             "posities": [{"id": str(x["id"]), "naam": x["naam"], "soort": x["soort"]} for x in posities],
             "groepen": [{"id": str(x["id"]), "naam": x["naam"], "leden": x["leden"], "teamleiders": x["teamleiders"]}

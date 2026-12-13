@@ -18,7 +18,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .auth import huidige_gebruiker
-from . import omroep
+from . import omroep, werkplekken
 from .db import pool
 from . import meldkamer
 from .meldkamer import MELDKAMER as MELDKAMER_ROLLEN, _detail, _log, sak_gebruiker, sak_rol
@@ -27,8 +27,7 @@ router = APIRouter()
 
 VOLGORDE = ["Uitgezet", "Ontvangen", "Onderweg", "Ter plaatse", "Afgerond"]
 # Rollen in een project (Boaz, 2026-12-08). Zie migraties/008_beheer.sql.
-ROLLEN = ["Teamleider", "Beveiliger", "Evenementen Beveiliger", "Horeca Portier", "Support", "EHBO",
-          "Hondengeleider Surveillance Hond", "Hondengeleider Speurhond"]
+ROLLEN = werkplekken.ROLLEN
 # Een opdracht die zo staat is klaar voor het personeel: niet meer tonen als werk.
 DICHT = ("Afgerond", "Ingetrokken")
 
@@ -132,7 +131,9 @@ def _team(con, project, groep=None) -> list[dict]:
             o = mijn[0]
             status = "Niet bevestigd" if (o["status"] == "Uitgezet" and o["doorgezet_op"]) else o["status"]
             taak = o["titel"]
+        wp = werkplekken.van_rol(r["rol"])
         uit.append({"id": str(r["gebruiker_id"]), "naam": r["naam"], "rol": r["rol"], "post": r["post"],
+                    "werkplek": wp["id"] if wp else None,
                     "groepId": str(r["groep_id"]) if r["groep"] else None, "groep": r["groep"],
                     "status": status, "opdracht": taak})
     return uit
@@ -334,8 +335,10 @@ def ik(g: dict = Depends(personeel_gebruiker)):
                              " where p.project_id = %s and p.rol = 'Teamleider' and p.actief"
                              " order by p.groep_id is not distinct from %s desc, g.naam limit 1",
                              (p["project_id"], p["groep_id"])).fetchone()
+            wp = werkplekken.van_rol(p["rol"])
             uit.append({"projectId": str(p["project_id"]), "project": p["project"], "rol": p["rol"],
-                        "post": p["post"], "groep": p["groep"], "teamleider": tl["naam"] if tl else None})
+                        "post": p["post"], "groep": p["groep"], "teamleider": tl["naam"] if tl else None,
+                        "werkplek": wp["id"] if wp else None, "rechten": werkplekken.rechten(p["rol"])})
     return {"id": str(g["id"]), "naam": g["naam"], "plekken": uit}
 
 
@@ -554,7 +557,8 @@ def voor_telefoon(ik: str, plekken: list, kanaal: str, payload: str) -> bool:
         if "aan" not in d:
             return True
         aan = d["aan"]
-        return (aan == "iedereen" or aan == "samen" or d.get("van") == ik
+        # werkplek: het seintje draagt de werkplek niet; bij twijfel ja.
+        return (aan in ("iedereen", "samen", "werkplek") or d.get("van") == ik
                 or (aan == "persoon" and d.get("aan_id") == ik)
                 or (aan == "groep" and d.get("aan_id") in groepen))
     if "hulp" in d:

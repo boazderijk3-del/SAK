@@ -1,3 +1,4 @@
+import type { Werkplek } from './werkplekken';
 import { kijkVersie } from '../versie';
 // Gegevenslaag van de meldkamer. Ophalen en tonen zijn gescheiden
 // (architectuur.md §1): schermen roepen deze functies aan, en weten niet hoe.
@@ -81,6 +82,8 @@ export type Dashboard = {
 export type Personeelslid = {
   id: string; naam: string; rol: string; post: string; groepId: string | null; groep: string | null;
   status: string; opdracht: string | null;
+  /** Werkplek van de rol (werkplekken.ts); null bij een onbekende rol. */
+  werkplek: Werkplek | null;
 };
 export type Opdrachtgever = { id: string; naam: string; projecten: { id: string; naam: string; pad: string }[] };
 
@@ -97,6 +100,8 @@ export type Beheer = {
   ik: { id: string; rol: 'beheerder' | 'centralist' };
   toegang: { code: string; open: boolean } | null;
   rollen: string[]; personeel: BeheerPersoon[]; posities: Positie[]; groepen: Groep[];
+  /** De rollen gebundeld per werkplek, in de volgorde van de keuzelijst. */
+  werkplekken: { id: Werkplek; naam: string; rollen: string[] }[];
   scans: { tijd: string; soort: 'aangemeld' | 'ingecheckt'; naam: string }[];
 };
 export type NieuwAccount = { wachtwoord: string; otpauth: string; qr: string };
@@ -165,7 +170,7 @@ export const api = {
   sanitair: (id: string, akkoord: boolean, tekst = '') =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${id}/sanitair`, { method: 'POST', body: JSON.stringify({ akkoord, tekst }) }),
   berichten: (project: string) => vraag<Berichtenstand>(`/api/sak/berichten?project=${project}`),
-  stuurBericht: (b: { id: string; project: string; aan: 'iedereen' | 'groep' | 'persoon' | 'samen'; aanId: string | null; tekst: string; prioriteit: Prio | null; antwoordOp?: string | null; media?: string[] }) =>
+  stuurBericht: (b: { id: string; project: string; aan: 'iedereen' | 'groep' | 'persoon' | 'samen' | 'werkplek'; aanId: string | null; werkplek?: Werkplek | null; tekst: string; prioriteit: Prio | null; antwoordOp?: string | null; media?: string[] }) =>
     vraag<Berichtenstand>('/api/sak/berichten', { method: 'POST', body: JSON.stringify(b) }),
   samenvoegen: (project: string, groepen: string[], naam: string) =>
     vraag<Berichtenstand>('/api/sak/samenvoegingen', { method: 'POST', body: JSON.stringify({ project, groepen, naam }) }),
@@ -176,7 +181,8 @@ export type Prio = 'P1' | 'P2' | 'P3';
 /** Een bericht in de P2000-lijst. `aan`: iedereen, een groep, een persoon, of (van personeel) de meldkamer. */
 export type Bericht = {
   id: string; tijd: string; van: string; vanId: string; vanMeldkamer: boolean;
-  aan: 'iedereen' | 'groep' | 'persoon' | 'meldkamer' | 'samen'; aanId: string | null; aanNaam: string;
+  aan: 'iedereen' | 'groep' | 'persoon' | 'meldkamer' | 'samen' | 'werkplek'; aanId: string | null; aanNaam: string;
+  aanWerkplek?: string | null;
   tekst: string; prioriteit: Prio | null;
   /** Alleen bij een samenvoeging: is die inmiddels weer gesplitst? */
   gesplitst: boolean | null;

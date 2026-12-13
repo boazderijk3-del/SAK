@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { api, mmss, tijd, tijdSec, wanneer, type MeldingDetail, type OpdrachtStatus, type Personeelslid } from './api';
 import { uuid7 } from './uuid7';
+import { WERKPLEKKEN, WERKPLEKNAAM } from './werkplekken';
 
 export const TSC: Record<OpdrachtStatus, string> = {
   Uitgezet: '#f2d64b', Ontvangen: '#f2b33d', Onderweg: '#8a949e', 'Ter plaatse': '#c792ea', Afgerond: '#4fd18b',
@@ -32,7 +33,8 @@ export function snelKeuzes(r: MeldingDetail, team: Personeelslid[] | null): Snel
   }
   if (r.type === 'Onwel' || r.soort === 'hulp-ehbo' || r.categorie === 'ehbo') voeg('EHBO', team.filter(p => p.rol === 'EHBO'));
   const al = new Set(uit.flatMap(u => u.ids));
-  for (const p of team.filter(p => p.status === 'Vrij' && p.rol !== 'EHBO' && p.rol !== 'Teamleider' && !al.has(p.id))) {
+  // Vrij: alleen beveiliging. Schoonmaak of stroom krijg je via hun eigen groepknop, niet als gok.
+  for (const p of team.filter(p => p.status === 'Vrij' && p.werkplek === 'beveiliging' && p.rol !== 'Teamleider' && !al.has(p.id))) {
     if (uit.length >= 4) break;
     voeg('Vrij', [p]);
   }
@@ -79,7 +81,18 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel, team
       for (const p of team ?? []) { const k = sleutel(p); if (k) g.set(k, [...(g.get(k) ?? []), p.id]); }
       return [...g.entries()];
     };
-    return [...per(p => p.groep).map(([k, v]) => [k, v, 'groep'] as const), ...per(p => p.rol).map(([k, v]) => [k, v, 'rol'] as const)];
+    // Extern bestaat uit drie rollen (politie, handhaving, straatcoach): ook samen te kiezen.
+    const extern = per(p => p.werkplek === 'extern' ? WERKPLEKNAAM.extern : null).filter(([, v]) => new Set(v.map(id => team?.find(p => p.id === id)?.rol)).size > 1);
+    return [...per(p => p.groep).map(([k, v]) => [k, v, 'groep'] as const), ...per(p => p.rol).map(([k, v]) => [k, v, 'rol'] as const),
+      ...extern.map(([k, v]) => [k, v, 'werkplek'] as const)];
+  }, [team]);
+  // Per werkplek een eigen rij, zodat schoonmaak en site crew niet tussen de beveiligers verdwijnen.
+  // Beveiliging en zorg samen bovenaan: zij werken als één ploeg.
+  const rijen = useMemo(() => {
+    const ploeg = (team ?? []).filter(p => !p.werkplek || p.werkplek === 'beveiliging' || p.werkplek === 'zorg');
+    const overig = WERKPLEKKEN.filter(w => w !== 'beveiliging' && w !== 'zorg')
+      .map(w => [WERKPLEKNAAM[w], (team ?? []).filter(p => p.werkplek === w)] as const).filter(([, ps]) => ps.length);
+    return overig.length ? [['Beveiliging', ploeg] as const, ...overig].filter(([, ps]) => ps.length) : [[null, ploeg] as const];
   }, [team]);
 
   async function zetUit(wie = aan) {
@@ -212,9 +225,10 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel, team
                 })}
               </div>
             )}
-            {team && team.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                {team.map(p => {
+            {team && team.length > 0 && rijen.map(([kop, ps]) => (
+              <div key={kop ?? 'alle'} data-werkplek={kop ?? undefined} style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {kop && <span style={{ fontSize: 12, color: '#8a949e', alignSelf: 'center', marginRight: 4, minWidth: 78 }}>{kop}:</span>}
+                {ps.map(p => {
                   const on = aan.includes(p.id);
                   return (
                     <button key={p.id} aria-pressed={on} title={`${p.rol}${p.groep ? ' · ' + p.groep : ''}${p.post ? ' · ' + p.post : ''} · ${p.status}`}
@@ -224,7 +238,7 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel, team
                   );
                 })}
               </div>
-            )}
+            ))}
             <button disabled={bezig || !aan.length} onClick={() => zetUit()}
               style={{ alignSelf: 'flex-start', border: 0, background: aan.length ? '#f2b33d' : '#5b646d', color: '#0a0c0e', padding: '8px 14px', cursor: aan.length ? 'pointer' : 'default', font: "700 13px Barlow, sans-serif" }}>
               Uitzetten

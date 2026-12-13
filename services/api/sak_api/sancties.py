@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import opslag
+from . import opslag, werkplekken
 from .auth import _audit, _ip
 from .db import pool
 from .incidenten import _ilog, _notify
@@ -198,9 +198,12 @@ def register(project: uuid.UUID, stand: str = "actief", g: dict = Depends(sak_ge
 # ---------------------------------------------------------------- de deur
 
 def _deur_project(g, project: uuid.UUID | None):
-    plekken = [p for p in g["plekken"] if p["rol"]]
-    if not plekken:
+    if not any(p["rol"] for p in g["plekken"]):
         raise HTTPException(403, {"fout": "Je hebt nog geen rol. Wacht tot de centralist je een rol geeft."})
+    # De deurlijst bevat foto's en sancties: alleen voor beveiliging en zorg (werkplekken.py).
+    plekken = [p for p in g["plekken"] if werkplekken.mag(p, "deur")]
+    if not plekken:
+        raise HTTPException(403, {"fout": "De deurlijst is er alleen voor beveiliging."})
     if project is None:
         return plekken[0]["project_id"]
     if project not in [p["project_id"] for p in plekken]:

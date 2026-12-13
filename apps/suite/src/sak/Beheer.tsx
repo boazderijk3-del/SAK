@@ -162,7 +162,7 @@ export function Beheer() {
                               onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, { ...plek(p), rol: e.target.value || null }), zetPersoneel)}
                               style={{ ...invoer, borderColor: p.stand === 'Wacht op rol' ? '#f2b33d' : '#2c343c', width: '100%' }}>
                               <option value="">Kies een rol…</option>
-                              {d.rollen.map(r => <option key={r} value={r}>{r}</option>)}
+                              <RolOpties d={d} />
                             </select>
                           </td>
                           <td style={{ padding: '7px 6px' }}>
@@ -245,7 +245,7 @@ export function Beheer() {
                 </select>
                 <select aria-label="Rol in het evenement" value={nieuw.rol} onChange={e => setNieuw({ ...nieuw, rol: e.target.value })} style={invoer}>
                   <option value="">{nieuw.soort === 'personeel' ? 'Rol later' : 'Geen rol op de vloer'}</option>
-                  {d.rollen.map(r => <option key={r} value={r}>{r}</option>)}
+                  <RolOpties d={d} />
                 </select>
                 <button type="submit" disabled={bezig || nieuw.naam.trim().length < 2 || !nieuw.email.includes('@')} style={knop(true)}>Toevoegen</button>
               </form>
@@ -797,4 +797,13 @@ function Diensten({ pid }: { pid: string }) {
           </div>)}
     </section>
   );
+}
+
+/** De rollen per werkplek (Boaz 13-12-2026): beveiliging, zorg, schoonmaak, site crew, … en extern.
+ *  Een server van vóór de werkplekken stuurt alleen `rollen`: dan de platte lijst. */
+function RolOpties({ d }: { d: B }) {
+  if (!d.werkplekken?.length) return <>{d.rollen.map(r => <option key={r} value={r}>{r}</option>)}</>;
+  return <>{d.werkplekken.map(w => (
+    <optgroup key={w.id} label={w.naam}>{w.rollen.map(r => <option key={r} value={r}>{r}</option>)}</optgroup>
+  ))}</>;
 }

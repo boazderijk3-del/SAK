@@ -26,7 +26,7 @@ from typing import Literal
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import opslag
+from . import opslag, werkplekken
 from .auth import huidige_gebruiker
 from .db import pool
 from .getikt import getikt, wachtte
@@ -36,7 +36,7 @@ from .opdrachten import OP_SHIFT, personeel_gebruiker
 router = APIRouter()
 
 VELDEN = """
-  b.id, b.tijd, b.getikt, b.van, b.van_meldkamer, b.aan, b.aan_id, b.tekst, b.prioriteit, b.antwoord_op,
+  b.id, b.tijd, b.getikt, b.van, b.van_meldkamer, b.aan, b.aan_id, b.aan_werkplek, b.tekst, b.prioriteit, b.antwoord_op,
   (select coalesce(json_agg(json_build_object('id', md.id, 'mime', md.mime) order by array_position(b.media_ids, md.id)), '[]')
      from sak.media md where md.id = any(b.media_ids)) as media,
   v.naam as van_naam, coalesce(gr.naam, ontv.naam) as aan_naam,
@@ -58,28 +58,31 @@ def _uit(r) -> dict:
         aan = _samen_naam(r["samen_groepen"], r["samen_naam"])
     else:
         aan = {"iedereen": "Iedereen", "meldkamer": "Meldkamer"}.get(r["aan"]) or r["aan_naam"] or "onbekend"
+    if r["aan"] == "werkplek":
+        aan = werkplekken.naam(r["aan_werkplek"]) if werkplekken.bestaat(r["aan_werkplek"]) else r["aan_werkplek"]
     return {"id": str(r["id"]), "tijd": r["tijd"].isoformat(),
             "getikt": r["getikt"].isoformat() if r.get("getikt") else None, "van": r["van_naam"], "vanId": str(r["van"]),
             "vanMeldkamer": r["van_meldkamer"], "aan": r["aan"], "aanId": str(r["aan_id"]) if r["aan_id"] else None,
-            "aanNaam": aan, "tekst": r["tekst"], "prioriteit": r["prioriteit"],
+            "aanNaam": aan, "aanWerkplek": r["aan_werkplek"], "tekst": r["tekst"], "prioriteit": r["prioriteit"],
             "gesplitst": r["samen_gesplitst"] is not None if r["aan"] == "samen" else None,
             "antwoordOp": str(r["antwoord_op"]) if r["antwoord_op"] else None, "media": r["media"]}
 
 
-def verstuur(con, bid, project, g, aan, aan_id, tekst, prioriteit, antwoord_op=None, media=()) -> None:
+def verstuur(con, bid, project, g, aan, aan_id, tekst, prioriteit, antwoord_op=None, media=(), aan_werkplek=None) -> None:
     nieuw = con.execute(
-        "insert into sak.bericht (id, project_id, van, van_meldkamer, aan, aan_id, tekst, prioriteit, antwoord_op, media_ids, getikt)"
-        " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
-        (bid, project, g["id"], aan != "meldkamer", aan, aan_id, tekst, prioriteit, antwoord_op, list(media),
+        "insert into sak.bericht (id, project_id, van, van_meldkamer, aan, aan_id, aan_werkplek, tekst, prioriteit,"
+        " antwoord_op, media_ids, getikt)"
+        " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
+        (bid, project, g["id"], aan != "meldkamer", aan, aan_id, aan_werkplek, tekst, prioriteit, antwoord_op, list(media),
          getikt() if wachtte() else None)).fetchone()
     if nieuw and aan != "meldkamer":
         from . import push
-        wie = ontvangers(con, project, aan, aan_id)
+        wie = ontvangers(con, project, aan, aan_id, aan_werkplek)
         push.stuur([w for w in wie if str(w) != str(g["id"])], f"Bericht van {g['naam']}",
                    tekst or ("Foto of film" if media else ""), tag=f"bericht-{bid}", soort="bericht", ttl=3600)
 
 
-def ontvangers(con, project, aan, aan_id) -> list:
+def ontvangers(con, project, aan, aan_id, aan_werkplek=None) -> list:
     """Wie een bericht op zijn telefoon hoort te krijgen."""
     if aan == "persoon":
         return [aan_id]
@@ -87,8 +90,11 @@ def ontvangers(con, project, aan, aan_id) -> list:
         sql, args = "p.groep_id = %s", (aan_id,)
     elif aan == "samen":
         sql, args = "p.groep_id in (select unnest(groep_ids) from sak.samenvoeging where id = %s)", (aan_id,)
+    elif aan == "werkplek":
+        sql, args = "p.rol = any(%s)", (werkplekken.rollen_van(aan_werkplek),)
     elif aan == "iedereen":
-        sql, args = "true", ()
+        # Extern (politie, handhaving) krijgt alleen wat aan hen gericht is (werkplekken.py).
+        sql, args = "p.rol = any(%s)", (werkplekken.rollen_met("iedereen"),)
     else:
         return []
     return [r["gebruiker_id"] for r in con.execute(
@@ -110,11 +116,11 @@ def _media(con, ids, g) -> list:
 
 def _draad(con, bid, project):
     """Het eerste bericht van de draad waar `bid` in staat."""
-    r = con.execute("select id, antwoord_op, project_id, van, van_meldkamer, aan, aan_id from sak.bericht where id = %s", (bid,)).fetchone()
+    r = con.execute("select id, antwoord_op, project_id, van, van_meldkamer, aan, aan_id, aan_werkplek from sak.bericht where id = %s", (bid,)).fetchone()
     if r is None or r["project_id"] != project:
         raise HTTPException(404, {"fout": "Dit bericht bestaat niet (meer)."})
     if r["antwoord_op"]:
-        r = con.execute("select id, antwoord_op, project_id, van, van_meldkamer, aan, aan_id from sak.bericht where id = %s",
+        r = con.execute("select id, antwoord_op, project_id, van, van_meldkamer, aan, aan_id, aan_werkplek from sak.bericht where id = %s",
                         (r["antwoord_op"],)).fetchone()
     return r
 
@@ -178,7 +184,8 @@ def _samenvoegingen(con, project) -> list[dict]:
 def berichten(project: uuid.UUID, g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
         rijen = con.execute(f"select {VELDEN} where b.project_id = %s order by b.tijd desc limit 300", (project,)).fetchall()
-        return {"berichten": [_uit(r) for r in rijen], "samenvoegingen": _samenvoegingen(con, project)}
+        return {"berichten": [_uit(r) for r in rijen], "samenvoegingen": _samenvoegingen(con, project),
+                "werkplekken": werkplekken.voor_api()}
 
 
 @router.get("/api/sak/berichten/{bid}/media/{mid}")
@@ -192,8 +199,9 @@ def media_meldkamer(bid: uuid.UUID, mid: uuid.UUID, request: Request, g: dict = 
 class NieuwBericht(BaseModel):
     id: uuid.UUID
     project: uuid.UUID
-    aan: Literal["iedereen", "groep", "persoon", "samen"] | None = None
+    aan: Literal["iedereen", "groep", "persoon", "samen", "werkplek"] | None = None
     aanId: uuid.UUID | None = None
+    werkplek: str | None = Field(default=None, max_length=40)
     tekst: str = Field(default="", max_length=1000)
     prioriteit: Literal["P1", "P2", "P3"] | None = None
     antwoordOp: uuid.UUID | None = None
@@ -216,10 +224,10 @@ def bericht_meldkamer(body: NieuwBericht, g: dict = Depends(sak_gebruiker)):
             # Een reactie gaat naar wie het eerste bericht kreeg; op een bericht van personeel naar die persoon.
             root = _draad(con, body.antwoordOp, body.project)
             if root["aan"] == "meldkamer":
-                aan, aan_id = "persoon", root["van"]
+                aan, aan_id, wp = "persoon", root["van"], None
             else:
-                aan, aan_id = root["aan"], root["aan_id"]
-            verstuur(con, body.id, body.project, g, aan, aan_id, tekst, body.prioriteit, root["id"], media)
+                aan, aan_id, wp = root["aan"], root["aan_id"], root["aan_werkplek"]
+            verstuur(con, body.id, body.project, g, aan, aan_id, tekst, body.prioriteit, root["id"], media, wp)
         else:
             _nieuw_meldkamer(con, body, g, tekst, media)
     # Pas na de commit van hierboven: anders ziet de lijst het nieuwe bericht niet.
@@ -252,18 +260,26 @@ def _nieuw_meldkamer(con, body, g, tekst, media):
         if sv["gesplitst"]:
             raise HTTPException(409, {"fout": "Deze groepen zijn weer gesplitst. Stuur het per groep."})
         aan_id = body.aanId
-    verstuur(con, body.id, body.project, g, body.aan, aan_id, tekst, body.prioriteit, None, media)
+    wp = None
+    if body.aan == "werkplek":
+        if not body.werkplek or not werkplekken.bestaat(body.werkplek):
+            raise HTTPException(422, {"fout": "Kies aan welke werkplek het bericht gaat."})
+        wp = body.werkplek
+    verstuur(con, body.id, body.project, g, body.aan, aan_id, tekst, body.prioriteit, None, media, wp)
 
 
 # ---------------------------------------------------------------- personeel
 
-ZICHTBAAR = ("b.project_id = any(%(p)s) and (b.aan = 'iedereen'"
+ZICHTBAAR = ("b.project_id = any(%(p)s) and ((b.aan = 'iedereen' and b.project_id = any(%(pi)s))"
+             "   or (b.aan = 'werkplek' and b.project_id::text || '/' || b.aan_werkplek = any(%(w)s))"
              "   or (b.aan = 'groep' and b.aan_id = any(%(g)s)) or (b.aan = 'persoon' and b.aan_id = %(ik)s) or b.van = %(ik)s"
              "   or (b.aan = 'samen' and sv.groep_ids && %(g)s::uuid[]))")
 
 
 def _args(g) -> dict:
-    return {"p": [p["project_id"] for p in g["plekken"]], "g": [p["groep_id"] for p in g["plekken"] if p["groep_id"]], "ik": g["id"]}
+    return {"p": [p["project_id"] for p in g["plekken"]], "g": [p["groep_id"] for p in g["plekken"] if p["groep_id"]], "ik": g["id"],
+            "pi": [p["project_id"] for p in g["plekken"] if werkplekken.mag(p, "iedereen")],
+            "w": [f"{p['project_id']}/{werkplekken.van_rol(p['rol'])['id']}" for p in g["plekken"] if werkplekken.van_rol(p["rol"])]}
 
 
 def _zichtbaar(con, g) -> list[dict]:

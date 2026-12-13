@@ -1,4 +1,5 @@
 // Gegevenslaag van SAK Mobiel (personeel). Ziet nooit contactgegevens van een melder.
+import type { Rechten, Werkplek } from './werkplekken';
 import type { Bericht, Opdracht, OpdrachtStatus } from './api';
 import { ApiFout } from './api';
 
@@ -13,7 +14,11 @@ export type MijnStand = {
   /** Alleen voor een teamleider: wat zijn team doet, en wat het laatste half uur is afgerond. */
   teamOpdrachten: MobielOpdracht[] | null; serverTijd: string;
 };
-export type Ik = { id: string; naam: string; plekken: { projectId: string; project: string; rol: string | null; post: string; groep: string | null; teamleider: string | null }[] };
+export type Ik = { id: string; naam: string; plekken: {
+  projectId: string; project: string; rol: string | null; post: string; groep: string | null; teamleider: string | null;
+  /** Werkplek en wat die mag (werkplekken.py). Ontbreekt bij een bewaarde stand van vóór 13-12-2026. */
+  werkplek?: Werkplek | null; rechten?: Rechten;
+}[] };
 
 async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
   let r: Response;
