@@ -19,6 +19,7 @@ from .db import pool
 from .incidenten import _bewaar
 from .meldkamer import sak_gebruiker
 from .opdrachten import personeel_gebruiker
+from . import werkplekken
 
 router = APIRouter()
 
@@ -147,7 +148,10 @@ def foto(vid: uuid.UUID, fid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
 
 @router.post("/api/mobiel/gevonden")
 def mobiel_nieuw(body: NieuwVoorwerp, g: dict = Depends(personeel_gebruiker)):
-    projecten = [p["project_id"] for p in g["plekken"]]
+    # Ook schoonmaak en de andere facilitaire teams (Boaz 13-12-2026): zij vinden het meest.
+    projecten = [p["project_id"] for p in g["plekken"] if werkplekken.mag(p, "gevonden_toevoegen")]
+    if not projecten:
+        raise HTTPException(403, {"fout": "Je kunt geen gevonden voorwerpen registreren. Geef het af bij de meldkamer."})
     project = body.project or projecten[0]
     if project not in projecten:
         raise HTTPException(403, {"fout": "Je werkt niet in dit project."})
@@ -156,10 +160,15 @@ def mobiel_nieuw(body: NieuwVoorwerp, g: dict = Depends(personeel_gebruiker)):
 
 
 # Personeel ziet de lijst ook (Boaz 09-12-2026), en kan vastleggen aan wie iets
-# is meegegeven. Alleen van de eigen projecten.
+# is meegegeven. Alleen van de eigen projecten, en alleen beveiliging en zorg:
+# in de lijst staat aan wie iets is meegegeven, met telefoon en legitimatie.
+# Schoonmaak en de andere teams voegen alleen toe (Boaz 13-12-2026).
 
 def _mijn_projecten(g) -> list:
-    return [p["project_id"] for p in g["plekken"]]
+    projecten = [p["project_id"] for p in g["plekken"] if werkplekken.mag(p, "gevonden")]
+    if not projecten:
+        raise HTTPException(403, {"fout": "De lijst met gevonden voorwerpen is er alleen voor beveiliging en de meldkamer."})
+    return projecten
 
 
 @router.get("/api/mobiel/gevonden")

@@ -20,11 +20,23 @@ from .db import pool
 router = APIRouter(prefix="/api/sak")
 
 
-def sak_gebruiker(sak_sessie: str | None = Cookie(default=None)) -> dict:
+def sak_gebruiker(request: Request, sak_sessie: str | None = Cookie(default=None)) -> dict:
     g = huidige_gebruiker(sak_sessie)
     if not g:
         raise HTTPException(401, {"fout": "Log opnieuw in."})
     rol = sak_rol(g)
+    if rol not in MELDKAMER:
+        # Teamleider of hoofd beveiliging als meldkamer (veld.py): alleen de witte
+        # lijst, alleen de eigen evenementen.
+        from . import veld
+        mag = veld.projecten(g["id"])
+        if mag:
+            g["routeProjecten"] = veld.toegang(request, mag)
+            rollen = set(mag.values())
+            g["sakRol"] = ("hoofd beveiliging" if "hoofd" in rollen else "teamleider" if "teamleider" in rollen
+                           else "service")
+            g["veldProjecten"] = mag
+            return g
     if not rol:
         raise HTTPException(403, {"fout": "Je hebt geen rol in SAK."})
     # Personeel gebruikt /api/mobiel en ziet nooit contactgegevens van een melder (08-…).
@@ -57,7 +69,10 @@ def projecten(g: dict = Depends(sak_gebruiker)):
             " from ssot.opdrachtgever o join ssot.project p on p.opdrachtgever_id = o.id"
             " where p.status = 'Actief' order by o.naam, p.naam").fetchall()
     uit: dict = {}
+    mag = g.get("routeProjecten")
     for r in rijen:
+        if mag is not None and r["pid"] not in mag:
+            continue
         o = uit.setdefault(str(r["oid"]), {"id": str(r["oid"]), "naam": r["onaam"], "projecten": []})
         o["projecten"].append({"id": str(r["pid"]), "naam": r["pnaam"], "pad": f"/{r['oslug']}/{r['pslug']}"})
     return {"opdrachtgevers": list(uit.values())}
@@ -67,7 +82,7 @@ LIJST_VELDEN = """
   m.id, m.nummer, m.tijd, m.voorval_tijd, m.bron, m.soort, m.plaats, m.geo_lat, m.geo_lng,
   m.type, m.prioriteit, m.locatie, m.tekst, m.status, m.contact, m.project_id,
   m.in_behandeling, m.opgelost, m.afgewezen, m.verifieerbaar, m.bevestigd, cardinality(m.foto_ids) as fotos,
-  m.afloop, m.door, m.categorie, m.kanaal, m.hoort_bij, g.naam as door_naam,
+  m.afloop, m.door, m.categorie, m.kanaal, m.hoort_bij, m.standaardtaak_id, g.naam as door_naam,
   (select c->>'naam' from sak.instelling i, jsonb_array_elements(i.categorieen) c
     where i.opdrachtgever_id = m.opdrachtgever_id and c->>'sleutel' = m.categorie limit 1) as categorie_naam,
   (select h.nummer from sak.melding h where h.id = m.hoort_bij) as hoort_bij_nummer,
@@ -97,6 +112,8 @@ def _rij(r: dict) -> dict:
         "aantal": 1 + (r.get("erbij") or 0),
         "hoortBij": {"id": str(r["hoort_bij"]), "nummer": f"M-{r['hoort_bij_nummer']:04d}"} if r.get("hoort_bij") else None,
         "door": r["door_naam"], "doorId": str(r["door"]) if r.get("door") else None,
+        # Uit een standaardtaak (standaardtaken.py): herkomst, regel 3.
+        "standaardtaakId": str(r["standaardtaak_id"]) if r.get("standaardtaak_id") else None,
         # Het telefoonnummer staat in de lijst niet: alleen in het detail.
         "melder": None if c.get("anon") else c.get("naam") or "onbekend",
         "inBehandeling": r["in_behandeling"], "opgelost": r["opgelost"], "afgewezen": r["afgewezen"],
@@ -506,7 +523,27 @@ async def stroom(request: Request, g: dict = Depends(sak_gebruiker)):
     een meldkamer een lege lijst tonen terwijl de verbinding al een uur weg is
     (architectuur.md §7)."""
     # Eén gedeelde luisteraar per proces (omroep.py), geen verbinding per scherm.
-    gebeurtenissen = lambda: omroep.stroom(request, ("melding", "bericht"), HARTSLAG)
+    voor_mij = None
+    if g.get("routeProjecten") is not None:
+        # Vanuit het veld: alleen seintjes van de eigen evenementen (veld.py).
+        with pool().connection() as con:
+            ogs = {str(r["opdrachtgever_id"]) for r in con.execute(
+                "select opdrachtgever_id from ssot.project where id = any(%s)", (list(g["routeProjecten"]),)).fetchall()}
+        projecten = {str(p) for p in g["routeProjecten"]}
+
+        def voor_mij(kanaal, payload):
+            try:
+                d = json.loads(payload)
+            except ValueError:
+                return False
+            if not isinstance(d, dict):
+                return False
+            if "project" in d:
+                return str(d["project"]) in projecten
+            if "opdrachtgever" in d:
+                return str(d["opdrachtgever"]) in ogs
+            return kanaal == "melding"   # alleen een id: het scherm haalt op wat het mag zien
+    gebeurtenissen = lambda: omroep.stroom(request, ("melding", "bericht"), HARTSLAG, None, voor_mij)
 
     return StreamingResponse(gebeurtenissen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

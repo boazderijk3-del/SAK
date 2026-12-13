@@ -13,6 +13,7 @@ import { Uitvragen } from './Uitvraag';
 import { useSessie } from '../sessie/sessie';
 import { snelKeuzes, TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
+import { Standaardtaken } from './Standaardtaken';
 import { Link } from 'react-router-dom';
 import { api, ApiFout, duur, gesprekApi, geleden, getiktBinnen, tijdSec, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio, type HulpPositie } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
@@ -299,6 +300,12 @@ export function Meldkamer() {
   function openMelden() {
     api.dashboard(keuze).then(d => setMelden({ categorieen: d.categorieen, plekken: d.plekken })).catch((e: ApiFout) => setFout(e.message));
   }
+  // Standaardtaken (Boaz 13-12-2026): klaargezet werk, met een tik in de lijst.
+  const [standaard, setStandaard] = useState<string[] | null>(null);
+  function openStandaard() {
+    if (standaard) { setStandaard(null); return; }
+    api.dashboard(keuze).then(d => setStandaard(d.plekken)).catch(() => setStandaard([]));
+  }
 
   // Een storing ziet er nooit uit als een lege lijst (CLAUDE.md, regel 2).
   const stuk = fout !== null || (lijst !== null && !verbonden);
@@ -450,6 +457,10 @@ export function Meldkamer() {
             <Icoon n="settings_input_antenna" s={19} /><span>Materiaal</span>
           </Link>
           <div style={{ flex: 1 }} />
+          <Link to={'/sak/meldkamer/mobiel' + location.search} data-link-mobiel
+            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: 12, textDecoration: 'none', color: '#8a949e' }}>
+            <Icoon n="smartphone" s={16} />Mobiele meldkamer
+          </Link>
           {projectPad && (
             <a href={projectPad} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', fontSize: 12, textDecoration: 'none', color: '#8a949e' }}>
               <Icoon n="qr_code_2" s={16} />Publieke meldpagina
@@ -464,7 +475,17 @@ export function Meldkamer() {
               style={{ border: `1px solid ${isProject ? '#f2b33d' : '#2c343c'}`, background: 'transparent', color: isProject ? '#f2b33d' : '#5b646d', padding: '4px 9px', cursor: isProject ? 'pointer' : 'default', fontSize: 13, fontWeight: 700 }}>
               + Melding
             </button>
+            <button onClick={openStandaard} disabled={!isProject} aria-pressed={standaard !== null} data-open-standaard
+              title={isProject ? 'Standaardtaken: klaargezet werk, ook herhalend' : 'Kies eerst één evenement bovenaan'}
+              style={{ display: 'flex', alignItems: 'center', gap: 4, border: `1px solid ${standaard ? '#e6e9ec' : '#2c343c'}`, background: standaard ? '#232a31' : 'transparent', color: isProject ? '#c3cad1' : '#5b646d', padding: '4px 8px', cursor: isProject ? 'pointer' : 'default', fontSize: 13 }}>
+              <Icoon n="event_repeat" s={16} />Standaard
+            </button>
           </div>
+          {standaard && isProject && (
+            <div style={{ padding: '8px 10px', borderBottom: '1px solid #232a31', maxHeight: '45vh', overflowY: 'auto' }}>
+              <Standaardtaken project={keuze} plekken={standaard} gezet={id => { laad(); zet('m', id); }} />
+            </div>
+          )}
           {melden && (
             <div style={{ padding: '8px 10px', borderBottom: '1px solid #232a31' }}>
               <Registreren project={keuze} categorieen={melden.categorieen} plekken={melden.plekken} sluit={() => setMelden(null)}
@@ -848,7 +869,9 @@ function SoortRegel({ r, bezig, doe }: { r: MeldingDetail; bezig: boolean; doe: 
         {r.categorie && !keuze && <option value={r.categorie}>{r.categorieNaam ?? r.categorie}</option>}
         {keuze?.map(s => <option key={s.sleutel} value={s.sleutel}>{s.naam}</option>)}
       </select>
-      <span style={{ color: '#8a949e' }}>· via {r.kanaalNaam ? r.kanaalNaam.toLowerCase() : 'niet vastgelegd'}</span>
+      {r.standaardtaakId
+        ? <span data-uit-standaard style={{ color: '#8a949e' }}>· uit de standaardtaken</span>
+        : <span style={{ color: '#8a949e' }}>· via {r.kanaalNaam ? r.kanaalNaam.toLowerCase() : 'niet vastgelegd'}</span>}
     </div>
   );
 }

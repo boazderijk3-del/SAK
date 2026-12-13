@@ -24,6 +24,7 @@ from .getikt import getikt
 from .meldkamer import _detail, _log, _open, sak_gebruiker
 from .opdrachten import personeel_gebruiker
 from .berichten import verstuur
+from . import werkplekken
 
 router = APIRouter()
 
@@ -48,10 +49,14 @@ PUSH_TL = {"rood": "SPOED", "oranje": "Assistentie", "ehbo": "EHBO"}
 def _teamleiders(con, plek, ik) -> list:
     """De teamleider(s) van de eigen groep; zonder groep-teamleider die van het project. Nooit jezelf."""
     rijen = con.execute(
-        "select gebruiker_id, groep_id from sak.personeel where project_id = %s and rol = 'Teamleider' and actief"
+        "select gebruiker_id, groep_id, rol from sak.personeel where project_id = %s"
+        " and rol in ('Teamleider', 'Hoofd beveiliging') and actief"
         " and gebruiker_id <> %s", (plek["project_id"], ik)).fetchall()
-    eigen = [r["gebruiker_id"] for r in rijen if plek.get("groep_id") and r["groep_id"] == plek["groep_id"]]
-    return eigen or [r["gebruiker_id"] for r in rijen]
+    # De hoofd beveiliging hoort elke spoed van zijn evenement (Boaz 13-12-2026).
+    hoofd = [r["gebruiker_id"] for r in rijen if r["rol"] == "Hoofd beveiliging"]
+    tl = [r for r in rijen if r["rol"] == "Teamleider"]
+    eigen = [r["gebruiker_id"] for r in tl if plek.get("groep_id") and r["groep_id"] == plek["groep_id"]]
+    return list(dict.fromkeys((eigen or [r["gebruiker_id"] for r in tl]) + hoofd))
 
 
 def _push_tl(wie, knop, naam, post, mid) -> None:
@@ -103,6 +108,82 @@ def _mijn(con, g) -> list[dict]:
     return [_hulp_uit(con, r) for r in rijen]
 
 
+# ---------------------------------------------------------------- alarmen voor extern
+
+def _met_alarmen(con, project, ik) -> list:
+    """Politie, handhaving, straatcoach (werkplekken.py, recht `alarmen`). Nooit jezelf."""
+    return [r["gebruiker_id"] for r in con.execute(
+        "select gebruiker_id from sak.personeel where project_id = %s and actief and rol = any(%s) and gebruiker_id <> %s",
+        (project, werkplekken.rollen_met("alarmen"), ik)).fetchall()]
+
+
+def _push_alarm(wie, post, mid) -> None:
+    """Geen naam: alleen dat er een noodknop is ingedrukt, en waar."""
+    if not wie:
+        return
+    from . import push
+    push.stuur(wie, "NOODKNOP" + (f" bij {post}" if post else ""), "Iemand van het team heeft op de noodknop gedrukt.",
+               tag=f"alarm-{mid}", soort="hulp", ttl=300)
+
+
+@router.get("/api/mobiel/alarmen")
+def alarmen(g: dict = Depends(personeel_gebruiker)):
+    """Een P2000-lijst van de noodknoppen in de evenementen waar je extern bent:
+    waar, wanneer, verdieping, open of afgehandeld. Geen naam, geen tekst."""
+    projecten = [p["project_id"] for p in g["plekken"] if werkplekken.mag(p, "alarmen")]
+    if not projecten:
+        raise HTTPException(403, {"fout": "De alarmen zijn er voor politie en handhaving."})
+    with pool().connection() as con:
+        rijen = con.execute(
+            "select m.id, m.nummer, m.voorval_tijd, m.locatie, m.status, pr.naam as project, hp.verdieping, hp.of_verdieping,"
+            " exists (select 1 from sak.opdracht o where o.melding_id = m.id and %s = any(o.toegewezen)"
+            "         and o.status not in ('Afgerond', 'Ingetrokken')) as ik_ga"
+            " from sak.melding m join ssot.project pr on pr.id = m.project_id"
+            " left join sak.hulp_positie hp on hp.melding_id = m.id"
+            " where m.project_id = any(%s) and m.soort = 'hulp-rood' and m.voorval_tijd > now() - interval '12 hours'"
+            " order by m.voorval_tijd desc limit 30", (g["id"], projecten)).fetchall()
+    uit = []
+    for r in rijen:
+        v, o = r["verdieping"], r["of_verdieping"]
+        uit.append({"id": str(r["id"]), "nummer": f"M-{r['nummer']:04d}", "tijd": r["voorval_tijd"].isoformat(),
+                    "locatie": r["locatie"], "project": r["project"],
+                    "verdieping": (f"Verdieping {v} of {o}" if v is not None and o is not None
+                                   else f"Verdieping {v}" if v is not None else None),
+                    "open": r["status"] in ("Nieuw", "In behandeling"), "ikGa": r["ik_ga"]})
+    return {"alarmen": uit}
+
+
+@router.post("/api/mobiel/alarmen/{mid}/ik-ga")
+def ik_ga(mid: uuid.UUID, g: dict = Depends(personeel_gebruiker)):
+    """Extern: "ik ga erheen". Een opdracht aan jezelf, meteen Onderweg, zodat de
+    meldkamer het onder Uitgezet naar ziet en jij ter plaatse, foto en notitie
+    kunt doorgeven zoals een beveiliger. De melding blijft van de meldkamer:
+    die pakt hem op (goud blijft goud)."""
+    projecten = [p["project_id"] for p in g["plekken"] if werkplekken.mag(p, "alarmen")]
+    if not projecten:
+        raise HTTPException(403, {"fout": "De alarmen zijn er voor politie en handhaving."})
+    with pool().connection() as con:
+        m = con.execute("select id, project_id, status from sak.melding where id = %s and soort = 'hulp-rood'"
+                        " and project_id = any(%s)", (mid, projecten)).fetchone()
+        if m is None:
+            raise HTTPException(404, {"fout": "Dit alarm bestaat niet."})
+        if m["status"] not in ("Nieuw", "In behandeling"):
+            raise HTTPException(409, {"fout": "Dit alarm is al afgehandeld."})
+        al = con.execute("select id from sak.opdracht where melding_id = %s and %s = any(toegewezen)"
+                         " and status not in ('Afgerond', 'Ingetrokken')", (mid, g["id"])).fetchone()
+        if al is None:
+            oid = uuid.uuid4()
+            titel = f"{g['naam']} gaat erheen"
+            con.execute("insert into sak.opdracht (id, melding_id, project_id, titel, toegewezen, status, tijden, ontvangen, uitgezet_door)"
+                        " values (%s, %s, %s, %s, %s, 'Onderweg',"
+                        " jsonb_build_object('Uitgezet', now(), 'Ontvangen', now(), 'Onderweg', now()),"
+                        " jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now(), 'via', 'app'), %s)",
+                        (oid, mid, m["project_id"], titel, [g["id"]], str(g["id"]), g["naam"], g["id"]))
+            _log(con, mid, g, "opdracht.uitgezet", opdracht=str(oid), titel=titel, aan=[g["naam"]], zelf=True)
+    from .opdrachten import mijn_opdrachten
+    return mijn_opdrachten(g)
+
+
 @router.get("/api/mobiel/hulp")
 def mijn_hulp(g: dict = Depends(personeel_gebruiker)):
     with pool().connection() as con:
@@ -151,8 +232,10 @@ def hulp(body: Hulp, g: dict = Depends(personeel_gebruiker)):
                 _log(con, body.id, g, "binnengekomen", knop=body.knop, via=body.via)
                 if body.knop in PUSH_TL:
                     wie = _teamleiders(con, plek, g["id"])
+                    extern = _met_alarmen(con, plek["project_id"], g["id"]) if body.knop == "rood" else []
                     con.commit()
                     _push_tl(wie, body.knop, g["naam"], plek["post"], body.id)
+                    _push_alarm(extern, plek["post"], body.id)
         return {"hulp": _mijn(con, g)}
 
 

@@ -6,13 +6,14 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { datumTijd, getiktBinnen, type Bericht, type Personeelslid, type Prio, type Samenvoeging } from './api';
 import { PRIO } from './MobielHulp';
 import { groepeer, KlaarRij, Media, MediaKiezer } from './Draad';
+import { WERKPLEKKEN, WERKPLEKNAAM, type Werkplek } from './werkplekken';
 
 type Klaar = { id: string; mime: string; naam: string };
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
 
-export type Ontvanger = { aan: 'iedereen' | 'groep' | 'persoon' | 'samen'; aanId: string | null };
+export type Ontvanger = { aan: 'iedereen' | 'groep' | 'persoon' | 'samen' | 'werkplek'; aanId: string | null; werkplek?: Werkplek | null };
 
 export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bezig, stuur, sluit, samenvoegen, splitsen }: {
   berichten: Bericht[] | null; personeel: Personeelslid[]; samen: Samenvoeging[]; fout: string | null; gezien: string; bezig: boolean;
@@ -21,7 +22,7 @@ export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bez
   samenvoegen: (groepen: string[], naam: string) => Promise<boolean>;
   splitsen: (id: string) => Promise<boolean>;
 }) {
-  const [aan, setAan] = useState('iedereen');      // 'iedereen' | 'g:<id>' | 'p:<id>' | 's:<id>'
+  const [aan, setAan] = useState('iedereen');      // 'iedereen' | 'g:<id>' | 'p:<id>' | 's:<id>' | 'w:<werkplek>'
   const [voeg, setVoeg] = useState<{ groepen: string[]; naam: string } | null>(null);
   const [prio, setPrio] = useState<Prio | null>(null);
   const [tekst, setTekst] = useState('');
@@ -33,10 +34,13 @@ export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bez
     for (const p of personeel) if (p.groepId && p.groep) m.set(p.groepId, p.groep);
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [personeel]);
+  // Werkplekken waar nu iemand van op shift is. Een bericht aan "Schoonmaak" gaat naar al hun telefoons.
+  const werkplekken = useMemo(() => WERKPLEKKEN.filter(w => personeel.some(p => p.werkplek === w)), [personeel]);
+  const metExtern = personeel.some(p => p.werkplek === 'extern');
   const inSamen = new Set(samen.flatMap(x => x.groepIds));
   // Is de gekozen samenvoeging net gesplitst (door een collega)? Dan terug naar iedereen.
   useEffect(() => { if (aan.startsWith('s:') && !samen.some(x => 's:' + x.id === aan)) setAan('iedereen'); }, [aan, samen]);
-  const ontvanger = (): Ontvanger => aan.startsWith('s:') ? { aan: 'samen', aanId: aan.slice(2) } : aan.startsWith('g:') ? { aan: 'groep', aanId: aan.slice(2) }
+  const ontvanger = (): Ontvanger => aan.startsWith('w:') ? { aan: 'werkplek', aanId: null, werkplek: aan.slice(2) as Werkplek } : aan.startsWith('s:') ? { aan: 'samen', aanId: aan.slice(2) } : aan.startsWith('g:') ? { aan: 'groep', aanId: aan.slice(2) }
     : aan.startsWith('p:') ? { aan: 'persoon', aanId: aan.slice(2) } : { aan: 'iedereen', aanId: null };
   const verzend = async () => {
     if (!tekst.trim() && !klaar.length) return;
@@ -54,7 +58,9 @@ export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bez
         <div style={{ display: 'flex', gap: 6 }}>
           <select aria-label="Aan" value={aan} onChange={e => setAan(e.target.value)}
             style={{ flex: 1, minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13 }}>
-            <option value="iedereen">Aan iedereen</option>
+            {/* Extern (politie, handhaving) krijgt "iedereen" niet: alleen wat aan hen gericht is. */}
+            <option value="iedereen">{metExtern ? 'Aan iedereen (zonder extern)' : 'Aan iedereen'}</option>
+            {werkplekken.length > 1 && <optgroup label="Werkplek">{werkplekken.map(w => <option key={w} value={'w:' + w}>{`${WERKPLEKNAAM[w]} · ${personeel.filter(p => p.werkplek === w).length}`}</option>)}</optgroup>}
             {samen.length > 0 && <optgroup label="Samengevoegd">{samen.map(x => <option key={x.id} value={'s:' + x.id}>{x.titel}</option>)}</optgroup>}
             {groepen.length > 0 && <optgroup label="Groep">{groepen.map(([id, n]) => <option key={id} value={'g:' + id}>{'Groep ' + n}</option>)}</optgroup>}
             {personeel.length > 0 && <optgroup label="Persoon">{personeel.map(p => <option key={p.id} value={'p:' + p.id}>{`${p.naam} · ${p.rol}`}</option>)}</optgroup>}

@@ -7,8 +7,12 @@
 // personeel. Alles via dezelfde API en dezelfde stroom als de grote meldkamer, dus
 // wat hier gebeurt staat daar meteen (en in het logboek, op naam).
 //
-// Bewust NIET hier: incidenten, samenvoegen, soort wijzigen, herkomst, gesprekken
-// met melders, herverdelen. Daarvoor is de grote meldkamer; de knop staat bovenaan.
+// Uitgebreid (Boaz 13-12-2026): standaardtaken (ook herhalend), soort kiezen, foto's
+// bekijken, en de link naar de publieke meldpagina. Ook voor een teamleider of de hoofd
+// beveiliging die de meldkamer is (veld.py): die ziet alleen zijn eigen evenement.
+//
+// Bewust NIET hier: incidenten, samenvoegen, herkomst, gesprekken met melders,
+// herverdelen. Daarvoor is de grote meldkamer; de knop staat bovenaan.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -24,6 +28,8 @@ import { Registreren } from './Registreren';
 import { useGeluid } from './geluid';
 import { uuid7 } from './uuid7';
 import { SakSchild } from '../onderdelen/SakSchild';
+import { useSessie } from '../sessie/sessie';
+import { Standaardtaken } from './Standaardtaken';
 
 const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -40,14 +46,17 @@ const invoer: CSSProperties = {
 };
 const kop: CSSProperties = { font: "700 15px Barlow, sans-serif", color: '#a3acb5', margin: '0 0 8px' };
 
-type Tab = 'meldingen' | 'berichten';
+type Tab = 'meldingen' | 'berichten' | 'taken';
 
 export function MeldkamerMobiel() {
   const [zoek, setZoek] = useSearchParams();
   // Zelfde keuze als de grote meldkamer: wie wisselt van scherm, ziet hetzelfde evenement.
   const keuze = zoek.get('project') ?? localStorage.getItem('sak-mk-project') ?? 'all';
   const gekozen = zoek.get('m');
-  const tab: Tab = zoek.get('tab') === 'berichten' ? 'berichten' : 'meldingen';
+  const tab: Tab = zoek.get('tab') === 'berichten' ? 'berichten' : zoek.get('tab') === 'taken' ? 'taken' : 'meldingen';
+  // Teamleider of hoofd beveiliging als meldkamer: alleen de eigen evenementen, geen "alles".
+  const { gebruiker } = useSessie();
+  const centralist = ['beheerder', 'centralist', 'meldkamer'].includes(gebruiker?.rollen.sak ?? '');
   const alles = zoek.get('filter') === 'alle';
   /** `push`: een melding openen is een stap vooruit, zodat de terugknop van de telefoon terug naar de lijst gaat. */
   const zet = (k: string, v: string | null, push = false) => setZoek(p => {
@@ -62,17 +71,23 @@ export function MeldkamerMobiel() {
   const projectId = keuze !== 'all' && !keuze.startsWith('o:') ? keuze : null;
 
   const laad = useCallback(() => {
+    if (!centralist && !projectId) return;   // wacht op de keuze van het eigen evenement
     const f = keuze === 'all' ? {} : keuze.startsWith('o:') ? { opdrachtgever: keuze.slice(2) } : { project: keuze };
     api.meldingen(f).then(l => { setLijst(l); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
-  }, [keuze]);
+  }, [keuze, centralist, projectId]);
   useEffect(laad, [laad]);
   useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); }, []);
   useEffect(() => { const t = setInterval(() => setNu(Date.now()), 30_000); return () => clearInterval(t); }, []);
   // Een onthouden keuze die er voor dit account niet (meer) is: terug naar alles.
   useEffect(() => {
-    if (!ogs || keuze === 'all') return;
+    if (!ogs) return;
+    const eerste = ogs[0]?.projecten[0]?.id;
+    // Vanuit het veld bestaat "alles" niet: kies het (eerste) eigen evenement.
+    if (!centralist && eerste && (keuze === 'all' || keuze.startsWith('o:'))) { zet('project', eerste); return; }
+    if (keuze === 'all') return;
     if (!ogs.some(o => 'o:' + o.id === keuze || o.projecten.some(p => p.id === keuze))) { localStorage.removeItem('sak-mk-project'); zet('project', null); }
-  }, [ogs, keuze]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ogs, keuze, centralist]); // eslint-disable-line react-hooks/exhaustive-deps
+  const meldpagina = ogs?.flatMap(o => o.projecten).find(p => p.id === projectId)?.pad ?? null;
 
   // Berichten (één evenement).
   const [berichten, setBerichten] = useState<Bericht[] | null>(null);
@@ -147,17 +162,30 @@ export function MeldkamerMobiel() {
             style={{ ...knop(geluid.aan && !geluid.toegestaan ? '#f2b33d' : '#2c343c'), minHeight: 36, padding: '0 8px' }}>
             <Icoon n={geluid.aan ? 'volume_up' : 'volume_off'} s={20} />
           </button>
-          <Link to={'/sak/meldkamer' + (keuze !== 'all' ? `?project=${keuze}` : '')} title="Naar de grote meldkamer"
-            style={{ ...knop(), minHeight: 36, padding: '0 8px', textDecoration: 'none' }}>
-            <Icoon n="desktop_windows" s={20} />
-          </Link>
+          {meldpagina && (
+            <a href={meldpagina} target="_blank" rel="noreferrer" title="Publieke meldpagina" aria-label="Publieke meldpagina" data-link-meldpagina
+              style={{ ...knop(), minHeight: 36, padding: '0 8px', textDecoration: 'none' }}>
+              <Icoon n="qr_code_2" s={20} />
+            </a>
+          )}
+          {centralist ? (
+            <Link to={'/sak/meldkamer' + (keuze !== 'all' ? `?project=${keuze}` : '')} title="Naar de grote meldkamer"
+              style={{ ...knop(), minHeight: 36, padding: '0 8px', textDecoration: 'none' }}>
+              <Icoon n="desktop_windows" s={20} />
+            </Link>
+          ) : (
+            <Link to="/sak/mobiel" title="Terug naar je eigen app" aria-label="Terug naar je eigen app"
+              style={{ ...knop(), minHeight: 36, padding: '0 8px', textDecoration: 'none' }}>
+              <Icoon n="badge" s={20} />
+            </Link>
+          )}
         </div>
         <select value={keuze} aria-label="Project"
           onChange={e => { localStorage.setItem('sak-mk-project', e.target.value); setMelden(null); setZoek(p => { const n = new URLSearchParams(p); n.set('project', e.target.value); n.delete('m'); return n; }, { replace: true }); }}
           style={{ ...invoer, padding: '8px 10px', fontSize: 15 }}>
-          <option value="all">Alle opdrachtgevers</option>
+          {centralist && <option value="all">Alle opdrachtgevers</option>}
           {ogs?.map(o => [
-            <option key={o.id} value={'o:' + o.id}>{o.naam + ' · alles'}</option>,
+            ...(centralist ? [<option key={o.id} value={'o:' + o.id}>{o.naam + ' · alles'}</option>] : []),
             ...o.projecten.map(p => <option key={p.id} value={p.id}>{'— ' + p.naam}</option>),
           ])}
         </select>
@@ -228,6 +256,13 @@ export function MeldkamerMobiel() {
               )}
               {rijen.map(m => <MeldingRij key={m.id} m={m} nu={nu} kies={() => zet('m', m.id, true)} />)}
             </div>
+          ) : tab === 'taken' ? (
+            <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <h2 style={{ ...kop, margin: 0 }}>Standaardtaken</h2>
+              {projectId
+                ? <StandaardMobiel projectId={projectId} gezet={id => { laad(); setZoek(p => { const x = new URLSearchParams(p); x.delete('tab'); x.set('m', id); return x; }); }} />
+                : <div style={{ color: '#8a949e', fontSize: 14 }}>Kies eerst één evenement bovenaan.</div>}
+            </div>
           ) : (
             <MobielBerichten projectId={projectId} berichten={berichten} fout={berFout} personeel={personeel ?? []} gezien={gezien}
               klaar={b => setBerichten(b)} />
@@ -235,9 +270,9 @@ export function MeldkamerMobiel() {
       </main>
 
       {/* Onderbalk: twee tabbladen en snel melden. */}
-      <nav aria-label="Meldkamer mobiel" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 6, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', background: '#0d1013', borderTop: '1px solid #232a31', paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        {([['meldingen', 'notifications', 'Meldingen', openN, '#f2d64b'], ['berichten', 'forum', 'Berichten', ongelezen, '#f2b33d']] as const).map(([t, ic, label, n, kl]) => (
-          <button key={t} onClick={() => setZoek(p => { const x = new URLSearchParams(p); if (t === 'berichten') x.set('tab', t); else x.delete('tab'); x.delete('m'); return x; }, { replace: true })}
+      <nav aria-label="Meldkamer mobiel" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 6, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', background: '#0d1013', borderTop: '1px solid #232a31', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        {([['meldingen', 'notifications', 'Meldingen', openN, '#f2d64b'], ['berichten', 'forum', 'Berichten', ongelezen, '#f2b33d'], ['taken', 'event_repeat', 'Standaard', 0, '#f2b33d']] as const).map(([t, ic, label, n, kl]) => (
+          <button key={t} onClick={() => setZoek(p => { const x = new URLSearchParams(p); if (t !== 'meldingen') x.set('tab', t); else x.delete('tab'); x.delete('m'); return x; }, { replace: true })}
             aria-current={tab === t ? 'page' : undefined}
             style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minHeight: 58, border: 0, borderRadius: 0, borderTop: `2px solid ${tab === t ? '#f2b33d' : 'transparent'}`, background: 'transparent', color: tab === t ? '#f2b33d' : '#c3cad1', cursor: 'pointer', fontSize: 12, justifyContent: 'center' }}>
             <Icoon n={ic} s={24} />{label}
@@ -277,12 +312,47 @@ function MeldingRij({ m, nu, kies }: { m: Melding; nu: number; kies: () => void 
   );
 }
 
+/** Standaardtaken op de telefoon: dezelfde lijst als de grote meldkamer, duimvriendelijk. */
+function StandaardMobiel({ projectId, gezet }: { projectId: string; gezet: (id: string) => void }) {
+  const [plekken, setPlekken] = useState<string[]>([]);
+  useEffect(() => { api.dashboard(projectId).then(d => setPlekken(d.plekken)).catch(() => {}); }, [projectId]);
+  return <Standaardtaken project={projectId} plekken={plekken} groot gezet={gezet} />;
+}
+
 function Blok({ titel, children, extra }: { titel: string; children: ReactNode; extra?: ReactNode }) {
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 12px', borderTop: '1px solid #232a31' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><h2 style={{ ...kop, flex: 1, margin: 0 }}>{titel}</h2>{extra}</div>
       {children}
     </section>
+  );
+}
+
+/** Soort van de melding (audit punt 4). Geen soort = goud: daar moet een mens naar kijken. */
+function SoortKiezen({ r, bezig, doe }: { r: MeldingDetail; bezig: boolean; doe: (f: () => Promise<MeldingDetail>) => Promise<boolean> }) {
+  const [soorten, setSoorten] = useState<{ sleutel: string; naam: string; icoon: string }[] | null>(null);
+  const [open, setOpen] = useState(false);
+  if (r.type === 'Taak' || (r.soort ?? '').startsWith('hulp-')) return null;
+  const toon = () => { setOpen(!open); if (!soorten) api.soorten(r.id).then(setSoorten).catch(() => setSoorten([])); };
+  return (
+    <div data-soort style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <button onClick={toon} aria-expanded={open}
+        style={{ ...knop(r.categorieNaam ? '#2c343c' : '#f2b33d'), justifyContent: 'flex-start' }}>
+        <Icoon n="sell" s={18} />{r.categorieNaam ? `Soort: ${r.categorieNaam}` : 'Nog geen soort: kies er een'}
+      </button>
+      {open && (
+        <div role="group" aria-label="Soort kiezen" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {soorten === null && <span style={{ color: '#8a949e', fontSize: 14 }}>Laden…</span>}
+          {soorten?.map(x => (
+            <button key={x.sleutel} disabled={bezig} aria-pressed={r.categorie === x.sleutel}
+              onClick={async () => { if (await doe(() => api.soortZetten(r.id, x.sleutel))) setOpen(false); }}
+              style={{ ...knop(r.categorie === x.sleutel ? '#e6e9ec' : '#2c343c', r.categorie === x.sleutel), fontSize: 14 }}>
+              <Icoon n={x.icoon} s={16} />{x.naam}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -370,7 +440,17 @@ function MobielDetail({ id, ververs, opGewijzigd, terug }: { id: string; ververs
           </div>
         )}
         {r.tekst && <div style={{ fontSize: 16, lineHeight: 1.45 }}>{r.tekst}</div>}
-        {r.fotoIds.length > 0 && <div style={{ fontSize: 13, color: '#8a949e' }}>{r.fotoIds.length} foto('s): te zien op de grote meldkamer.</div>}
+        {r.fotoIds.length > 0 && (
+          <div data-fotos style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 6 }}>
+            {r.fotoIds.map(f => (
+              <a key={f} href={`/api/sak/meldingen/${r.id}/fotos/${f}`} target="_blank" rel="noreferrer" aria-label="Foto groot openen">
+                <img src={`/api/sak/meldingen/${r.id}/fotos/${f}`} alt="Foto bij de melding" loading="lazy"
+                  style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', display: 'block', border: '1px solid #232a31' }} />
+              </a>
+            ))}
+          </div>
+        )}
+        <SoortKiezen r={r} bezig={bezig} doe={doe} />
         {r.status === 'Opgelost' && r.opgelost && (
           <div style={{ padding: '8px 10px', border: '1px solid #4fd18b', background: 'rgba(79,209,139,.07)', fontSize: 14 }}>
             {r.opgelost.via === 'medewerker' ? 'Afgerond door' : 'Opgelost door'} {r.opgelost.naam} om {wanneer(r.opgelost.tijd)}

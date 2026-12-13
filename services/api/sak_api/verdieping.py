@@ -155,7 +155,7 @@ def positie_uit(r: dict | None) -> dict | None:
                "tijd": iso(r.get("gps_gemeten"))}
     return {"verdieping": v, "of": o, "tekst": tekst, "naam": naam(v), "uitleg": r.get("uitleg") or "",
             "gemeten": iso(r.get("gemeten")), "herkomst": r.get("herkomst") or {},
-            # Oude rijen (vóór 030) hebben geen kolom: die bestonden alleen met de verdieping aan.
+            # Oude rijen (vóór 033) hebben geen kolom: die bestonden alleen met de verdieping aan.
             "verdiepingAan": r.get("verdieping_aan", True) is not False,
             "gps": gps, "gpsUitleg": r.get("gps_uitleg"), "bron": r.get("bron") or "app"}
 

@@ -27,6 +27,9 @@ import { plekBijHulp } from './sensoren';
 import { LocatieKnop } from './MobielPlek';
 import { NoodknopKaart } from './MobielNoodknop';
 import { SakSchild } from '../onderdelen/SakSchild';
+import type { Rechten } from './werkplekken';
+import { Alarmen } from './MobielAlarmen';
+import { MobielAfgehandeld, Snelkoppelingen, useToestelStand } from './MobielLeiding';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -50,12 +53,13 @@ export function Mobiel() {
   const [geenToegang, setGeenToegang] = useState(false);
   const [spullen, setSpullen] = useState<MijnDing[] | null>(null);
   const [kapot, setKapot] = useState<{ id: string; tekst: string; opdracht: string } | null>(null);
-  const [taak, setTaak] = useState<{ titel: string; locatie: string; aan: string[] } | null>(null);
+  const [taak, setTaak] = useState<{ titel: string; locatie: string; aan: string[]; standaardtaakId?: string | null } | null>(null);
+  const [standaard, setStandaard] = useState<{ id: string; titel: string; locatie: string }[]>([]);
   const [verdeel, setVerdeel] = useState<{ id: string; aan: string[] } | null>(null);
   const [vraag, setVraag] = useState<{ id: string; status: OpdrachtStatus | null; reden: string } | null>(null);
   const [bezig, setBezig] = useState(false);
   const [nu, setNu] = useState(Date.now());
-  const [tab, setTab] = useState<'taken' | 'ber' | 'inc' | 'deur'>('taken');
+  const [tab, setTab] = useState<'taken' | 'ber' | 'inc' | 'deur' | 'af'>('taken');
   const [uitvragen, setUitvragen] = useState<Uitvraag[] | null>(null);
   const [ververs, setVervers] = useState(0);
   const [hulp, setHulp] = useState<Hulpvraag[] | null>(null);
@@ -77,6 +81,8 @@ export function Mobiel() {
   useEffect(() => { if (stand) bewaar<MijnStand>('stand')(stand); }, [stand]);
   useEffect(() => { if (berichten) bewaar<Bericht[]>('berichten')(berichten); }, [berichten]);
   const wacht = useWachtrij(laad);
+  // Het puntje in Beheer: staan meldingen en locatie aan op deze telefoon?
+  useToestelStand(ik !== null && ik.plekken.length > 0);
   const verd = useVerdieping();
   // Seintjes komen in vlagen (de centralist zet vijf opdrachten uit): bundel ze
   // 300 ms en haal alleen op wat veranderde. Met 80 telefoons scheelt dat
@@ -202,14 +208,20 @@ export function Mobiel() {
     finally { setBezig(false); }
   }
 
-  // Incidenten alleen voor teamleider en EHBO (de server bepaalt wat ze zien); de deur voor iedereen met een rol.
-  const magInc = (ik?.plekken ?? []).some(p => p.rol === 'Teamleider' || p.rol === 'EHBO');
+  // Incidenten alleen voor teamleider en EHBO (de server bepaalt wat ze zien). De deur en de lijst met
+  // gevonden voorwerpen per werkplek (werkplekken.py): schoonmaak of stroom ziet geen deurlijst.
+  const leiding = (ik?.plekken ?? []).some(p => p.rol === 'Teamleider' || p.rol === 'Hoofd beveiliging');
+  const magInc = leiding || (ik?.plekken ?? []).some(p => p.rol === 'EHBO');
+  const recht = (r: keyof Rechten) => (ik?.plekken ?? []).some(p => p.rol && (p.rechten ? !!p.rechten[r] : r !== 'alarmen'));
+  const magDeur = recht('deur');
   const openVerslag = (uitvragen ?? []).filter(u => !u.antwoord).length;
-  const tabs: ['taken' | 'ber' | 'inc' | 'deur', string, string, number][] = [
+  const tabs: ['taken' | 'ber' | 'inc' | 'deur' | 'af', string, string, number][] = [
     ['taken', 'task_alt', 'Taken', (stand?.opdrachten.length ?? 0) + (stand?.nietBevestigd.length ?? 0) + openVerslag],
     ['ber', 'forum', 'Berichten', aantalOngelezen],
     ...(magInc ? [['inc', 'folder_shared', 'Incidenten', 0] as ['inc', string, string, number]] : []),
-    ['deur', 'door_front', 'Deur', 0],
+    ...(magDeur ? [['deur', 'door_front', 'Deur', 0] as ['deur', string, string, number]] : []),
+    // Teamleider en hoofd beveiliging: afgehandelde meldingen met notities (Boaz 13-12-2026).
+    ...(leiding ? [['af', 'fact_check', 'Afgehandeld', 0] as ['af', string, string, number]] : []),
   ];
 
   if (geenToegang || wachtOpRol) {
@@ -310,9 +322,13 @@ export function Mobiel() {
             <MobielBerichten berichten={berichten} ikId={ik?.id ?? null} gezien={gezien} bezig={bezig} stuur={stuur} positie={plek?.post ?? ''} />
           ) : tab === 'inc' ? (
             <MobielIncidenten team={stand?.team ?? null} ikId={ik?.id ?? null} ververs={ververs} />
-          ) : tab === 'deur' ? (
+          ) : tab === 'af' && leiding ? (
+            <MobielAfgehandeld ververs={ververs} />
+          ) : tab === 'deur' && magDeur ? (
             <><Teller positie={plek?.post ?? ''} verstuur={wacht.verstuur} /><Deur /></>
           ) : <>
+          {recht('alarmen') && <Alarmen signaal={hulp} ververs={laad} />}
+          <Snelkoppelingen plek={plek} />
           <ShiftKaart verstuur={wacht.verstuur} ververs={ververs} />
           {aantalOngelezen > 0 && (
             <button onClick={() => setTab('ber')} data-nieuwbericht
@@ -339,7 +355,7 @@ export function Mobiel() {
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <span style={{ ...kop, flex: 1 }}>Mijn team{plek?.groep ? ` · ${plek.groep}` : ''}</span>
                 {!taak && (
-                  <button onClick={() => setTaak({ titel: '', locatie: '', aan: [] })}
+                  <button onClick={() => { setTaak({ titel: '', locatie: '', aan: [] }); mobiel.standaardtaken().then(setStandaard).catch(() => {}); }}
                     style={{ minHeight: 40, border: '1px solid #f2b33d', background: 'transparent', color: '#f2b33d', padding: '0 12px', cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
                     + Taak uitzetten
                   </button>
@@ -348,11 +364,22 @@ export function Mobiel() {
               {taak && (
                 <form aria-label="Taak uitzetten" onSubmit={async e => {
                   e.preventDefault();
-                  await doe(() => mobiel.taak({ id: uuid7(), meldingId: uuid7(), titel: taak.titel, locatie: taak.locatie, toegewezen: taak.aan }));
+                  await doe(() => mobiel.taak({ id: uuid7(), meldingId: uuid7(), titel: taak.titel, locatie: taak.locatie, toegewezen: taak.aan, standaardtaakId: taak.standaardtaakId ?? null }));
                   setTaak(null);
                 }} style={{ border: '1px dashed #f2b33d', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {standaard.length > 0 && (
+                    <div role="group" aria-label="Standaardtaken" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {standaard.map(s => (
+                        <button type="button" key={s.id} aria-pressed={taak.standaardtaakId === s.id}
+                          onClick={() => setTaak({ ...taak, titel: s.titel, locatie: s.locatie, standaardtaakId: s.id })}
+                          style={{ minHeight: 40, padding: '0 10px', border: `1px solid ${taak.standaardtaakId === s.id ? '#e6e9ec' : '#2c343c'}`, background: taak.standaardtaakId === s.id ? '#232a31' : 'transparent', color: '#e6e9ec', cursor: 'pointer', fontSize: 14 }}>
+                          {s.titel}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <input aria-label="Taak" placeholder="Wat moet er gebeuren?" value={taak.titel} maxLength={200}
-                    onChange={e => setTaak({ ...taak, titel: e.target.value })}
+                    onChange={e => setTaak({ ...taak, titel: e.target.value, standaardtaakId: null })}
                     style={{ width: '100%', minWidth: 0, minHeight: 48, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '0 10px', fontSize: 16 }} />
                   <input aria-label="Waar" placeholder="Waar? (optioneel)" value={taak.locatie} maxLength={200}
                     onChange={e => setTaak({ ...taak, locatie: e.target.value })}
@@ -558,8 +585,8 @@ export function Mobiel() {
               <div className="sak-kaart" style={{ padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' }}>Geen acties voor jou. Blijf op je post.</div>
             )}
           </>}
-          <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />
-          <GevondenLijst />
+          {recht('gevonden_toevoegen') && <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />}
+          {recht('gevonden') && <GevondenLijst />}
           </>}
         </main>
 
