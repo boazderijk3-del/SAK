@@ -65,6 +65,9 @@ class Hulp(BaseModel):
     knop: Literal["rood", "oranje", "groen", "sanitair", "ehbo"]
     reden: Literal["Pauze", "WC", "Eten"] | None = None
     tekst: str = Field(default="", max_length=500)
+    # Langs welke weg: de knop in de app, of de Bluetooth-noodknop (Boaz 13-12-2026). Staat als
+    # kanaal bij de melding, zodat de meldkamer (en later een overheidsaccount) het ziet.
+    via: Literal["app", "noodknop"] = "app"
 
 
 def _plek(g) -> dict:
@@ -109,6 +112,8 @@ def mijn_hulp(g: dict = Depends(personeel_gebruiker)):
 @router.post("/api/mobiel/hulp")
 def hulp(body: Hulp, g: dict = Depends(personeel_gebruiker)):
     plek = _plek(g)
+    if body.via == "noodknop" and body.knop == "sanitair":
+        raise HTTPException(422, {"fout": "Sanitair gaat niet via de noodknop."})
     if body.knop == "sanitair" and not body.reden:
         raise HTTPException(422, {"fout": "Kies pauze, wc of eten."})
     soort = f"hulp-{body.knop}"
@@ -137,13 +142,13 @@ def hulp(body: Hulp, g: dict = Depends(personeel_gebruiker)):
             nieuw = con.execute(
                 "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
                 " type, prioriteit, locatie, tekst, categorie, kanaal)"
-                " values (%s, %s, %s, coalesce(%s, now()), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s, 'app')"
+                " values (%s, %s, %s, coalesce(%s, now()), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s, %s)"
                 " on conflict (id) do nothing returning id",
                 # voorval_tijd = de tik op de knop, ook als hij minuten in de wachtrij stond.
                 (body.id, p["opdrachtgever_id"], plek["project_id"], getikt(), soort, g["id"], type_, prio,
-                 plek["post"] or "", tekst, categorie)).fetchone()
+                 plek["post"] or "", tekst, categorie, body.via)).fetchone()
             if nieuw:
-                _log(con, body.id, g, "binnengekomen", knop=body.knop)
+                _log(con, body.id, g, "binnengekomen", knop=body.knop, via=body.via)
                 if body.knop in PUSH_TL:
                     wie = _teamleiders(con, plek, g["id"])
                     con.commit()

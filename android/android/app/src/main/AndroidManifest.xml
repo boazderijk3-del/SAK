@@ -24,6 +24,12 @@
 
         </activity>
 
+        <!-- Bluetooth-noodknop (docs/noodknop.md): luistert ook met het scherm uit. -->
+        <service
+            android:name=".NoodknopDienst"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|location" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -40,4 +46,20 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Foto bij een verslag: het fotoveld van de webpagina opent de camera. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- GPS bij een hulpknop: alleen op het moment van de druk, nooit tussendoor. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Bluetooth-noodknop: luisteren naar de knop. Geen neverForLocation: de knop is een baken. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

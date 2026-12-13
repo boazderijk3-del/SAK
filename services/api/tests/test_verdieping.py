@@ -256,3 +256,64 @@ def test_andere_referentietelefoon_na_het_ijken_vraagt_opnieuw_ijken(pand):
     assert p["verdieping"] is None and "opnieuw ijken" in p["uitleg"]
     # De oude referentie telt niet meer mee, ook niet als hij nog meet.
     assert o["tl"].post("/api/mobiel/luchtdruk/referentie", json={"hpa": 1013.0}).status_code == 403
+
+
+# ---------------------------------------------------------------- GPS (Boaz 13-12-2026)
+
+GPS = {"lat": 52.15812, "lng": 4.48536, "nauwkeurigheid": 12.0, "tijd": "2026-12-13T21:14:03+01:00"}
+
+
+def test_gps_gaat_mee_ook_als_de_verdieping_uit_staat(pand):
+    o, pid = pand, pand["pid"]
+    _aan(o, pid, aan=False)
+    mid = _hulp(o)
+    r = o["jan"].post(f"/api/mobiel/hulp/{mid}/positie", json={"hpa": 1013.0, "gps": GPS, "bron": "browser"})
+    assert r.status_code == 200, r.text
+    p = _melding(o, mid)["positie"]
+    assert p["gps"]["lat"] == GPS["lat"] and p["gps"]["nauwkeurigheid"] == 12.0
+    assert p["verdiepingAan"] is False and p["bron"] == "browser"
+    # Zonder referentie zegt een luchtdruk niets: niet bewaard.
+    from sak_api.db import pool
+    with pool().connection() as con:
+        assert con.execute("select hpa from sak.hulp_positie where melding_id = %s", (mid,)).fetchone()["hpa"] is None
+    log = next(l for l in _melding(o, mid)["logboek"] if l["actie"] == "positie.bepaald")
+    assert log["details"]["gps"]["lng"] == GPS["lng"]
+
+
+def test_gps_en_verdieping_samen(pand):
+    o, pid = pand, pand["pid"]
+    o["tl"].post("/api/mobiel/luchtdruk/referentie", json={"hpa": 1013.0})
+    _ijk_briefing(o, pid)
+    mid = _hulp(o)
+    o["jan"].post(f"/api/mobiel/hulp/{mid}/positie", json={"hpa": druk(1013.0, 2), "gps": GPS})
+    p = _melding(o, mid)["positie"]
+    assert p["verdieping"] == 2 and p["verdiepingAan"] is True and p["gps"]["lat"] == GPS["lat"]
+
+
+def test_geen_gps_is_een_antwoord_met_reden(pand):
+    o, pid = pand, pand["pid"]
+    _aan(o, pid, aan=False)
+    mid = _hulp(o)
+    o["jan"].post(f"/api/mobiel/hulp/{mid}/positie", json={"gpsFout": "geen-toestemming"})
+    p = _melding(o, mid)["positie"]
+    assert p["gps"] is None and "locatie staat op de telefoon niet aan" in p["gpsUitleg"]
+
+
+def test_gps_half_of_buiten_bereik_wordt_geweigerd(pand):
+    o = pand
+    mid = _hulp(o)
+    slecht = {**GPS, "lat": 123.0}
+    assert o["jan"].post(f"/api/mobiel/hulp/{mid}/positie", json={"gps": slecht}).status_code == 422
+
+
+def test_noodknop_staat_als_kanaal_bij_de_melding(pand):
+    o = pand
+    r = o["jan"].post("/api/mobiel/hulp", json={"id": str(uuid.uuid4()), "knop": "ehbo", "via": "noodknop"})
+    assert r.status_code == 200, r.text
+    mid = next(h["id"] for h in r.json()["hulp"] if h["knop"] == "ehbo")
+    m = _melding(o, mid)
+    assert m["kanaal"] == "noodknop" and m["kanaalNaam"] == "Noodknop (Bluetooth)"
+    assert next(l for l in m["logboek"] if l["actie"] == "binnengekomen")["details"]["via"] == "noodknop"
+    # Sanitair vraagt een keuze (pauze, wc, eten): niet via de noodknop.
+    r = o["jan"].post("/api/mobiel/hulp", json={"id": str(uuid.uuid4()), "knop": "sanitair", "reden": "WC", "via": "noodknop"})
+    assert r.status_code == 422
