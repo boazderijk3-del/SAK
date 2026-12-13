@@ -23,6 +23,7 @@ import { snelKeuzes, TSC, VOLGORDE } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { useGeluid } from './geluid';
 import { uuid7 } from './uuid7';
+import { SakSchild } from '../onderdelen/SakSchild';
 
 const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -133,6 +134,7 @@ export function MeldkamerMobiel() {
       <header style={{ position: 'sticky', top: 0, zIndex: 5, background: '#0d1013', borderBottom: '1px solid #232a31', padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <a href="/" title="Wissel van programma" style={{ display: 'flex', alignItems: 'baseline', gap: 6, color: 'inherit', textDecoration: 'none', minWidth: 0 }}>
+            <SakSchild h={20} />
             <span style={{ font: "700 19px 'JetBrains Mono',monospace", color: '#f2b33d', letterSpacing: '.06em' }}>SAK</span>
             <span style={{ font: "600 12px 'Barlow Condensed',sans-serif", letterSpacing: '.14em', textTransform: 'uppercase', color: '#8a949e', whiteSpace: 'nowrap' }}>Meldkamer mobiel</span>
           </a>

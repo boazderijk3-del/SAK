@@ -23,6 +23,7 @@ import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielE
 import { mobielInc, type Uitvraag } from './incident-api';
 import { useWachtrij } from './wachtrij';
 import { ReferentieBalk, useVerdieping } from './MobielVerdieping';
+import { SakSchild } from '../onderdelen/SakSchild';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -236,7 +237,10 @@ export function Mobiel() {
     <div style={{ height: '100vh', display: 'flex', justifyContent: 'center', background: '#050607', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif' }}>
       <div style={{ position: 'relative', width: '100%', maxWidth: 440, height: '100%', display: 'flex', flexDirection: 'column', background: '#0a0c0e', borderLeft: '1px solid #161b20', borderRight: '1px solid #161b20' }}>
         <header style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderBottom: '1px solid #232a31', background: '#0d1013', flex: 'none' }}>
-          <span style={{ font: "700 18px 'JetBrains Mono',monospace", color: '#f2b33d' }}>SAK</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 'none' }}>
+            <SakSchild h={22} />
+            <span style={{ font: "700 18px 'JetBrains Mono',monospace", color: '#f2b33d' }}>SAK</span>
+          </span>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {ik?.naam ?? gebruiker?.naam}{plek?.rol ? ` · ${plek.rol}` : ''}

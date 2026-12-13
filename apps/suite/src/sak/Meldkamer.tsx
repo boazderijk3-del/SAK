@@ -20,6 +20,7 @@ import { GesprekBlok, GesprekkenPaneel } from './Gesprek';
 
 import { uuid7 } from './uuid7';
 import { useGeluid } from './geluid';
+import { SakSchild } from '../onderdelen/SakSchild';
 
 export const MEDISCH = '#5cc8ff';
 // Taken (komen met uitzetten) worden grijs: #8a949e.
@@ -271,6 +272,7 @@ export function Meldkamer() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif' }}>
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', minHeight: 52, flex: 'none', padding: '8px 14px', borderBottom: '1px solid #232a31', background: '#0d1013', position: 'relative', zIndex: 5 }}>
         <a href="/" title="Wissel van programma" style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 6px', margin: '-4px -6px', color: 'inherit', textDecoration: 'none' }}>
+          <SakSchild h={22} />
           <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: '#f2b33d', letterSpacing: '.06em' }}>SAK</span>
           <span style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: '#8a949e' }}>Meldkamer</span>
           <Icoon n="expand_more" s={18} st={{ color: '#8a949e', alignSelf: 'center' }} />
