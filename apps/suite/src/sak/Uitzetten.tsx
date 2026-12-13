@@ -28,13 +28,13 @@ export function snelKeuzes(r: MeldingDetail, team: Personeelslid[] | null): Snel
   if (r.locatie) voeg(`Op ${r.locatie}`, team.filter(p => p.post && p.post === r.locatie));
   const melder = team.find(p => p.id === r.doorId);
   if (r.soort.startsWith('hulp-')) {
-    const tl = team.filter(p => p.rol === 'Teamleider' && (!melder?.groepId || p.groepId === melder.groepId));
+    const tl = team.filter(p => (p.rol === 'Teamleider' && (!melder?.groepId || p.groepId === melder.groepId)) || p.rol === 'Hoofd beveiliging');
     voeg(melder?.groep ? `Teamleider ${melder.groep}` : 'Teamleider', tl);
   }
   if (r.type === 'Onwel' || r.soort === 'hulp-ehbo' || r.categorie === 'ehbo') voeg('EHBO', team.filter(p => p.rol === 'EHBO'));
   const al = new Set(uit.flatMap(u => u.ids));
   // Vrij: alleen beveiliging. Schoonmaak of stroom krijg je via hun eigen groepknop, niet als gok.
-  for (const p of team.filter(p => p.status === 'Vrij' && p.werkplek === 'beveiliging' && p.rol !== 'Teamleider' && !al.has(p.id))) {
+  for (const p of team.filter(p => p.status === 'Vrij' && p.werkplek === 'beveiliging' && p.rol !== 'Teamleider' && p.rol !== 'Hoofd beveiliging' && !al.has(p.id))) {
     if (uit.length >= 4) break;
     voeg('Vrij', [p]);
   }
@@ -43,7 +43,7 @@ export function snelKeuzes(r: MeldingDetail, team: Personeelslid[] | null): Snel
 
 export const VOLGORDE: OpdrachtStatus[] = ['Uitgezet', 'Ontvangen', 'Onderweg', 'Ter plaatse', 'Afgerond'];
 // Blauw blijft medisch (Boaz, 08-12-2026): alleen EHBO is blauw.
-const ROLKLEUR: Record<string, string> = { Teamleider: '#f2b33d', EHBO: '#5cc8ff' };
+const ROLKLEUR: Record<string, string> = { Teamleider: '#f2b33d', 'Hoofd beveiliging': '#f2b33d', EHBO: '#5cc8ff' };
 
 const chip = (on: boolean, col = '#f2b33d'): CSSProperties => ({
   border: `1px solid ${on ? col : '#2c343c'}`, background: on ? col : 'transparent', color: on ? '#0a0c0e' : '#c3cad1',

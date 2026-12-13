@@ -1,3 +1,4 @@
+import { uuid7 } from './uuid7';
 import type { Werkplek } from './werkplekken';
 import { kijkVersie } from '../versie';
 // Gegevenslaag van de meldkamer. Ophalen en tonen zijn gescheiden
@@ -16,6 +17,8 @@ export type Melding = {
   categorieNaam?: string | null; kanaal?: string | null; kanaalNaam?: string | null;
   /** Samenvoegen (audit punt 3): hoe vaak gemeld (zichzelf + erbij), en waar hij bij hoort. */
   aantal?: number; hoortBij?: { id: string; nummer: string } | null;
+  /** Uit een standaardtaak (standaardtaken.py). */
+  standaardtaakId?: string | null;
   inBehandeling: { naam: string; tijd: string } | null;
   opgelost: { naam: string; tijd: string; notitie: string; via?: 'medewerker' } | null;
   afgewezen: { naam: string; tijd: string } | null;
@@ -92,12 +95,22 @@ export type BeheerPersoon = {
   positieId: string | null; positie: string; groepId: string | null; groep: string | null;
   stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
   ingetrokken: { naam: string; tijd: string; reden: string } | null; aangemeld: string; laatstGescand: string | null; laatstVerbonden: string | null; online: boolean;
+  /** Het puntje (Boaz 13-12-2026): meldingen = er is een push-abonnement; locatie zegt de telefoon zelf. */
+  meldingen: 'aan' | 'uit' | 'geweigerd'; locatie: 'aan' | 'uit' | 'geweigerd' | 'onbekend';
 };
+/** Klaargezet werk (standaardtaken.py). Met elkeMin komt hij vanzelf terug als herhalen aan staat. */
+export type Standaardtaak = {
+  id: string; projectId: string; titel: string; locatie: string; tekst: string; prioriteit: Prio;
+  elkeMin: number | null; van: string | null; tot: string | null; herhalen: boolean; volgende: string | null;
+  laatst: { id: string; nummer: string; tijd: string; status: string } | null;
+};
+export type StandaardInvoer = { titel: string; locatie: string; tekst: string; prioriteit: Prio; elkeMin: number | null; van: string | null; tot: string | null };
 export type Positie = { id: string; naam: string; soort: 'Post' | 'Ruimte' };
 export type Groep = { id: string; naam: string; leden: number; teamleiders: string[] };
 export type Beheer = {
   project: { id: string; naam: string; opdrachtgever: string };
-  ik: { id: string; rol: 'beheerder' | 'centralist' };
+  /** hoofd beveiliging: indelen en intrekken; service: alleen in-/uitchecken (veld.py). */
+  ik: { id: string; rol: 'beheerder' | 'centralist' | 'hoofd beveiliging' | 'teamleider' | 'service' };
   toegang: { code: string; open: boolean } | null;
   rollen: string[]; personeel: BeheerPersoon[]; posities: Positie[]; groepen: Groep[];
   /** De rollen gebundeld per werkplek, in de volgorde van de keuzelijst. */
@@ -125,6 +138,16 @@ async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  standaardtaken: (project: string) => vraag<{ taken: Standaardtaak[] }>(`/api/sak/standaardtaken?project=${project}`).then(d => d.taken),
+  standaardNieuw: (project: string, t: StandaardInvoer) =>
+    vraag<{ taken: Standaardtaak[] }>('/api/sak/standaardtaken', post({ id: uuid7(), project, ...t })).then(d => d.taken),
+  standaardWijzig: (id: string, t: StandaardInvoer) =>
+    vraag<{ taken: Standaardtaak[] }>(`/api/sak/standaardtaken/${id}`, { method: 'PUT', body: JSON.stringify(t) }).then(d => d.taken),
+  standaardWeg: (id: string) => vraag<{ taken: Standaardtaak[] }>(`/api/sak/standaardtaken/${id}`, { method: 'DELETE' }).then(d => d.taken),
+  standaardHerhalen: (id: string, aan: boolean) =>
+    vraag<{ taken: Standaardtaak[] }>(`/api/sak/standaardtaken/${id}/herhalen`, post({ aan })).then(d => d.taken),
+  standaardZetten: (id: string, meldingId: string, toegewezen: string[] = []) =>
+    vraag<MeldingDetail>(`/api/sak/standaardtaken/${id}/zetten`, post({ meldingId, toegewezen })),
   projecten: () => vraag<{ opdrachtgevers: Opdrachtgever[] }>('/api/sak/projecten').then(d => d.opdrachtgevers),
   meldingen: (filter: { project?: string; opdrachtgever?: string }) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);
@@ -199,6 +222,9 @@ export type Berichtenstand = { berichten: Bericht[]; samenvoegingen: Samenvoegin
 const B = (pid: string) => `/api/sak/beheer/${pid}`;
 const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
 export const beheer = {
+  veld: (pid: string) => vraag<{ teamleiders: boolean; gewijzigd: string | null; door: string | null }>(`${B(pid)}/veldmeldkamer`),
+  veldZetten: (pid: string, teamleiders: boolean) =>
+    vraag<{ teamleiders: boolean; gewijzigd: string | null; door: string | null }>(`${B(pid)}/veldmeldkamer`, { method: 'PUT', body: JSON.stringify({ teamleiders }) }),
   overzicht: (pid: string) => vraag<Beheer>(B(pid)),
   toegang: (pid: string, b: { open?: boolean; nieuweCode?: boolean }) => vraag<{ code: string; open: boolean }>(`${B(pid)}/toegang`, post(b)),
   qrAdres: (pid: string, code: string) => `${B(pid)}/qr.svg?c=${code}`,
