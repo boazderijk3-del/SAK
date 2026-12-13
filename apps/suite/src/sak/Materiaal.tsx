@@ -33,15 +33,19 @@ export function Materiaal() {
   const [actie, setActie] = useState<Actie | null>(null);
   const [nieuw, setNieuw] = useState({ soort: 'Portofoon', codes: '' });
   const [groep, setGroep] = useState('');
+  // Service medewerker (veld.py): uitgeven, innemen en kapot melden; niet toevoegen of afmelden.
+  const [rol, setRol] = useState<string | null>(null);
+  const beperkt = rol === 'service' || rol === 'hoofd beveiliging';
 
   const projecten = useMemo(() => ogs?.flatMap(o => o.projecten.map(p => ({ ...p, og: o.naam }))) ?? [], [ogs]);
   const pid = zoek.get('project') ?? projecten[0]?.id ?? null;
 
   useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); }, []);
   const laad = useCallback(() => {
+    if (!pid && !ogs) return;   // eerst weten welk evenement
     mat.overzicht(pid).then(x => { setV(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
-    if (pid) beheer.overzicht(pid).then(b => setMensen(b.personeel.filter(p => p.stand !== 'Ingetrokken'))).catch(() => {});
-  }, [pid]);
+    if (pid) beheer.overzicht(pid).then(b => { setMensen(b.personeel.filter(p => p.stand !== 'Ingetrokken')); setRol(b.ik.rol); }).catch(() => {});
+  }, [pid, ogs]);
   useEffect(laad, [laad]);
   useEffect(() => { document.title = 'SAK · Materiaal'; }, []);
 
@@ -71,8 +75,10 @@ export function Materiaal() {
           {projecten.map(p => <option key={p.id} value={p.id}>{p.og} · {p.naam}</option>)}
         </select>
         <div style={{ flex: 1 }} />
-        <Link to={pid ? `/sak/beheer?project=${pid}` : '/sak/beheer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('badge', 17)}Beheer</Link>
-        <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('notifications', 17)}Meldkamer</Link>
+        <Link to={pid ? `/sak/beheer?project=${pid}` : '/sak/beheer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('badge', 17)}{rol === 'service' ? 'In- en uitchecken' : 'Beheer'}</Link>
+        {beperkt
+          ? <a href="/sak/mobiel" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('smartphone', 17)}Mijn app</a>
+          : <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('notifications', 17)}Meldkamer</Link>}
       </header>
 
       {fout && (
@@ -106,7 +112,7 @@ export function Materiaal() {
                         </div>
                       ))}
                     </div>
-                    {!m.uitgifte && (
+                    {!m.uitgifte && !beperkt && (
                       <div style={{ display: 'flex', gap: 4 }}>
                         {(['Gerepareerd', 'Vervangen'] as const).map(a => (
                           <button key={a} disabled={bezig} onClick={() => doe(() => mat.afhandelen(m.id, a))} style={knop()}>{a}</button>
@@ -214,7 +220,7 @@ export function Materiaal() {
                 </tbody>
               </table>
             </section>
-            <section aria-label="Materiaal toevoegen" style={paneel}>
+            {!beperkt && <section aria-label="Materiaal toevoegen" style={paneel}>
               <div style={kop}>Toevoegen</div>
               <form onSubmit={e => {
                 e.preventDefault();
@@ -245,7 +251,7 @@ export function Materiaal() {
                   <button type="submit" disabled={bezig || !groep.trim()} style={knop()}>Groep toevoegen</button>
                 </div>
               </form>
-            </section>
+            </section>}
           </div>
         </main>
       )}

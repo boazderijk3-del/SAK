@@ -1,4 +1,5 @@
 // Gegevenslaag van SAK Mobiel (personeel). Ziet nooit contactgegevens van een melder.
+import type { Rechten, Werkplek } from './werkplekken';
 import type { Bericht, Opdracht, OpdrachtStatus } from './api';
 import { ApiFout } from './api';
 
@@ -13,7 +14,24 @@ export type MijnStand = {
   /** Alleen voor een teamleider: wat zijn team doet, en wat het laatste half uur is afgerond. */
   teamOpdrachten: MobielOpdracht[] | null; serverTijd: string;
 };
-export type Ik = { id: string; naam: string; plekken: { projectId: string; project: string; rol: string | null; post: string; groep: string | null; teamleider: string | null }[] };
+export type Ik = { id: string; naam: string; plekken: {
+  projectId: string; project: string; rol: string | null; post: string; groep: string | null; teamleider: string | null;
+  /** Werkplek en wat die mag (werkplekken.py). Ontbreekt bij een bewaarde stand van vóór 13-12-2026. */
+  werkplek?: Werkplek | null; rechten?: Rechten;
+  /** De publieke meldpagina van dit evenement, om aan gasten te laten zien. */
+  meldpagina?: string | null;
+  /** Meer dan de app (veld.py): de meldkamer zijn, in-/uitchecken en spullen, Beheer. */
+  meldkamer?: boolean; service?: boolean; beheer?: boolean;
+}[] };
+/** Afgehandelde meldingen voor de teamleider (teamleider.py): zonder melder of contact. */
+export type Afgehandeld = {
+  id: string; nummer: string; tijd: string; type: string; prioriteit: 'P1' | 'P2' | 'P3'; categorie: string | null;
+  locatie: string; tekst: string; status: 'Opgelost' | 'Afgewezen';
+  afgehandeld: { door: string | null; tijd: string | null; notitie: string }; afloop: string | null;
+  opdrachten: { titel: string; status: string; wie: string[] }[]; mijnTeam: boolean;
+  notities: { tijd: string; door: string | null; tekst: string; via: string }[];
+};
+export type Toestemming = 'aan' | 'uit' | 'geweigerd' | 'onbekend';
 
 async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
   let r: Response;
@@ -52,12 +70,18 @@ export const mobiel = {
   kapot: (id: string, omschrijving: string, opdrachtId: string | null) =>
     vraag<{ materiaal: MijnDing[] }>(`/api/mobiel/materiaal/${id}/kapot`, { method: 'POST', body: JSON.stringify({ omschrijving, opdrachtId }) }),
   ik: () => vraag<Ik>('/api/mobiel/ik'),
+  afgehandeld: () => vraag<{ meldingen: Afgehandeld[] }>('/api/mobiel/afgehandeld').then(d => d.meldingen),
+  notitie: (id: string, tekst: string) =>
+    vraag<{ meldingen: Afgehandeld[] }>(`/api/mobiel/meldingen/${id}/notities`, { method: 'POST', body: JSON.stringify({ tekst }) }).then(d => d.meldingen),
+  standaardtaken: () => vraag<{ taken: { id: string; titel: string; locatie: string }[] }>('/api/mobiel/standaardtaken').then(d => d.taken),
+  toestel: (s: { locatie: Toestemming; meldingen: Toestemming }) =>
+    vraag<{ ok: boolean }>('/api/mobiel/toestel', { method: 'POST', body: JSON.stringify(s) }),
   stand: () => vraag<MijnStand>('/api/mobiel/opdrachten'),
   status: (id: string, status: OpdrachtStatus) =>
     vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   bevestigd: (id: string) => vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/bevestigd`, { method: 'POST' }),
   overnemen: (id: string) => vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/overnemen`, { method: 'POST' }),
-  taak: (t: { id: string; meldingId: string; titel: string; locatie: string; toegewezen: string[] }) =>
+  taak: (t: { id: string; meldingId: string; titel: string; locatie: string; toegewezen: string[]; standaardtaakId?: string | null }) =>
     vraag<MijnStand>('/api/mobiel/taken', { method: 'POST', body: JSON.stringify(t) }),
   herverdelen: (id: string, toegewezen: string[]) =>
     vraag<MijnStand>(`/api/mobiel/opdrachten/${id}/herverdelen`, { method: 'POST', body: JSON.stringify({ toegewezen }) }),

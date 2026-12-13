@@ -7,7 +7,7 @@
 // - Een lege lijst zegt wat leeg betekent; een fout is een rode balk, geen leegte.
 // - Intrekken vraagt één extra klik, geen browservenster.
 import { KOP } from './stijl';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever } from './api';
 import { uuid7 } from './uuid7';
@@ -73,6 +73,10 @@ export function Beheer() {
   const lijst = (d?.personeel ?? []).filter(p => filter === 'Alles' || p.stand === filter);
   const posities = d?.posities ?? [];
   const inchecklink = d?.toegang ? `${window.location.origin}/inchecken/${d.toegang.code}` : '';
+  // Beheer vanuit het veld (veld.py): de hoofd beveiliging deelt personeel in, de service
+  // medewerker checkt alleen in en uit. De rest van Beheer blijft van beheerder en centralist.
+  const rol = d?.ik.rol;
+  const centralist = rol === 'beheerder' || rol === 'centralist';
 
   return (
     <div style={{ minHeight: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif', display: 'flex', flexDirection: 'column' }}>
@@ -86,14 +90,21 @@ export function Beheer() {
           {projecten.map(p => <option key={p.id} value={p.id}>{p.og} · {p.naam}</option>)}
         </select>
         <div style={{ flex: 1 }} />
+        {d && !centralist && <a href="/sak/mobiel" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('badge', 17)}Mijn app</a>}
+        {(!d || centralist) && <>
         <Link to="/sak/opdrachten" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('add_business', 17)}Opdrachten</Link>
         <Link to="/sak/website" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('language', 17)}Website</Link>
+        </>}
+        {rol !== 'service' && (
         <Link to={pid ? `/sak/materiaal?project=${pid}` : '/sak/materiaal'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>
           {ms('settings_input_antenna', 17)}Materiaal
         </Link>
-        <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>
-          {ms('notifications', 17)}Meldkamer
-        </Link>
+        )}
+        {rol !== 'service' && (
+          <Link to={!centralist && d ? `/sak/meldkamer/mobiel?project=${pid}` : pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>
+            {ms('notifications', 17)}Meldkamer
+          </Link>
+        )}
       </header>
 
       {fout && (
@@ -110,6 +121,8 @@ export function Beheer() {
 
       {!d ? (
         <div style={{ padding: 24, color: '#8a949e' }}>{fout ? '' : projecten.length || !ogs ? 'Beheer laden…' : 'Er is nog geen actief evenement.'}</div>
+      ) : rol === 'service' ? (
+        <ServiceBeheer d={d} inchecklink={inchecklink} />
       ) : (
         <main style={{ padding: 16, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(300px,1fr)', gap: 16, alignItems: 'start' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
@@ -162,7 +175,7 @@ export function Beheer() {
                               onChange={e => doe(() => beheer.plaatsen(d.project.id, p.id, { ...plek(p), rol: e.target.value || null }), zetPersoneel)}
                               style={{ ...invoer, borderColor: p.stand === 'Wacht op rol' ? '#f2b33d' : '#2c343c', width: '100%' }}>
                               <option value="">Kies een rol…</option>
-                              {d.rollen.map(r => <option key={r} value={r}>{r}</option>)}
+                              <RolOpties d={d} />
                             </select>
                           </td>
                           <td style={{ padding: '7px 6px' }}>
@@ -191,6 +204,7 @@ export function Beheer() {
                           <td data-telefoon={p.online ? 'online' : 'offline'} style={{ padding: '7px 6px', whiteSpace: 'nowrap', color: p.online ? '#4fd18b' : uit ? '#5b646d' : p.laatstVerbonden ? '#f2b33d' : '#8a949e' }}
                             title={p.laatstVerbonden ? `Laatst verbonden ${wanneer(p.laatstVerbonden)}` : 'Nog nooit ingelogd'}>
                             {p.online ? '● online' : p.laatstVerbonden ? `○ ${geleden(p.laatstVerbonden)}` : '—'}
+                            <Toestel p={p} />
                           </td>
                           <td style={{ padding: '7px 6px', textAlign: 'right' }}>
                             {uit ? (
@@ -245,7 +259,7 @@ export function Beheer() {
                 </select>
                 <select aria-label="Rol in het evenement" value={nieuw.rol} onChange={e => setNieuw({ ...nieuw, rol: e.target.value })} style={invoer}>
                   <option value="">{nieuw.soort === 'personeel' ? 'Rol later' : 'Geen rol op de vloer'}</option>
-                  {d.rollen.map(r => <option key={r} value={r}>{r}</option>)}
+                  <RolOpties d={d} />
                 </select>
                 <button type="submit" disabled={bezig || nieuw.naam.trim().length < 2 || !nieuw.email.includes('@')} style={knop(true)}>Toevoegen</button>
               </form>
@@ -264,9 +278,11 @@ export function Beheer() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-            <EvenementGegevens pid={d.project.id} />
+            {centralist && <EvenementGegevens pid={d.project.id} />}
 
-            <AlgemeneTelling pid={d.project.id} />
+            {centralist && <AlgemeneTelling pid={d.project.id} />}
+
+            <VeldMeldkamer pid={d.project.id} />
 
             {/* Inchecken */}
             <section style={paneel} aria-label="Inchecken">
@@ -390,13 +406,15 @@ export function Beheer() {
               </button>
             </section>
 
-            <Diensten pid={d.project.id} />
+            {centralist && <Diensten pid={d.project.id} />}
             <Shifts pid={d.project.id} personeel={d.personeel.filter(x => x.stand === 'Actief').map(x => ({ id: x.id, naam: x.naam }))} />
             <Uren pid={d.project.id} />
 
+            {centralist && <>
             <Oefening pid={d.project.id} />
             <VerdiepingBeheer pid={d.project.id} personeel={d.personeel.filter(x => x.stand === 'Actief').map(x => ({ id: x.id, naam: x.naam }))} />
             <WhatsappBeheer paneel={paneel} kop={kop} projecten={projecten.map(p => ({ id: p.id, naam: `${p.og} · ${p.naam}` }))} />
+            </>}
 
             {/* Scanlog */}
             <section style={paneel} aria-label="Scanlog">
@@ -476,7 +494,7 @@ const uren = (m: number) => `${Math.floor(m / 60)}u${String(m % 60).padStart(2, 
  *  inchecken of "Begin shift" op de telefoon, eindigt met "Einde shift". De
  *  meldkamer kan afsluiten en verbeteren, altijd met reden. Alleen voor het
  *  beveiligersrapport: deze tijden gaan niet naar de klant. */
-function Shifts({ pid, personeel }: { pid: string; personeel: { id: string; naam: string }[] }) {
+function Shifts({ pid, personeel, service = false }: { pid: string; personeel: { id: string; naam: string }[]; service?: boolean }) {
   const [lijst, setLijst] = useState<Shift[] | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState(false);
@@ -518,7 +536,7 @@ function Shifts({ pid, personeel }: { pid: string; personeel: { id: string; naam
               {x.correcties.length > 0 && <span style={{ color: '#8a949e' }}> · {x.correcties.length}× verbeterd</span>}
             </span>
             {!x.einde && !x.vergeten && <button disabled={bezig} style={knop()} onClick={() => haal(`/api/sak/shifts/${x.id}/einde`, { method: 'POST' })}>Einde shift</button>}
-            {verbeter?.id !== x.id && <button disabled={bezig} style={knop()} onClick={() => setVerbeter({ id: x.id, begin: lokaal(x.begin), einde: lokaal(x.einde), reden: '' })}>Verbeteren</button>}
+            {!service && verbeter?.id !== x.id && <button disabled={bezig} style={knop()} onClick={() => setVerbeter({ id: x.id, begin: lokaal(x.begin), einde: lokaal(x.einde), reden: '' })}>Verbeteren</button>}
           </div>
           {x.correcties.map((c, i) => (
             <div key={i} style={{ fontSize: 12, color: '#8a949e' }}>
@@ -796,5 +814,94 @@ function Diensten({ pid }: { pid: string }) {
             ))}
           </div>)}
     </section>
+  );
+}
+
+/** De rollen per werkplek (Boaz 13-12-2026): beveiliging, zorg, schoonmaak, site crew, … en extern.
+ *  Een server van vóór de werkplekken stuurt alleen `rollen`: dan de platte lijst.
+ *  Gememoïseerd: deze lijst staat in elke rij van de personeelstabel (honderden), en
+ *  verandert bijna nooit; zonder memo tekent elke opslag in Beheer alles opnieuw. */
+const RolOpties = memo(function RolOpties({ d }: { d: B }) {
+  if (!d.werkplekken?.length) return <>{d.rollen.map(r => <option key={r} value={r}>{r}</option>)}</>;
+  return <>{d.werkplekken.map(w => (
+    <optgroup key={w.id} label={w.naam}>{w.rollen.map(r => <option key={r} value={r}>{r}</option>)}</optgroup>
+  ))}</>;
+}, (a, b) => JSON.stringify([a.d.rollen, a.d.werkplekken]) === JSON.stringify([b.d.rollen, b.d.werkplekken]));
+
+
+/** Het puntje (Boaz 13-12-2026): groen = meldingen aan; groen vinkje = locatie mag mee bij de hulpknop.
+ *  Goud alleen bij geweigerd: dan moet iemand het op die telefoon weer aanzetten. Onbekend = niets. */
+const TOESTEL_KLEUR = { aan: '#4fd18b', geweigerd: '#f2b33d', uit: '#5b646d', onbekend: '#5b646d' } as const;
+function Toestel({ p }: { p: BeheerPersoon }) {
+  const m = p.meldingen ?? 'uit', l = p.locatie ?? 'onbekend';
+  const tekst = `Meldingen ${m === 'aan' ? 'aan' : m === 'geweigerd' ? 'geweigerd op de telefoon' : 'uit'} · Locatie ${l === 'aan' ? 'aan' : l === 'geweigerd' ? 'geweigerd op de telefoon' : l === 'uit' ? 'nog niet gegeven' : 'onbekend'}`;
+  return (
+    <span data-meldingen={m} data-locatie={l} title={tekst} aria-label={tekst}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6, verticalAlign: 'middle' }}>
+      <span style={{ width: 8, height: 8, borderRadius: '50%', background: m === 'aan' ? TOESTEL_KLEUR.aan : 'transparent', border: `1.5px solid ${TOESTEL_KLEUR[m]}` }} />
+      {l !== 'onbekend' && ms(l === 'aan' ? 'check' : l === 'geweigerd' ? 'location_off' : 'location_disabled', 14, { color: TOESTEL_KLEUR[l] })}
+    </span>
+  );
+}
+
+/** Teamleider als meldkamer bij een kleine ploeg (veld.py). Uit tot iemand hem aanzet. */
+function VeldMeldkamer({ pid }: { pid: string }) {
+  const [stand, setStand] = useState<{ teamleiders: boolean; gewijzigd: string | null; door: string | null } | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  useEffect(() => { beheer.veld(pid).then(setStand).catch((e: ApiFout) => setFout(e.message)); }, [pid]);
+  async function zet(aan: boolean) {
+    setBezig(true);
+    try { setStand(await beheer.veldZetten(pid, aan)); setFout(null); }
+    catch (e) { setFout((e as ApiFout).message); }
+    finally { setBezig(false); }
+  }
+  return (
+    <section style={paneel} aria-label="Teamleider als meldkamer">
+      <div style={kop}>Kleine ploeg: teamleider als meldkamer</div>
+      <div style={{ fontSize: 12, color: '#6b757f', lineHeight: 1.45 }}>
+        Aan: teamleiders van dit evenement krijgen in hun app de knop Meldkamer, met de mobiele meldkamer van alleen dit evenement:
+        meldingen aannemen, uitzetten, afsluiten, berichten, standaardtaken, en de contactgegevens van melders. De hoofd beveiliging heeft dit altijd.
+      </div>
+      {fout && <div role="alert" style={{ fontSize: 13, color: '#ff5f57' }}>{fout}</div>}
+      {!stand && !fout && <div style={{ fontSize: 13, color: '#8a949e' }}>Laden…</div>}
+      {stand && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span data-veldmeldkamer={stand.teamleiders ? 'aan' : 'uit'} style={{ fontSize: 13, fontWeight: 600, color: stand.teamleiders ? '#4fd18b' : '#8a949e' }}>
+            {stand.teamleiders ? 'Aan' : 'Uit'}{stand.door ? ` · gezet door ${stand.door}` : ''}
+          </span>
+          <span style={{ flex: 1 }} />
+          <button disabled={bezig} onClick={() => zet(!stand.teamleiders)} style={knop(!stand.teamleiders)}>
+            {stand.teamleiders ? 'Uitzetten' : 'Teamleiders mogen meldkamer zijn'}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Service medewerker (Boaz 13-12-2026): personeel in- en uitchecken, en naar Materiaal voor de spullen.
+ *  Eén kolom: dit wordt op een telefoon of tablet bij de ingang gebruikt. */
+function ServiceBeheer({ d, inchecklink }: { d: B; inchecklink: string }) {
+  return (
+    <main style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 640, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+      <Link to={`/sak/materiaal?project=${d.project.id}`} data-snel="spullen"
+        style={{ ...knop(), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, textDecoration: 'none', fontSize: 15 }}>
+        {ms('settings_input_antenna', 20)}Spullen uitgeven en innemen
+      </Link>
+      {d.toegang && (
+        <section style={paneel} aria-label="Inchecken">
+          <div style={kop}>Nieuw personeel: laat deze QR scannen</div>
+          {d.toegang.open ? (
+            <>
+              <img src={beheer.qrAdres(d.project.id, d.toegang.code)} alt={`QR-code voor ${inchecklink}`}
+                style={{ width: 200, height: 200, background: '#fff', alignSelf: 'center' }} />
+              <div style={{ textAlign: 'center', font: "700 22px 'JetBrains Mono',monospace", letterSpacing: '.12em', color: '#e6e9ec' }}>{d.toegang.code}</div>
+            </>
+          ) : <div style={{ fontSize: 13, color: '#8a949e' }}>Aanmelden staat dicht. De centralist kan het openzetten.</div>}
+        </section>
+      )}
+      <Shifts pid={d.project.id} personeel={d.personeel.filter(x => x.stand === 'Actief').map(x => ({ id: x.id, naam: x.naam }))} service />
+    </main>
   );
 }

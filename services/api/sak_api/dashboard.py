@@ -209,6 +209,8 @@ def registreer(con, body: Registratie, g: dict) -> uuid.UUID:
 
 @router.post("/api/sak/registraties")
 def registreer_meldkamer(body: Registratie, g: dict = Depends(sak_gebruiker)):
+    from .veld import binnen
+    binnen(g, body.project)
     with pool().connection() as con:
         return {"id": str(registreer(con, body, g))}
 

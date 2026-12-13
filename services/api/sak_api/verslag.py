@@ -158,6 +158,10 @@ def _bron(m: dict) -> tuple[str, str]:
         return "Meldpagina (publiek, via QR of link)", wie
     if (m["soort"] or "").startswith("hulp-"):
         return f"Hulpknop in de app ({m['soort'][5:]})", m["naam"] or "medewerker"
+    if m.get("standaardtaak_id") and m.get("kanaal") == "app":
+        return "Taak uitgezet door teamleider (app), uit de standaardtaken", m["naam"] or "teamleider"
+    if m.get("standaardtaak_id"):
+        return ("Standaardtaak, met de hand in de lijst gezet" if m["door"] else "Standaardtaak, vanzelf herhaald"), m["naam"] or "server"
     if m["type"] == "Taak":
         return "Taak uitgezet door teamleider (app)", m["naam"] or "teamleider"
     return "App medewerker", m["naam"] or "medewerker"

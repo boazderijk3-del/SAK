@@ -19,7 +19,7 @@ import argparse
 import getpass
 import sys
 
-from . import auth, db
+from . import auth, db, werkplekken
 
 
 def main(argv=None) -> int:
@@ -32,7 +32,7 @@ def main(argv=None) -> int:
     q = sub.add_parser("personeel", help="zet een account in een project (of pas rol/post aan)")
     q.add_argument("--email", required=True)
     q.add_argument("--project", required=True, help="opdrachtgever/project, bv. minerva/sine-regno")
-    q.add_argument("--rol", required=True, choices=["Beveiliger", "EHBO", "Teamleider", "Evenementen Beveiliger", "Horeca Portier", "Support", "Hondengeleider Surveillance Hond", "Hondengeleider Speurhond"])
+    q.add_argument("--rol", required=True, choices=werkplekken.ROLLEN)
     q.add_argument("--post", default="")
     q.add_argument("--uit", action="store_true", help="niet meer actief in dit project")
     t = sub.add_parser("testploeg", help="maak testmedewerkers in een project (alleen om te testen)")
