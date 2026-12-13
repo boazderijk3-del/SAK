@@ -253,7 +253,7 @@ export function WhatsappBeheer({ projecten, paneel, kop }: { projecten: { id: st
       {fout && <div role="alert" style={{ color: ROOD, fontSize: 13 }}>{fout}</div>}
       {st && <>
         <div style={{ color: st.aangesloten ? GROEN : GOUD, fontSize: 13 }}>
-          {st.aangesloten ? '● Aangesloten' : '○ Nog niet aangesloten: de sleutels staan nog niet op de server (zie docs/whatsapp.md).'}
+          {st.aangesloten ? `● Aangesloten via ${st.aanbieder === 'twilio' ? 'Twilio' : 'Meta'}` : '○ Nog niet aangesloten: de sleutels staan nog niet op de server (zie docs/whatsapp.md).'}
           {st.aangesloten && !st.sjabloon && <span style={{ color: '#8a949e' }}> · geen sjabloon: na 24 uur stilte kun je niet meer terugschrijven</span>}
         </div>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, flexWrap: 'wrap' }}>
