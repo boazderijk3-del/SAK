@@ -146,3 +146,19 @@ test('de grote meldkamer wijst op een klein scherm de mobiele aan', async ({ bro
   await p.goto(`/sak/meldkamer?project=${pid}`);
   await expect(p.getByRole('link', { name: /Klein scherm/ })).toHaveCount(0);
 });
+
+// Boaz 13-12-2026: als beheerder kwam hij in de app voor beveiligers uit (de Android-app opent
+// /sak/mobiel) met "Je staat in geen enkel project als personeel", zonder weg naar de meldkamer.
+test('beheerder zonder plek als personeel krijgt in de beveiligersapp de weg naar de mobiele meldkamer', async ({ browser }) => {
+  const ctx = await browser.newContext(TELEFOON);
+  const p = await ctx.newPage();
+  await inloggen(p, maakAccount('Bo Beheerder', 'beheerder'), '/sak/mobiel');
+  await expect(p).toHaveURL(/\/sak\/mobiel/);
+  await expect(p.getByText('Dit is de app voor beveiligers')).toBeVisible();
+  await expect(p.getByText(/Vast account toevoegen/)).toBeVisible();
+  await shot(p, 'mk-mobiel-vanuit-app');
+  await p.getByRole('link', { name: 'Open de mobiele meldkamer' }).click();
+  await expect(p).toHaveURL(/\/sak\/meldkamer\/mobiel/);
+  await expect(p.getByRole('navigation', { name: 'Meldkamer mobiel' })).toBeVisible();
+  await expect(p.locator('[data-verbinding="ok"]')).toBeVisible({ timeout: 15_000 });
+});
