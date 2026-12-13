@@ -213,6 +213,8 @@ def bericht_meldkamer(body: NieuwBericht, g: dict = Depends(sak_gebruiker)):
     tekst = body.tekst.strip()
     if not tekst and not body.media:
         raise HTTPException(422, {"fout": "Schrijf eerst een bericht."})
+    from .veld import binnen
+    binnen(g, body.project)
     with pool().connection() as con:
         if con.execute("select 1 from ssot.project where id = %s", (body.project,)).fetchone() is None:
             raise HTTPException(404, {"fout": "Dit evenement bestaat niet."})

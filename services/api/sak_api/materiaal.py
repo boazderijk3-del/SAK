@@ -122,6 +122,8 @@ class Uitgeven(BaseModel):
 
 @router.post("/api/sak/materiaal/{mid}/uitgeven")
 def uitgeven(mid: uuid.UUID, body: Uitgeven, request: Request, g: dict = Depends(beheer_gebruiker)):
+    from .veld import binnen
+    binnen(g, body.project)   # service medewerker: alleen in zijn eigen evenement
     with pool().connection() as con:
         m = _ding(con, mid)
         if m["staat"] == "Defect":

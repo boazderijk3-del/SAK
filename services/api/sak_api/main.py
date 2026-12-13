@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping
+from . import getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider
 
 
 @asynccontextmanager
@@ -37,12 +37,15 @@ async def levensduur(app: FastAPI):
     # De melder vanzelf op de hoogte (melder.py) en WhatsApp versturen.
     from . import whatsapp
     melder = asyncio.create_task(whatsapp.lus(stop))
+    # Herhalende standaardtaken terug in de lijst (standaardtaken.py).
+    herhaal = asyncio.create_task(standaardtaken.lus(stop))
     yield
     stop.set()
     await lus
     await anon
     await oefen
     await melder
+    await herhaal
     db.sluit()
 
 
@@ -78,6 +81,8 @@ app.include_router(havens.router)
 app.include_router(kaart.router)
 app.include_router(contact.router)
 app.include_router(androidapp.router)
+app.include_router(standaardtaken.router)
+app.include_router(teamleider.router)
 app.include_router(verdieping.router)
 
 

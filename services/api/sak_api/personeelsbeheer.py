@@ -52,6 +52,16 @@ def beheer_gebruiker(g: dict = Depends(sak_gebruiker)) -> dict:
     return g   # beheerder en centralist; sak_gebruiker weigert de rest
 
 
+def _niet_meldkamer(con, g, gid) -> None:
+    """De hoofd beveiliging deelt personeel in, maar raakt geen centralist of
+    beheerder (Boaz 13-12-2026): die blijft van de beheerder."""
+    if g.get("sakRol") in ("beheerder", "centralist"):
+        return
+    r = con.execute("select rollen->>'sak' as rol from auth.gebruiker where id = %s", (gid,)).fetchone()
+    if r and (r["rol"] or "").lower() in ("beheerder", "centralist", "meldkamer"):
+        raise HTTPException(403, {"fout": "Een centralist of beheerder kan alleen de beheerder aanpassen."})
+
+
 def _project(con, pid) -> dict:
     p = con.execute("select p.id, p.naam, o.naam as opdrachtgever from ssot.project p"
                     " join ssot.opdrachtgever o on o.id = p.opdrachtgever_id where p.id = %s", (pid,)).fetchone()
@@ -175,10 +185,13 @@ def _personeel(con, pid) -> list[dict]:
                gr.id as groep_id, gr.naam as groep,
                (select max(tijd) from sak.incheck i where i.gebruiker_id = g.id and i.project_id = p.project_id) as gescand,
                (select max(laatst_actief) from auth.sessie s where s.gebruiker_id = g.id and s.stap = 'klaar') as verbinding,
+               exists (select 1 from sak.push_abonnement pa where pa.gebruiker_id = g.id) as push,
+               ts.locatie as toestel_locatie, ts.meldingen as toestel_meldingen,
                now() as nu
         from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id
         left join sak.positie pos on pos.id = p.positie_id
         left join sak.groep gr on gr.id = p.groep_id and gr.actief
+        left join sak.toestel_stand ts on ts.gebruiker_id = g.id
         where p.project_id = %s
         order by (g.ingetrokken is null and p.actief) desc, p.rol is null desc, g.naam""", (pid,)).fetchall()
     uit = []
@@ -194,7 +207,14 @@ def _personeel(con, pid) -> list[dict]:
                     # De telefoon houdt een stroom open met elke 10 s een hartslag: wie langer
                     # dan 45 s niets liet horen, heeft nu geen bereik (of de app dicht).
                     "laatstVerbonden": r["verbinding"].isoformat() if r["verbinding"] else None,
-                    "online": bool(r["verbinding"] and (r["nu"] - r["verbinding"]).total_seconds() < 45)})
+                    "online": bool(r["verbinding"] and (r["nu"] - r["verbinding"]).total_seconds() < 45),
+                    # Het puntje (Boaz 13-12-2026): meldingen aan = er is een push-abonnement
+                    # (de server weet het zelf); locatie zegt de telefoon zelf (teamleider.toestel).
+                    # Groen alleen met een abonnement: zonder komt er niets binnen, wat de telefoon
+                    # ook zegt. Zegt de telefoon geweigerd, dan staat dat er (dat lost hij zelf op).
+                    "meldingen": ("aan" if r["push"] and r["toestel_meldingen"] in (None, "aan", "onbekend")
+                                  else "geweigerd" if r["toestel_meldingen"] == "geweigerd" else "uit"),
+                    "locatie": r["toestel_locatie"] or "onbekend"})
     return uit
 
 
@@ -282,6 +302,7 @@ def plaatsen(pid: uuid.UUID, gid: uuid.UUID, body: Plaatsing, request: Request, 
     if body.rol is not None and body.rol not in ROLLEN:
         raise HTTPException(422, {"fout": "Onbekende rol."})
     with pool().connection() as con:
+        _niet_meldkamer(con, g, gid)
         r = con.execute("select p.rol from sak.personeel p where p.project_id = %s and p.gebruiker_id = %s for update",
                         (pid, gid)).fetchone()
         if r is None:
@@ -317,6 +338,7 @@ def intrekken(pid: uuid.UUID, gid: uuid.UUID, body: Intrekken, request: Request,
             raise HTTPException(404, {"fout": "Deze persoon staat niet in dit project."})
         if doel["id"] == g["id"]:
             raise HTTPException(409, {"fout": "Je kunt jezelf niet intrekken."})
+        _niet_meldkamer(con, g, gid)
         con.execute("update sak.personeel set actief = false where project_id = %s and gebruiker_id = %s", (pid, gid))
         wie = {"id": str(g["id"]), "naam": g["naam"], "reden": body.reden.strip()}
         if doel["soort"] == "project":
@@ -338,6 +360,7 @@ def intrekken(pid: uuid.UUID, gid: uuid.UUID, body: Intrekken, request: Request,
 @router.post("/api/sak/beheer/{pid}/personeel/{gid}/herstellen")
 def herstellen(pid: uuid.UUID, gid: uuid.UUID, request: Request, g: dict = Depends(beheer_gebruiker)):
     with pool().connection() as con:
+        _niet_meldkamer(con, g, gid)
         n = con.execute("update sak.personeel set actief = true where project_id = %s and gebruiker_id = %s",
                         (pid, gid)).rowcount
         if not n:

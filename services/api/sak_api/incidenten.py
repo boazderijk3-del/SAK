@@ -832,7 +832,7 @@ def uitvraag_foto(uid: uuid.UUID, fid: uuid.UUID, g: dict = Depends(sak_gebruike
 
 def _mobiel_zicht(g, project_id) -> str | None:
     rollen = {p["rol"] for p in g["plekken"] if p["project_id"] == project_id}
-    if "Teamleider" in rollen:
+    if "Teamleider" in rollen or "Hoofd beveiliging" in rollen:
         return "teamleider"
     if "EHBO" in rollen:
         return "ehbo"
@@ -900,7 +900,7 @@ def mobiel_uitvraag(body: NieuweUitvraag, g: dict = Depends(personeel_gebruiker)
             project = m["project_id"] if m else None
         else:
             project = None
-        if project is None or not any(p["project_id"] == project and p["rol"] == "Teamleider" for p in g["plekken"]):
+        if project is None or not any(p["project_id"] == project and p["rol"] in ("Teamleider", "Hoofd beveiliging") for p in g["plekken"]):
             raise HTTPException(403, {"fout": "Alleen een teamleider of de meldkamer kan om een verslag vragen."})
         return {"uitvragen": _uitvraag(con, body, g, mag_aan=_leden(con, g))}
 

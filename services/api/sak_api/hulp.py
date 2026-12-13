@@ -49,10 +49,14 @@ PUSH_TL = {"rood": "SPOED", "oranje": "Assistentie", "ehbo": "EHBO"}
 def _teamleiders(con, plek, ik) -> list:
     """De teamleider(s) van de eigen groep; zonder groep-teamleider die van het project. Nooit jezelf."""
     rijen = con.execute(
-        "select gebruiker_id, groep_id from sak.personeel where project_id = %s and rol = 'Teamleider' and actief"
+        "select gebruiker_id, groep_id, rol from sak.personeel where project_id = %s"
+        " and rol in ('Teamleider', 'Hoofd beveiliging') and actief"
         " and gebruiker_id <> %s", (plek["project_id"], ik)).fetchall()
-    eigen = [r["gebruiker_id"] for r in rijen if plek.get("groep_id") and r["groep_id"] == plek["groep_id"]]
-    return eigen or [r["gebruiker_id"] for r in rijen]
+    # De hoofd beveiliging hoort elke spoed van zijn evenement (Boaz 13-12-2026).
+    hoofd = [r["gebruiker_id"] for r in rijen if r["rol"] == "Hoofd beveiliging"]
+    tl = [r for r in rijen if r["rol"] == "Teamleider"]
+    eigen = [r["gebruiker_id"] for r in tl if plek.get("groep_id") and r["groep_id"] == plek["groep_id"]]
+    return list(dict.fromkeys((eigen or [r["gebruiker_id"] for r in tl]) + hoofd))
 
 
 def _push_tl(wie, knop, naam, post, mid) -> None:

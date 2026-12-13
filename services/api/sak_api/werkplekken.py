@@ -30,7 +30,8 @@ INTERN = {"deur": True, "gevonden": True, "gevonden_toevoegen": True, "iedereen"
 
 WERKPLEKKEN = [
     {"id": "beveiliging", "naam": "Beveiliging",
-     "rollen": ["Teamleider", "Beveiliger", "Evenementen Beveiliger", "Horeca Portier", "Support",
+     "rollen": ["Hoofd beveiliging", "Teamleider", "Beveiliger", "Evenementen Beveiliger", "Horeca Portier", "Support",
+                "Service medewerker",
                 "Hondengeleider Surveillance Hond", "Hondengeleider Speurhond"],
      "rechten": INTERN},
     {"id": "zorg", "naam": "Zorg", "rollen": ["EHBO"], "rechten": INTERN},
