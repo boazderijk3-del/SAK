@@ -64,7 +64,10 @@ const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
 const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={ms(s, st)}>{n}</span>;
 
-export const waar = (m: Melding) => [m.locatie || 'Locatie onbekend', m.positie?.verdieping != null ? m.positie.tekst : null].filter(Boolean).join(' · ');
+export const waar = (m: Melding) => [m.locatie || 'Locatie onbekend', m.positie?.verdieping != null ? m.positie.tekst : null,
+  m.positie?.gps ? `GPS ±${Math.round(m.positie.gps.nauwkeurigheid ?? 0)} m` : null].filter(Boolean).join(' · ');
+/** Zo ruim of zo oud is een GPS-plek nog bruikbaar zonder dat iemand ernaar kijkt; daarboven goud (regel 4). */
+const GPS_RUIM_M = 30, GPS_OUD_S = 60;
 const klok = (t?: string) => t ? new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 const IJKBRON: Record<string, string> = { inchecken: 'bij inchecken', beheer: 'bij de briefing' };
 const verdNaam = (n: number) => n === 0 ? 'begane grond' : n < 0 ? `kelder ${-n}` : `${n}e`;
@@ -80,12 +83,46 @@ export function PositieRegel({ p }: { p: HulpPositie }) {
   ].filter(Boolean).join(' · ');
   return (
     <div data-positie style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 700, color: zeker ? '#e6e9ec' : '#f2b33d' }}>
-        <Icoon n="stairs" s={18} st={{ color: zeker ? '#8a949e' : '#f2b33d' }} />
-        {p.tekst}
-        {p.uitleg && <span style={{ fontWeight: 400, fontSize: 13, color: '#c3cad1' }}>· {p.uitleg}</span>}
+      {p.verdiepingAan !== false && <>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 700, color: zeker ? '#e6e9ec' : '#f2b33d' }}>
+          <Icoon n="stairs" s={18} st={{ color: zeker ? '#8a949e' : '#f2b33d' }} />
+          {p.tekst}
+          {p.uitleg && <span style={{ fontWeight: 400, fontSize: 13, color: '#c3cad1' }}>· {p.uitleg}</span>}
+        </div>
+        {bron && <div style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e', paddingLeft: 24 }}>{bron}</div>}
+      </>}
+      <GpsRegel p={p} />
+    </div>
+  );
+}
+
+const BRON: Record<string, string> = { app: 'app', browser: 'browser', noodknop: 'noodknop' };
+
+/** GPS bij een hulpknop: de plek met hoe ruim hij is en wanneer bepaald. Ruim, oud of geen = goud. */
+function GpsRegel({ p }: { p: HulpPositie }) {
+  const g = p.gps;
+  if (!g && !p.gpsUitleg) return null;
+  if (!g) return (
+    <div data-gps style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#f2b33d' }}>
+      <Icoon n="location_disabled" s={18} />{p.gpsUitleg}
+    </div>
+  );
+  const ruim = (g.nauwkeurigheid ?? Infinity) > GPS_RUIM_M;
+  const oud = !!(g.tijd && p.gemeten) && (new Date(p.gemeten).getTime() - new Date(g.tijd).getTime()) / 1000 > GPS_OUD_S;
+  const let_op = ruim || oud;
+  const herkomst = [g.tijd && `bepaald ${klok(g.tijd)}`, oud && 'ouder dan de tik', p.bron && `via ${BRON[p.bron] ?? p.bron}`].filter(Boolean).join(' · ');
+  return (
+    <div data-gps style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: let_op ? '#f2b33d' : '#e6e9ec', flexWrap: 'wrap' }}>
+        <Icoon n="my_location" s={18} st={{ color: let_op ? '#f2b33d' : '#8a949e' }} />
+        GPS ±{g.nauwkeurigheid == null ? '?' : Math.round(g.nauwkeurigheid)} m
+        <a href={`https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lng}#map=19/${g.lat}/${g.lng}`} target="_blank" rel="noreferrer"
+          style={{ font: "500 12px 'JetBrains Mono',monospace", color: '#f2b33d', textDecoration: 'none' }}>
+          {g.lat.toFixed(5)}, {g.lng.toFixed(5)}
+        </a>
+        {ruim && <span style={{ fontWeight: 400, fontSize: 13, color: '#c3cad1' }}>· ruim: binnen is GPS onnauwkeurig</span>}
       </div>
-      {bron && <div style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e', paddingLeft: 24 }}>{bron}</div>}
+      {herkomst && <div style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e', paddingLeft: 24 }}>{herkomst}</div>}
     </div>
   );
 }

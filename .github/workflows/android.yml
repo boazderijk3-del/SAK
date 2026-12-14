@@ -48,6 +48,8 @@ jobs:
           SAK_SLEUTEL_WACHTWOORD: ${{ secrets.SAK_ANDROID_SLEUTEL_WACHTWOORD }}
         run: |
           chmod +x gradlew
+          # Eerst de tests zonder toestel (BtHome: ontsleutelen van de noodknop).
+          ./gradlew --no-daemon testDebugUnitTest
           if [ -n "$SAK_SLEUTEL_PAD" ]; then
             ./gradlew --no-daemon assembleRelease
             cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/sak.apk"

@@ -23,6 +23,9 @@ import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielE
 import { mobielInc, type Uitvraag } from './incident-api';
 import { useWachtrij } from './wachtrij';
 import { ReferentieBalk, useVerdieping } from './MobielVerdieping';
+import { plekBijHulp } from './sensoren';
+import { LocatieKnop } from './MobielPlek';
+import { NoodknopKaart } from './MobielNoodknop';
 import { SakSchild } from '../onderdelen/SakSchild';
 import type { Rechten } from './werkplekken';
 import { Alarmen } from './MobielAlarmen';
@@ -173,14 +176,14 @@ export function Mobiel() {
   }
   async function vraagHulp(knop: Knop, reden: string | null, tekst: string): Promise<boolean> {
     setBezig(true);
-    // Verdieping (alleen in de app): meten op het moment van de tik, versturen ná de hulpvraag.
-    const meting = knop === 'sanitair' ? null : verd.startMeting();
+    // Verdieping (alleen in de app) en GPS: meten op het moment van de tik, versturen ná de hulpvraag.
+    const meting = knop === 'sanitair' ? null : plekBijHulp(verd.startMeting());
     const id = uuid7();
     try {
       const u = await wacht.verstuur<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp', { id, knop, reden, tekst }, `Hulpknop ${knop}`);
       if (u.klaar) setHulp(u.data.hulp);
       setFout(null);
-      if (meting) void meting.then(m => m && wacht.verstuur(`/api/mobiel/hulp/${id}/positie`, m, 'Verdieping bij hulpknop')).catch(() => {});
+      if (meting) void meting.then(m => wacht.verstuur(`/api/mobiel/hulp/${id}/positie`, m, 'Plek bij hulpknop')).catch(() => {});
       return true;
     }
     catch (e) { setFout((e as ApiFout).message); return false; }
@@ -313,6 +316,8 @@ export function Mobiel() {
 
         <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <PushKnop volledig={tab === 'taken'} />
+          <LocatieKnop volledig={tab === 'taken'} />
+          <NoodknopKaart volledig={tab === 'taken'} />
           {tab === 'ber' ? (
             <MobielBerichten berichten={berichten} ikId={ik?.id ?? null} gezien={gezien} bezig={bezig} stuur={stuur} positie={plek?.post ?? ''} />
           ) : tab === 'inc' ? (

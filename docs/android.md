@@ -29,8 +29,8 @@ Firebase-project van Boaz (`google-services.json` en een serviceaccount).
 **Tot dat er is, is Chrome met "Meldingen aanzetten" de betere keuze op de
 dienst.**
 
-Verder: standaardicoon van Capacitor, en geen achtergrond-GPS (SAK gebruikt
-geen GPS-tracking).
+Geen GPS-tracking: GPS alleen op het moment van een hulpknop of noodknop
+(`docs/noodknop.md`).
 
 ## Bouwen
 
@@ -77,6 +77,13 @@ altijd (inchecken met dienstcode en pin of QR).
 
 `SensorenPlugin.java` leest de barometer en geeft hem alleen aan de eigen
 server door. Zie `docs/verdieping.md`. Vraagt geen toestemming.
+
+## GPS en Bluetooth-noodknop
+
+Dezelfde brug (`window.SAKSensoren`) geeft GPS bij een hulpknop en regelt de
+noodknop (`Plek.java`, `Noodknop.java`, `NoodknopDienst.java`, `BtHome.java`).
+Vraagt toestemming voor locatie, Bluetooth en meldingen, op een knop in de app.
+Zie `docs/noodknop.md`. De workflow draait eerst `testDebugUnitTest`.
 
 ## Volgende stappen (alleen op verzoek)
 

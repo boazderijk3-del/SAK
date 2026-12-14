@@ -31,6 +31,12 @@ export type HulpPositie = {
   verdieping: number | null; of: number | null; tekst: string; naam: string; uitleg: string; gemeten: string | null;
   herkomst: { gemeten?: string; hpa?: number; hoogte_m?: number; ijk?: { tijd: string; verdieping: number; bron: string };
     referentie?: { tijd: string; hpa: number } };
+  /** false: verdieping staat uit voor dit evenement, alleen GPS. Ontbreekt bij een oude rij: aan. */
+  verdiepingAan?: boolean;
+  /** GPS op het moment van de tik (Boaz 13-12-2026), of de reden dat er geen is. */
+  gps?: { lat: number; lng: number; nauwkeurigheid: number | null; tijd: string | null } | null;
+  gpsUitleg?: string | null;
+  bron?: 'app' | 'browser' | 'noodknop';
 };
 export type Afloop = { sleutel: string; naam: string; afsluitbaar: boolean };
 export type MeldingDetail = Melding & {

@@ -18,7 +18,7 @@ from .publiek import SOORTEN
 
 # Kanalen die de meldkamer kiest bij registreren (en notities: verslag.VIA).
 KANALEN = {
-    "website": "Website", "whatsapp": "WhatsApp", "app": "App (telefoon)",
+    "website": "Website", "whatsapp": "WhatsApp", "app": "App (telefoon)", "noodknop": "Noodknop (Bluetooth)",
     "portofoon": "Portofoon", "telefoon": "Telefoon", "mondeling": "Mondeling",
     "camerabeelden": "Camerabeelden", "eigen waarneming": "Eigen waarneming", "anders": "Anders",
 }

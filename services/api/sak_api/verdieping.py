@@ -148,9 +148,16 @@ def positie_uit(r: dict | None) -> dict | None:
     v, o = r.get("verdieping"), r.get("of_verdieping")
     tekst = (f"Verdieping {v} of {o}" if v is not None and o is not None
              else f"Verdieping {v}" if v is not None else "Verdieping onbekend")
+    iso = lambda t: t if isinstance(t, str) or t is None else t.isoformat()  # noqa: E731  (to_jsonb geeft tekst)
+    gps = None
+    if r.get("lat") is not None:
+        gps = {"lat": r["lat"], "lng": r["lng"], "nauwkeurigheid": r.get("gps_nauwkeurigheid_m"),
+               "tijd": iso(r.get("gps_gemeten"))}
     return {"verdieping": v, "of": o, "tekst": tekst, "naam": naam(v), "uitleg": r.get("uitleg") or "",
-            "gemeten": r["gemeten"] if isinstance(r.get("gemeten"), str) else r["gemeten"].isoformat(),
-            "herkomst": r.get("herkomst") or {}}
+            "gemeten": iso(r.get("gemeten")), "herkomst": r.get("herkomst") or {},
+            # Oude rijen (vóór 033) hebben geen kolom: die bestonden alleen met de verdieping aan.
+            "verdiepingAan": r.get("verdieping_aan", True) is not False,
+            "gps": gps, "gpsUitleg": r.get("gps_uitleg"), "bron": r.get("bron") or "app"}
 
 
 # ================================================================ telefoon
@@ -228,32 +235,69 @@ def ijken(body: Ijk, g: dict = Depends(personeel_gebruiker)):
     return {"geijkt": False, "verdieping": None, "uitleg": "Geen ijkmoment open."}
 
 
+class Gps(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    nauwkeurigheid: float = Field(ge=0, le=100_000)   # meter, straal zoals het toestel hem geeft
+    tijd: datetime                                     # wanneer het toestel de plek bepaalde
+
+
+# Waarom een telefoon geen plek meestuurt, in woorden voor de centralist.
+GPS_FOUT = {
+    "geen-toestemming": "Geen GPS: locatie staat op de telefoon niet aan voor SAK",
+    "geen-fix": "Geen GPS: de telefoon vond binnen de tijd geen plek",
+    "geen-gps": "Geen GPS: deze telefoon of browser kan geen plek bepalen",
+}
+
+
 class Positie(BaseModel):
     hpa: float | None = Field(default=None, ge=800, le=1100)
     geenBarometer: bool = False
+    gps: Gps | None = None
+    gpsFout: Literal["geen-toestemming", "geen-fix", "geen-gps"] | None = None
+    bron: Literal["app", "browser", "noodknop"] = "app"
 
 
 @router.post("/api/mobiel/hulp/{mid}/positie")
 def hulp_positie(mid: uuid.UUID, body: Positie, g: dict = Depends(personeel_gebruiker)):
-    """De meting die direct na een hulpknop volgt. Eén keer: opnieuw versturen
-    (slecht bereik) verandert niets aan wat er al staat."""
+    """De meting die direct na een hulpknop volgt: verdieping (als die aan staat)
+    en GPS (altijd, Boaz 13-12-2026). Eén keer: opnieuw versturen (slecht bereik)
+    verandert niets aan wat er al staat."""
     with pool().connection() as con:
         m = con.execute("select project_id, door, soort from sak.melding where id = %s", (mid,)).fetchone()
         if m is None or m["door"] != g["id"] or not m["soort"].startswith("hulp-"):
             raise HTTPException(404, {"fout": "Deze hulpvraag bestaat niet."})
         i = _instelling(con, m["project_id"])
-        if not i or not i["aan"]:
+        aan = bool(i and i["aan"])
+        heeft_gps = body.gps is not None or body.gpsFout is not None
+        if not aan and not heeft_gps:
             return {"positie": None}
         tijd = getikt() or con.execute("select now() as t").fetchone()["t"]
-        p = bepaal(con, m["project_id"], g["id"], tijd, body.hpa, body.geenBarometer)
+        if aan:
+            p = bepaal(con, m["project_id"], g["id"], tijd, body.hpa, body.geenBarometer)
+        else:
+            # Zonder referentie zegt een luchtdruk niets over de verdieping: niet bewaren.
+            p = {"verdieping": None, "of": None, "uitleg": "", "herkomst": {"gemeten": tijd.isoformat()}}
+        gps = body.gps
+        gps_uitleg = None if gps else GPS_FOUT.get(body.gpsFout or "") if heeft_gps else None
         nieuw = con.execute(
-            "insert into sak.hulp_positie (melding_id, gemeten, hpa, verdieping, of_verdieping, uitleg, herkomst)"
-            " values (%s, %s, %s, %s, %s, %s, %s) on conflict (melding_id) do nothing returning melding_id",
-            (mid, tijd, body.hpa, p["verdieping"], p["of"], p["uitleg"], json.dumps(p["herkomst"]))).fetchone()
+            "insert into sak.hulp_positie (melding_id, gemeten, hpa, verdieping, of_verdieping, uitleg, herkomst,"
+            " verdieping_aan, lat, lng, gps_nauwkeurigheid_m, gps_gemeten, gps_uitleg, bron)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " on conflict (melding_id) do nothing returning melding_id",
+            (mid, tijd, body.hpa if aan else None, p["verdieping"], p["of"], p["uitleg"], json.dumps(p["herkomst"]),
+             aan, gps.lat if gps else None, gps.lng if gps else None, gps.nauwkeurigheid if gps else None,
+             gps.tijd if gps else None, gps_uitleg, body.bron)).fetchone()
         if nieuw:
+            details = {"verdieping": p["verdieping"], "of": p["of"], "uitleg": p["uitleg"], **p["herkomst"],
+                       "bron": body.bron}
+            if gps:
+                details["gps"] = {"lat": gps.lat, "lng": gps.lng, "nauwkeurigheid": gps.nauwkeurigheid,
+                                  "tijd": gps.tijd.isoformat()}
+            elif gps_uitleg:
+                details["gps"] = {"uitleg": gps_uitleg}
             con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, %s, %s)",
-                        (mid, g["id"], "positie.bepaald",
-                         json.dumps({"verdieping": p["verdieping"], "of": p["of"], "uitleg": p["uitleg"], **p["herkomst"]})))
+                        (mid, g["id"], "positie.bepaald", json.dumps(details, default=str)))
             con.execute("select pg_notify('melding', json_build_object('id', %s::text)::text)", (str(mid),))
         r = con.execute("select * from sak.hulp_positie where melding_id = %s", (mid,)).fetchone()
     return {"positie": positie_uit(r)}
