@@ -26,3 +26,32 @@ achter; vastgelegd bij binnenkomst, zodat het anonimiseren het niet
 terugzet), 3 bevestigd (`POST /api/sak/meldingen/{id}/bevestigen`).
 
 Open: straatnamen bij blokken (geocoding, `beslissingen.md` #12), veilige havens.
+
+## Eigen domein: securityassistancekit.nl
+
+Besloten 14-12-2026. De naam op de site moet overeenkomen met de
+WhatsApp-weergavenaam "SAK Security Assistance Kit": Meta controleert dat bij
+de bedrijfsverificatie. Daarom staan "SAK" en "Security Assistance Kit" in de
+kop, de paginatitel en bovenaan de voorpagina.
+
+`render.yaml` zet `securityassistancekit.nl` bij de statische site
+`veilig-uit-website`. Render voegt `www.` zelf toe en stuurt dat door naar het
+hoofddomein. Is de site niet via de blauwdruk aangemaakt, voeg het domein dan
+met de hand toe: Render → de statische site → Settings → Custom Domains →
+Add Custom Domain. Dit raakt de SAK-server (`sak`) niet.
+
+DNS bij de registrar (bron: render.com/docs/configure-other-dns):
+
+| type | naam | waarde |
+|---|---|---|
+| A | `@` (hoofddomein) | `216.24.57.1` |
+| CNAME | `www` | `<naam>.onrender.com` (de onrender-link van de statische site) |
+
+- Ondersteunt de registrar ALIAS/ANAME op `@`, gebruik dat (naar de
+  onrender-link) in plaats van het A-record.
+- Haal alle AAAA-records en de parkeerpagina of doorstuurfunctie van de
+  registrar weg; die zitten Render in de weg.
+- Daarna in Render op **Verify**. Het certificaat (https) volgt vanzelf.
+
+Kosten: custom domains tellen mee in de bundel van het Render-plan (Hobby: 2
+inbegrepen, daarna $0,25 per maand per domein).
