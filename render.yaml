@@ -9,6 +9,12 @@ services:
     plan: 0.5c-512mb
     branch: main
     healthCheckPath: /api/gezond
+    # Eigen domein van de meldkamer/SAK-app (Boaz, 14-12-2026); ook de site die
+    # Meta bij de WhatsApp-weergavenaam "SAK Security Assistance Kit" bekijkt.
+    # sak-4oh2.onrender.com blijft werken: de Android-app, de WhatsApp-webhooks
+    # en de website (VITE_API) wijzen daar nog naar. Zie docs/live-zetten.md.
+    domains:
+      - securityassistancekit.nl
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -49,11 +55,10 @@ services:
     branch: main
     buildCommand: npm ci && npm run build -w @sak/website
     staticPublishPath: apps/website/dist
-    # Eigen domein (Boaz, 14-12-2026). Render voegt www zelf toe en stuurt dat
-    # door naar het hoofddomein; het TLS-certificaat komt vanzelf zodra de DNS
-    # klopt. DNS-records bij de registrar: zie docs/website.md.
+    # Eigen domein van de publieke site (Boaz, 14-12-2026). Render voegt www
+    # zelf toe en stuurt dat door naar het hoofddomein. Zie docs/website.md.
     domains:
-      - securityassistancekit.nl
+      - veiliguit-veiligthuis.nl
     routes:
       - type: rewrite
         source: /*
