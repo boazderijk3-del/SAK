@@ -13,6 +13,7 @@ export function Home() {
     <>
       <section className="held">
         <div className="breed held-binnen">
+          <p className="held-merk">SAK · Security Assistance Kit</p>
           <h1>Veilig uit. Veilig thuis.</h1>
           <p className="held-onder">
             Zie je iets, voel je je niet veilig, of gaat het mis? Meld het.

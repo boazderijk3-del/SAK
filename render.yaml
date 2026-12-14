@@ -44,6 +44,11 @@ services:
     branch: main
     buildCommand: npm ci && npm run build -w @sak/website
     staticPublishPath: apps/website/dist
+    # Eigen domein (Boaz, 14-12-2026). Render voegt www zelf toe en stuurt dat
+    # door naar het hoofddomein; het TLS-certificaat komt vanzelf zodra de DNS
+    # klopt. DNS-records bij de registrar: zie docs/website.md.
+    domains:
+      - securityassistancekit.nl
     routes:
       - type: rewrite
         source: /*

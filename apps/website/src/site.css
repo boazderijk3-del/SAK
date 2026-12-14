@@ -41,6 +41,9 @@ a { color: var(--accent); }
 .kop { position: sticky; top: 0; z-index: 1000; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--lijn); backdrop-filter: blur(6px); }
 .kop-binnen { display: flex; align-items: center; gap: 16px; min-height: 68px; flex-wrap: wrap; }
 .merk { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--blauw); text-decoration: none; font-size: 18px; margin-right: auto; }
+.merk-logo { display: block; flex: none; }
+.merk-vol { font-weight: 500; color: var(--tekst); margin-left: 4px; }
+@media (max-width: 420px) { .merk-vol { display: none; } }
 .merk-schild, .haven-icoon { display: inline-block; width: 22px; height: 26px; background: var(--teal);
   clip-path: polygon(50% 0, 100% 18%, 100% 55%, 50% 100%, 0 55%, 0 18%); }
 .haven-icoon.groot { width: 56px; height: 66px; flex: none; }
@@ -64,6 +67,7 @@ a { color: var(--accent); }
 .held-binnen { padding-top: 72px; padding-bottom: 64px; }
 .held-klein .held-binnen { padding-top: 48px; padding-bottom: 40px; }
 .held-onder { font-size: 20px; max-width: 640px; color: var(--tekst); margin: 0; }
+.held-merk { font-size: 15px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--blauw); margin: 0 0 10px; }
 
 .twee { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
 .drie { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
