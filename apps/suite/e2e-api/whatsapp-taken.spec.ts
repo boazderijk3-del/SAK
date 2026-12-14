@@ -1,0 +1,197 @@
+import { test, expect, type Page } from '@playwright/test';
+import { createHmac, randomUUID } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import { inloggen, maakAccount, python, sineRegno } from './helpers';
+
+// WhatsApp vanuit de meldkamer (Boaz, 14-12-2026): gesprek starten, taken aan
+// een groep met afvinkknoppen, contacten met toestemming, sjablonen bij Meta.
+// Tegen een nep-Meta op localhost:8013 (playwright.api.config.ts: WHATSAPP_API).
+
+process.env.SAK_SLEUTEL ??= 'e2e-hoofdsleutel-alleen-voor-de-tests-0123456789';
+const GEHEIM = 'e2e-app-geheim';
+type Ontvangen = { pad: string; body: Record<string, any> };
+const ontvangen: Ontvangen[] = [];
+const sjablonen: Record<string, string> = {};
+let meta: Server;
+
+const fouten: string[] = [];
+const bewaak = (p: Page) => p.on('pageerror', e => fouten.push(e.message));
+const shot = async (p: Page, naam: string, heel = false) => {
+  if (process.env.SCHERMAFDRUK_MAP) await p.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP}/${naam}.png`, fullPage: heel });
+};
+
+function sleutels(zet: boolean) {
+  python(`
+import sys
+from sak_api import sleutels
+from sak_api.db import pool
+w = {"WHATSAPP_TOKEN": "e2e-token-0123456789", "WHATSAPP_TELEFOON_ID": "1234567", "WHATSAPP_APP_GEHEIM": "${GEHEIM}",
+     "WHATSAPP_VERIFIEER": "e2e-woord-0123456789", "WHATSAPP_WABA_ID": "7654321"}
+with pool().connection() as c:
+    c.execute("delete from sak.sleutel where naam like 'WHATSAPP%'")
+    c.execute("delete from sak.whatsapp_sjabloon")
+    if sys.argv[1] == "ja":
+        for k, v in w.items():
+            n, g, h = sleutels.versleutel(k, v)
+            c.execute("insert into sak.sleutel (naam, nonce, versleuteld, hoofdsleutel, laatste, lengte) values (%s, %s, %s, %s, %s, %s)",
+                      (k, n, g, h, v[-4:], len(v)))`, zet ? 'ja' : 'nee');
+}
+
+async function webhook(page: Page, value: object) {
+  const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: 'x', changes: [{ field: 'messages', value: {
+    messaging_product: 'whatsapp', metadata: { phone_number_id: '1234567' }, ...value } }] }] });
+  const sig = 'sha256=' + createHmac('sha256', GEHEIM).update(body).digest('hex');
+  const r = await page.request.post('/api/whatsapp/webhook', { data: body, headers: { 'x-hub-signature-256': sig, 'content-type': 'application/json' } });
+  expect(r.ok()).toBeTruthy();
+}
+
+test.beforeAll(async () => {
+  meta = createServer((req, res) => {
+    let data = '';
+    req.on('data', c => { data += c; });
+    req.on('end', () => {
+      const pad = req.url ?? '';
+      res.setHeader('content-type', 'application/json');
+      if (req.method === 'GET' && pad.includes('message_templates')) {
+        res.end(JSON.stringify({ data: Object.entries(sjablonen).map(([name, status]) => ({ name, status, language: 'nl' })) }));
+        return;
+      }
+      const body = data ? JSON.parse(data) : {};
+      ontvangen.push({ pad, body });
+      if (pad.includes('message_templates')) { sjablonen[body.name] = 'PENDING'; res.end(JSON.stringify({ id: '1', status: 'PENDING' })); return; }
+      res.end(JSON.stringify({ messages: [{ id: `wamid.${randomUUID()}` }] }));
+    });
+  }).listen(8013, '127.0.0.1');
+  sleutels(true);
+});
+
+test.afterAll(async () => {
+  sleutels(false);
+  python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgemeld = now() where afgemeld is null")`);
+  await new Promise(r => meta.close(r));
+});
+
+test('whatsapp · sjablonen, contact, taak aan schoonmaak afvinken, gesprek starten', async ({ page }) => {
+  test.setTimeout(120_000);
+  bewaak(page);
+  const b = maakAccount('Boaz Beheer', 'beheerder');
+  await inloggen(page, b, '/sak/beheer');
+  await expect(page).toHaveURL(/\/sak\/beheer/);
+  // De sleutels staan in de database; de server leest ze binnen 15 s.
+  await expect.poll(async () => (await (await page.request.get('/api/sak/whatsapp')).json()).aangesloten, { timeout: 25_000 }).toBe(true);
+  const pid = await sineRegno(page);
+  await page.request.put('/api/sak/whatsapp', { data: { project: pid } });
+  python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgemeld = now() where afgemeld is null")`);
+
+  // Beheer: de SAK-sjablonen aanvragen bij Meta; Meta keurt goed; stand vernieuwen.
+  await page.reload();
+  const wa = page.getByRole('region', { name: 'WhatsApp' }).or(page.locator('section[aria-label="WhatsApp"]'));
+  const sj = wa.getByRole('group', { name: 'Sjablonen' });
+  await expect(sj.locator('[data-sjabloon="sak_taak"]')).toContainText('nog niet aangevraagd');
+  await sj.getByRole('button', { name: 'Aanvragen bij Meta' }).click();
+  await expect(sj.locator('[data-sjabloon="sak_taak"]')).toContainText('wacht op Meta');
+  const aanvraag = ontvangen.find(o => o.pad.includes('message_templates') && o.body.name === 'sak_taak')!;
+  expect(aanvraag.body.category).toBe('UTILITY');
+  sjablonen.sak_bericht = 'APPROVED'; sjablonen.sak_taak = 'APPROVED';
+  await sj.getByRole('button', { name: 'Stand vernieuwen' }).click();
+  await expect(sj.locator('[data-sjabloon="sak_taak"]')).toContainText('goedgekeurd');
+  await expect(wa.getByRole('group', { name: 'Ontvangstbevestiging' }).getByRole('checkbox')).toBeChecked();
+  await wa.scrollIntoViewIfNeeded();
+  if (process.env.SCHERMAFDRUK_MAP) await wa.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP}/beheer-whatsapp.png` });
+
+  // Meldkamer: Gesprekken → Contacten: Piet van de schoonmaak, alleen met toestemming.
+  const c = maakAccount('Sam Centralist', 'centralist');
+  const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
+  bewaak(mk);
+  await inloggen(mk, c, `/sak/meldkamer?project=${pid}`);
+  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
+  await paneel.getByRole('tab', { name: 'Contacten' }).click();
+  const piet = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  await paneel.getByLabel('Naam contact').fill('Piet Poets');
+  await paneel.getByLabel('06-nummer contact').fill('0' + piet.slice(2));
+  await paneel.getByLabel('Groep contact').selectOption('schoonmaak');
+  await expect(paneel.getByRole('button', { name: 'Toevoegen' })).toBeDisabled();       // eerst toestemming
+  await paneel.getByRole('checkbox').check();
+  await paneel.getByRole('button', { name: 'Toevoegen' }).click();
+  await expect(paneel.getByRole('list', { name: 'Contacten' })).toContainText('Piet Poets');
+  await expect(paneel).toContainText('…' + piet.slice(-4));
+  await expect(paneel).not.toContainText(piet.slice(2));                                  // niet het hele nummer
+  await shot(mk, 'meldkamer-whatsapp-contacten');
+
+  // Taken → een taak aan de hele groep Schoonmaak.
+  await paneel.getByRole('tab', { name: 'Taken' }).click();
+  await paneel.getByRole('button', { name: 'Taak via WhatsApp' }).click();
+  await paneel.getByLabel('Taak', { exact: true }).fill('Kotsen opruimen bij toilet hal 2');
+  await paneel.getByLabel('Plek').fill('Hal 2');
+  await paneel.getByRole('button', { name: /^Schoonmaak \(/ }).click();
+  await shot(mk, 'meldkamer-whatsapp-taak-maken');
+  await paneel.getByRole('button', { name: 'Verstuur naar 1' }).click();
+  const regel = paneel.locator('[data-taak]').filter({ hasText: 'Piet Poets' }).first();
+  await expect(regel).toHaveAttribute('data-status', 'Verstuurd');
+  // De postbode stuurt het taak-sjabloon met drie knoppen.
+  await expect.poll(() => ontvangen.filter(o => o.body.to === piet).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const tpl = ontvangen.filter(o => o.body.to === piet).at(-1)!.body.template;
+  expect(tpl.name).toBe('sak_taak');
+  const payloads: string[] = tpl.components.slice(1).map((k: any) => k.parameters[0].payload);
+
+  // Piet tikt "Ik pak het op" in WhatsApp: de meldkamer ziet het meteen.
+  await webhook(mk, { contacts: [{ profile: { name: 'Piet' }, wa_id: piet }], messages: [{
+    from: piet, id: `wamid.${randomUUID()}`, type: 'button', button: { payload: payloads[0], text: 'Ik pak het op' } }] });
+  await expect(regel).toHaveAttribute('data-status', 'Opgepakt', { timeout: 15_000 });
+  await shot(mk, 'meldkamer-whatsapp-taak-opgepakt');
+  await webhook(mk, { contacts: [{ profile: { name: 'Piet' }, wa_id: piet }], messages: [{
+    from: piet, id: `wamid.${randomUUID()}`, type: 'text', text: { body: 'klaar' } }] });
+  await expect(regel).toHaveAttribute('data-status', 'Afgerond', { timeout: 15_000 });
+
+  // De taak hoort bij een melding (soort Taak), met de stand en de tijdlijn.
+  await regel.locator('xpath=../..').getByRole('button').first().click();
+  await expect(mk.getByText('Taken via WhatsApp').first()).toBeVisible();
+  await expect(mk.getByText(/Afgerond: Kotsen opruimen/).first()).toBeVisible();
+  await shot(mk, 'meldkamer-whatsapp-taak-melding');
+
+  // Nieuw gesprek met een nummer: via het sjabloon, en daarna in de lijst.
+  await paneel.getByRole('tab', { name: 'Nieuw' }).click();
+  const kees = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  await paneel.getByLabel('Telefoonnummer').fill('+' + kees);
+  await paneel.getByLabel('Naam', { exact: true }).fill('Kees');
+  await paneel.getByLabel('Eerste bericht').fill('Hier de beveiliging. Je jas ligt bij de garderobe.');
+  await shot(mk, 'meldkamer-whatsapp-nieuw');
+  await paneel.getByRole('button', { name: 'Start gesprek' }).click();
+  await expect(paneel.getByRole('tab', { name: 'Gesprekken' })).toHaveAttribute('aria-selected', 'true');
+  await expect(paneel).toContainText('WhatsApp · Kees');
+  await expect.poll(() => ontvangen.filter(o => o.body.to === kees).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(ontvangen.filter(o => o.body.to === kees)[0].body.template.name).toBe('sak_bericht');
+  await shot(mk, 'meldkamer-whatsapp-gesprek');
+
+  // Het paneel zelf steekt niet uit (de grote meldkamer is niet voor telefoons; daar is /sak/meldkamer/mobiel).
+  expect(await paneel.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  expect(fouten).toEqual([]);
+});
+
+test('whatsapp · medewerker zet taken via WhatsApp zelf aan in de app', async ({ browser }) => {
+  const jan = maakAccount('Jan Beveiliger', 'personeel');
+  python(`
+import sys
+from sak_api import beheer
+sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Hoofdingang"))`, jan.email);
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 } });
+  const tel = await ctx.newPage();
+  bewaak(tel);
+  await inloggen(tel, jan, '/');
+  await expect(tel).toHaveURL(/\/sak\/mobiel/);
+  await expect.poll(async () => (await (await tel.request.get('/api/mobiel/whatsapp')).json()).aangesloten, { timeout: 25_000 }).toBe(true);
+  await tel.reload();
+  await tel.getByRole('button', { name: 'Taken ook via WhatsApp krijgen?' }).click();
+  await tel.getByLabel('Je 06-nummer').fill('06 1234 5678');
+  await shot(tel, 'mobiel-whatsapp-aanzetten');
+  await tel.getByRole('button', { name: 'Aanzetten', exact: true }).click();
+  await expect(tel.locator('[data-whatsapp="aan"]')).toContainText('…5678');
+  await shot(tel, 'mobiel-whatsapp-aan');
+  await tel.getByRole('button', { name: 'Uitzetten' }).click();
+  await expect(tel.locator('[data-whatsapp="uit"]')).toBeVisible();
+  expect(fouten).toEqual([]);
+  await ctx.close();
+});

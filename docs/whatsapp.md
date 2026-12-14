@@ -118,11 +118,71 @@ wordt gecontroleerd met het Auth Token; zonder geldige handtekening gebeurt er n
 - Anonimiseren (na 3 maanden) wist telefoonnummer, naam en
   persoonsgegevens in de tekst, net als bij de meldpagina.
 
+## Vanuit de meldkamer (14-12-2026)
+
+Boaz: *"in gesprekken een gesprek kunnen starten met een whatsapp nummer
+vanuit de meldkamer"*, *"de meldkamer moet ook automatische berichten
+sturen"*, en *"taken kunnen toewijzen via whatsapp aan personeel,
+organisatie, schoonmaak of dat soort groepen en medewerkers"*. Code:
+`services/api/sak_api/whatsapp_taken.py`, scherm: `apps/suite/src/sak/Gesprek.tsx`.
+
+- **Gesprekken → Nieuw**: een nummer, een contact, of (bij een melding) de
+  melder die zijn nummer gaf. Loopt er al een gesprek met dat nummer, dan komt
+  het bericht daarin.
+- **Gesprekken → Contacten**: wie taken via WhatsApp mag krijgen, per
+  evenement, met een groep (de werkplekken plus Organisatie en Overig). Alleen
+  met toestemming: de centralist vinkt aan dat de persoon het goedvond, of de
+  medewerker zet het zelf aan in de app ("Taken ook via WhatsApp krijgen?").
+  STOP terugsturen meldt af. Het scherm toont alleen de laatste vier cijfers.
+- **Gesprekken → Taken**: een taak aan personen en/of hele groepen. Elke
+  persoon krijgt de knoppen **Ik pak het op**, **Klaar** en **Lukt niet**; ook
+  "ok", "klaar", "lukt niet" of 1, 2, 3 getypt werkt. De meldkamer ziet per
+  persoon de stand (Lukt niet is goud). Elke taak hoort bij een melding; een
+  losse taak wordt een nieuwe melding, soort Taak. Heeft iemand ook een
+  SAK-account in het evenement, dan is het ook een gewone opdracht en loopt die
+  mee (Ontvangen, Afgerond). Zet de meldkamer een gewone opdracht uit naar
+  iemand die WhatsApp aanzette, dan krijgt hij die ook via WhatsApp.
+  Intrekken stuurt een bericht.
+- **Automatisch**: ontvangstbevestiging bij een nieuw gesprek van buiten (aan
+  en tekst in Beheer → WhatsApp, standaard aan), "Genoteerd" op een
+  taakantwoord, en bericht bij intrekken en afmelden. Statusupdates aan
+  melders deed `melder.py` al.
+
+### Sjablonen (nodig voor nieuw gesprek en taken)
+
+WhatsApp laat je iemand die de laatste 24 uur niets stuurde alleen bereiken
+met een sjabloon dat Meta goedkeurde. Dat geldt dus voor elk nieuw gesprek en
+voor de meeste taken. SAK vraagt zijn eigen twee sjablonen aan:
+
+| naam | tekst | knoppen |
+|---|---|---|
+| `sak_bericht` | Bericht van de meldkamer: {{1}} … Je kunt hier gewoon antwoorden. | geen |
+| `sak_taak` | Nieuwe taak van de meldkamer: {{1}} / Plek: {{2}} … | Ik pak het op, Klaar, Lukt niet |
+
+1. Op de Systeempagina bij Meta: **WhatsApp Business-account-id (WABA)**
+   invullen (WhatsApp Manager → Accountoverzicht, of Business Settings →
+   WhatsApp-accounts).
+2. Beheer → WhatsApp → Sjablonen → **Aanvragen bij Meta**. Meta keurt
+   categorie Utility meestal binnen minuten tot een dag goed.
+3. **Stand vernieuwen** tot beide "goedgekeurd" zijn. Een ingevuld
+   `WHATSAPP_SJABLOON` gaat voor bij gewone berichten.
+
+Zonder goedgekeurd sjabloon weigert "Nieuw gesprek" met die uitleg, en staat
+een taak er wel, met "niet aangekomen" en de reden. Bij Twilio maak je het
+sjabloon zelf (Content SID); taken gaan daar als genummerd lijstje.
+
+## Klaar voor de volgende stap
+
+De AI-stap (aparte draad): berichten lezen en een vooraf ingevulde melding
+voorstellen. `gesprek.indelen` neemt soort, prioriteit en locatie al aan; de
+statusupdate terug aan de melder doet `melder.py`.
+
 ## Nog niet gebouwd, bewust
 
-- **Personeel via WhatsApp** (meldingen naar beveiligers): vraagt hun
-  06-nummer en hun toestemming, en kost een sjabloon per bericht buiten het
-  venster. Personeel gebruikt nu de app met pushberichten.
+- **Foto's en spraakberichten** tonen: SAK zegt nu eerlijk dat er een foto
+  kwam, en vraagt om tekst.
+- **Contacten opruimen na het evenement**: een contact blijft tot hij afmeldt.
 - **AVG**: Meta wordt verwerker van berichten. Neem WhatsApp op in de
   verwerkersovereenkomst/DPIA en in de privacytekst van de meldpagina vóór je
-  het nummer bekendmaakt.
+  het nummer bekendmaakt. Personeel dat taken via WhatsApp krijgt hoort daar
+  nu ook bij.

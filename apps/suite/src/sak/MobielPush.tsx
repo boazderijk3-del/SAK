@@ -109,3 +109,53 @@ export function PushKnop({ volledig }: { volledig: boolean }) {
     </div>
   );
 }
+
+// Taken ook via WhatsApp (Boaz, 14-12-2026). De medewerker zet het zelf aan:
+// dat is de toestemming die WhatsApp eist. Uit = afgemeld, ook in de meldkamer.
+type WaStand = { aan: boolean; telefoon: string | null; aangesloten: boolean };
+
+export function WhatsappKaart({ volledig }: { volledig: boolean }) {
+  const [st, setSt] = useState<WaStand | null>(null);
+  const [open, setOpen] = useState(false);
+  const [tel, setTel] = useState('');
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => {
+    fetch('/api/mobiel/whatsapp', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(setSt).catch(() => setSt(null));
+  }, []);
+  async function zet(aan: boolean) {
+    setFout(null);
+    const r = await fetch('/api/mobiel/whatsapp', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aan, telefoon: tel }) }).catch(() => null);
+    const d = await r?.json().catch(() => null);
+    if (!r?.ok) { setFout(d?.detail?.fout ?? 'Geen verbinding met de server.'); return; }
+    setSt(d); setOpen(false); setTel('');
+  }
+  if (!volledig || !st || !st.aangesloten) return null;
+  if (st.aan) return (
+    <div data-whatsapp="aan" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: GROEN, flexWrap: 'wrap' }}>
+      <span style={{ flex: 1 }}>● Taken komen ook via WhatsApp ({st.telefoon})</span>
+      <button onClick={() => void zet(false)} style={{ ...knop, minHeight: 36 }}>Uitzetten</button>
+      {fout && <div role="alert" style={{ width: '100%', color: ROOD }}>{fout}</div>}
+    </div>
+  );
+  if (!open) return (
+    <button data-whatsapp="uit" onClick={() => setOpen(true)} style={{ ...knop, minHeight: 36, alignSelf: 'flex-start', fontSize: 13, color: '#c3cad1' }}>
+      Taken ook via WhatsApp krijgen?
+    </button>
+  );
+  return (
+    <form aria-label="WhatsApp aanzetten" onSubmit={e => { e.preventDefault(); void zet(true); }} className="sak-kaart"
+      style={{ border: '1px solid #2c343c', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ fontSize: 14, lineHeight: 1.4 }}>
+        Je krijgt taken van de meldkamer dan ook als WhatsApp-bericht, met knoppen om ze af te vinken. Terug STOP sturen zet het uit.
+      </div>
+      <input aria-label="Je 06-nummer" value={tel} onChange={e => setTel(e.target.value)} placeholder={st.telefoon ? `Zelfde nummer (${st.telefoon}) of een ander` : 'Je 06-nummer'}
+        inputMode="tel" style={{ minHeight: 44, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '0 10px', fontSize: 15, width: '100%', minWidth: 0, boxSizing: 'border-box' }} />
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 13 }}>{fout}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button type="submit" style={{ minHeight: 44, border: 0, background: GOUD, color: '#0a0c0e', cursor: 'pointer', fontSize: 15, fontWeight: 700, padding: '0 14px' }}>Aanzetten</button>
+        <button type="button" onClick={() => setOpen(false)} style={knop}>Annuleer</button>
+      </div>
+    </form>
+  );
+}

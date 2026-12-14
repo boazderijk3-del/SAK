@@ -515,7 +515,9 @@ function MobielDetail({ id, ververs, opGewijzigd, terug }: { id: string; ververs
       )}
 
       <Blok titel="Uitgezet naar" extra={<span style={{ font: "500 12px 'JetBrains Mono',monospace", color: '#8a949e' }}>{r.opdrachten.length}</span>}>
-        {r.opdrachten.length === 0 && <div style={{ fontSize: 14, color: '#8a949e' }}>Nog niemand naar deze melding gestuurd.</div>}
+        {r.opdrachten.length === 0 && <div style={{ fontSize: 14, color: '#8a949e' }}>
+          {(r.whatsappTaken ?? []).length ? `Geen opdracht in de app; ${(r.whatsappTaken ?? []).length} taak/taken via WhatsApp (zie Taken via WhatsApp).` : 'Nog niemand naar deze melding gestuurd.'}
+        </div>}
         {r.opdrachten.map(o => {
           const verstreken = nu + verschil - new Date(o.uitgezetOp).getTime();
           const teLaat = o.doorgezetOp !== null || verstreken > o.termijnS * 1000;

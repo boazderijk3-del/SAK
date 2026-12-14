@@ -110,9 +110,15 @@ def _uit(con, gs, met_berichten=True) -> dict:
          # Alleen de laatste cijfers: het hele nummer hoort niet op elk scherm.
          "telefoon": ("…" + gs["telefoon"][-4:]) if gs["telefoon"] else None}
     if gs["kanaal"] == "whatsapp":
-        d["venster"] = whatsapp.venster(gs, nu)
+        d["venster"] = whatsapp.venster(gs, nu, con)
+    if gs.get("contact_id"):
+        from .whatsapp_taken import contact_kort
+        d["contact"] = contact_kort(con, gs["contact_id"])
     if met_berichten:
         d["berichten"] = _berichten(con, gs["id"])
+        if gs.get("contact_id"):
+            from .whatsapp_taken import taken_in_gesprek
+            d["taken"] = taken_in_gesprek(con, gs["id"])
     return d
 
 

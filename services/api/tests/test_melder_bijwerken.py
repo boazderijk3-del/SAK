@@ -110,14 +110,15 @@ def test_whatsapp_melder_krijgt_updates_in_whatsapp(wa):
     mk.post(f"/api/sak/meldingen/{m['id']}/oplossen", json={"notitie": "glas opgeveegd door Piet"})
     _ronde()
     _ronde()
-    uit = _uit_naar(wa["nummer"])
+    # De ontvangstbevestiging (whatsapp_taken.py) ging al bij het eerste bericht; die telt hier niet mee.
+    uit = [u for u in _uit_naar(wa["nummer"]) if not u["text"]["body"].startswith("Dank je voor je bericht")]
     assert [u["text"]["body"] for u in uit] == [
         f"We hebben je bericht vastgelegd als melding {m['nummer']}. De meldkamer kijkt ernaar.",
         f"Je melding {m['nummer']} is opgepakt door de meldkamer. We kijken ernaar.",
         f"Je melding {m['nummer']} is afgehandeld. Dank je wel voor het melden."]
     assert all("Piet" not in u["text"]["body"] for u in uit)                # notities blijven binnen
     auto = [b for b in mk.get(f"/api/sak/gesprekken/{gs['id']}").json()["berichten"] if b["automatisch"]]
-    assert {b["status"] for b in auto} == {"verstuurd"}
+    assert {b["status"] for b in auto} == {"verstuurd"} and auto[0]["automatisch"] == "ontvangen"
     from sak_api.db import pool
     with pool().connection() as con:    # het 06-nummer blijft niet in de wachtrij staan
         assert con.execute("select count(*) as n from sak.gesprek_bericht where gesprek_id = %s and payload is not null",
