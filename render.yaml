@@ -14,7 +14,12 @@ services:
         fromDatabase:
           name: sak-db
           property: connectionString
-      # WhatsApp (docs/whatsapp.md). Leeg = uit. Vul ze in het Render-dashboard.
+      # Hoofdsleutel voor de Systeempagina (/sak/systeem, docs/systeem.md): daarmee
+      # versleutelt SAK de sleutels van externe diensten in de database. Render
+      # maakt hem één keer aan. Bewaar een kopie veilig: kwijt = opnieuw invullen.
+      - key: SAK_SLEUTEL
+        generateValue: true
+      # WhatsApp (docs/whatsapp.md). Leeg = uit. Vul ze op de Systeempagina of hier.
       - key: WHATSAPP_TOKEN
         sync: false
       - key: WHATSAPP_TELEFOON_ID

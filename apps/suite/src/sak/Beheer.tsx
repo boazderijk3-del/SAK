@@ -95,6 +95,9 @@ export function Beheer() {
         <Link to="/sak/opdrachten" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('add_business', 17)}Opdrachten</Link>
         <Link to="/sak/website" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('language', 17)}Website</Link>
         </>}
+        {rol === 'beheerder' && (
+          <Link to="/sak/systeem" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('key', 17)}Systeem</Link>
+        )}
         {rol !== 'service' && (
         <Link to={pid ? `/sak/materiaal?project=${pid}` : '/sak/materiaal'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>
           {ms('settings_input_antenna', 17)}Materiaal

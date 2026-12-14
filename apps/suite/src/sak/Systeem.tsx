@@ -1,0 +1,292 @@
+// Systeem: sleutels en geheimen van externe diensten (Boaz, 13-12-2026: "een
+// systeem pagina waar ik alle sleutels en geheimen kan invullen om te kunnen
+// koppelen met derden diensten zoals twilio"). Alleen de beheerder. Geen ontwerp
+// in het pakket: bouwstenen van Beheer en Website.
+//
+// Regels die hier zichtbaar zijn:
+// - Een geheim gaat erin en komt er nooit meer uit: hooguit de laatste vier tekens.
+// - Per sleutel staat waar hij vandaan komt: hier ingevuld, de serveromgeving, of leeg.
+// - Goud = hier moet nog iemand iets invullen. Rood = stuk of niet te lezen.
+// - Wijzigen vraagt eerst de code uit de authenticator-app (tien minuten).
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { ApiFout } from './api';
+
+type Bron = 'hier' | 'server' | 'leeg' | 'onleesbaar';
+type Veld = {
+  naam: string; label: string; uitleg: string | null; geheim: boolean; keuzes: string[] | null; voorbeeld: string | null;
+  bron: Bron; toon: string | null; server: boolean; gewijzigd: { door: string | null; tijd: string } | null;
+};
+type Dienst = {
+  id: string; naam: string; uitleg: string; test: boolean; compleet: boolean | null; ontbreekt: string[];
+  webhooks: { label: string; url: string }[]; velden: Veld[];
+};
+type Stand = {
+  hoofdsleutel: 'ok' | 'ontbreekt' | 'te kort'; ontgrendeld: number;
+  whatsapp: { aangesloten: boolean; aanbieder: string };
+  diensten: Dienst[];
+  geschiedenis: { tijd: string; actie: string; door: string | null; veld: string | null; dienst: string | null; ok: boolean | null }[];
+};
+
+async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
+  let r: Response;
+  try { r = await fetch(pad, { credentials: 'same-origin', ...init, headers: { 'Content-Type': 'application/json' } }); }
+  catch { throw new ApiFout(0, 'Geen verbinding met de server.'); }
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new ApiFout(r.status, d?.detail?.fout ?? `Fout ${r.status}`), { ontgrendel: !!d?.detail?.ontgrendel });
+  return d as T;
+}
+
+const ms = (n: string, s: number) => <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'" }}>{n}</span>;
+const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
+const kop: CSSProperties = { font: "700 15px Barlow, sans-serif", color: '#e6e9ec', margin: 0 };
+const klein: CSSProperties = { fontSize: 12, color: '#8a949e' };
+const invoer: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13, width: '100%', minWidth: 0, boxSizing: 'border-box', fontFamily: "'JetBrains Mono', monospace", colorScheme: 'dark' };
+const knop = (sterk = false): CSSProperties => ({ border: sterk ? 0 : '1px solid #2c343c', background: sterk ? GOUD : 'transparent', color: sterk ? '#0a0c0e' : '#c3cad1', padding: '6px 10px', cursor: 'pointer', fontSize: 13, fontWeight: sterk ? 700 : 400, whiteSpace: 'nowrap', textDecoration: 'none' });
+const TEAL = '#35d0c4', GOUD = '#f2b33d', GROEN = '#4fd18b', ROOD = '#ff5f57';
+const BRON: Record<Bron, { tekst: string; kleur: string }> = {
+  hier: { tekst: 'Hier ingevuld', kleur: GROEN },
+  server: { tekst: 'Uit de serveromgeving', kleur: '#9aa4ad' },
+  leeg: { tekst: 'Leeg', kleur: '#5b646d' },
+  onleesbaar: { tekst: 'Niet te lezen', kleur: ROOD },
+};
+const ACTIE: Record<string, string> = {
+  'systeem.sleutel_gezet': 'vulde in', 'systeem.sleutel_gewist': 'wiste', 'systeem.getest': 'testte',
+  'systeem.ontgrendeld': 'ontgrendelde wijzigen', 'systeem.code_fout': 'gaf een foute code',
+};
+const t = (iso: string) => new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+export function Systeem() {
+  const [st, setSt] = useState<Stand | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [codeFout, setCodeFout] = useState<string | null>(null);
+  const [tot, setTot] = useState(0);              // Date.now() waarop het ontgrendelen verloopt
+  const [klok, setKlok] = useState(Date.now());
+  const [bewerk, setBewerk] = useState<{ naam: string; waarde: string } | null>(null);
+  const [melding, setMelding] = useState<{ naam: string; tekst: string; goed: boolean } | null>(null);
+  const [test, setTest] = useState<Record<string, { ok: boolean; bericht: string } | 'bezig'>>({});
+  const [bezig, setBezig] = useState(false);
+
+  const neem = useCallback((s: Stand) => { setSt(s); setFout(null); if ('ontgrendeld' in s) setTot(Date.now() + s.ontgrendeld * 1000); }, []);
+  const laad = useCallback(() => vraag<Stand>('/api/sak/systeem').then(neem).catch((e: ApiFout) => setFout(e.message)), [neem]);
+  useEffect(() => { document.title = 'SAK · Systeem'; laad(); }, [laad]);
+  useEffect(() => { const k = setInterval(() => setKlok(Date.now()), 1000); return () => clearInterval(k); }, []);
+  const over = Math.max(0, Math.round((tot - klok) / 1000));
+  const open = over > 0;
+
+  async function ontgrendel(e: FormEvent) {
+    e.preventDefault();
+    setBezig(true); setCodeFout(null);
+    try {
+      const r = await vraag<{ ontgrendeld: number }>('/api/sak/systeem/ontgrendel', { method: 'POST', body: JSON.stringify({ code }) });
+      setTot(Date.now() + r.ontgrendeld * 1000); setCode('');
+      laad();
+    } catch (x) { setCodeFout((x as ApiFout).message); setCode(''); } finally { setBezig(false); }
+  }
+  async function vergrendel() {
+    await vraag('/api/sak/systeem/vergrendel', { method: 'POST' }).catch(() => null);
+    setTot(0); setBewerk(null);
+  }
+  async function bewaar(e: FormEvent) {
+    e.preventDefault();
+    if (!bewerk) return;
+    setBezig(true); setMelding(null);
+    try {
+      const s = await vraag<Stand>(`/api/sak/systeem/${bewerk.naam}`, { method: 'PUT', body: JSON.stringify({ waarde: bewerk.waarde }) });
+      setSt(s); setMelding({ naam: bewerk.naam, tekst: 'Opgeslagen en versleuteld. SAK gebruikt hem binnen 15 seconden.', goed: true });
+      setBewerk(null);
+    } catch (x) {
+      if ((x as { ontgrendel?: boolean }).ontgrendel) setTot(0);
+      setMelding({ naam: bewerk.naam, tekst: (x as ApiFout).message, goed: false });
+    } finally { setBezig(false); }
+  }
+  async function wis(v: Veld) {
+    setBezig(true); setMelding(null);
+    try {
+      const s = await vraag<Stand>(`/api/sak/systeem/${v.naam}`, { method: 'DELETE' });
+      setSt(s);
+      setMelding({ naam: v.naam, tekst: v.server ? 'Gewist. SAK gebruikt weer de waarde uit de serveromgeving.' : 'Gewist. Deze sleutel is nu leeg.', goed: true });
+    } catch (x) {
+      if ((x as { ontgrendel?: boolean }).ontgrendel) setTot(0);
+      setMelding({ naam: v.naam, tekst: (x as ApiFout).message, goed: false });
+    } finally { setBezig(false); }
+  }
+  async function doeTest(d: Dienst) {
+    setTest(o => ({ ...o, [d.id]: 'bezig' }));
+    try {
+      const r = await vraag<{ ok: boolean; bericht: string }>(`/api/sak/systeem/test/${d.id}`, { method: 'POST' });
+      setTest(o => ({ ...o, [d.id]: r })); laad();
+    } catch (x) { setTest(o => ({ ...o, [d.id]: { ok: false, bericht: (x as ApiFout).message } })); }
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif' }}>
+      <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', minHeight: 52, padding: '8px 14px', borderBottom: '1px solid #232a31', background: '#0d1013' }}>
+        <a href="/" style={{ display: 'flex', alignItems: 'baseline', gap: 8, color: 'inherit', textDecoration: 'none' }}>
+          <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: GOUD, letterSpacing: '.06em' }}>SAK</span>
+          <span style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: '#8a949e' }}>Systeem · koppelingen</span>
+        </a>
+        <div style={{ flex: 1 }} />
+        <Link to="/sak/beheer" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6 }}>{ms('badge', 17)}Beheer</Link>
+      </header>
+      {fout && (
+        <div role="alert" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: `1px solid ${ROOD}`, fontSize: 13 }}>
+          {ms('error', 18)}<span style={{ flex: 1 }}>{fout}{st ? ' Wat je ziet kan verouderd zijn.' : ''}</span>
+          <button style={knop()} onClick={laad}>Opnieuw</button>
+        </div>
+      )}
+      {st && st.hoofdsleutel !== 'ok' && (
+        <div role="alert" data-hoofdsleutel={st.hoofdsleutel} style={{ padding: '10px 14px', background: 'rgba(242,179,61,.1)', borderBottom: `1px solid ${GOUD}`, fontSize: 13, lineHeight: 1.5 }}>
+          <b style={{ color: GOUD }}>{st.hoofdsleutel === 'te kort' ? 'De hoofdsleutel is te kort.' : 'De hoofdsleutel staat nog niet op de server.'}</b>{' '}
+          Zonder hoofdsleutel slaat SAK geen geheimen op; alles blijft uit de serveromgeving komen. Zet in Render bij de dienst <code>sak</code> →
+          Environment een variabele <code>SAK_SLEUTEL</code> met “Generate” (minstens 32 tekens). Bewaar hem ook ergens veilig: zonder die sleutel
+          zijn wat hier is ingevuld niet meer te lezen.
+        </div>
+      )}
+
+      {!st ? (
+        <div style={{ padding: 24, color: '#8a949e' }}>{fout ? 'Systeem niet te laden.' : 'Systeem laden…'}</div>
+      ) : (
+        <main style={{ display: 'flex', flexWrap: 'wrap', gap: 14, padding: 14, alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, flex: '999 1 560px' }}>
+            <section style={{ ...paneel, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }} aria-label="Wijzigen">
+              {ms(open ? 'lock_open' : 'lock', 20)}
+              {open ? (
+                <>
+                  <span style={{ flex: 1, fontSize: 13 }} data-ontgrendeld>Wijzigen staat open, nog {Math.ceil(over / 60)} min. Daarna vraagt SAK de code opnieuw.</span>
+                  <button style={knop()} onClick={vergrendel}>Vergrendel nu</button>
+                </>
+              ) : (
+                <form onSubmit={ontgrendel} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, flex: 1 }}>
+                  <span style={{ flex: '1 1 260px', fontSize: 13 }}>Bekijken kan zo. Om een sleutel in te vullen of te wissen: de code uit je authenticator-app.</span>
+                  <input aria-label="Code uit je authenticator-app" inputMode="numeric" autoComplete="one-time-code" placeholder="123456"
+                    value={code} style={{ ...invoer, width: 110, letterSpacing: '.2em' }}
+                    onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; setCode(v); }} />
+                  <button style={knop(true)} disabled={bezig || code.length !== 6}>Ontgrendel</button>
+                  {codeFout && <span role="alert" style={{ color: ROOD, fontSize: 13, flexBasis: '100%' }}>{codeFout}</span>}
+                </form>
+              )}
+            </section>
+
+            {st.diensten.map(d => {
+              const tr = test[d.id];
+              const inGebruik = (d.id === 'meta' || d.id === 'twilio') && st.whatsapp.aangesloten && st.whatsapp.aanbieder === d.id;
+              return (
+                <section key={d.id} style={paneel} aria-label={d.naam} data-dienst={d.id}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <h2 style={{ ...kop, flex: 1 }}>{d.naam}</h2>
+                    {d.compleet === true && <span style={{ fontSize: 13, color: GROEN }}>● Compleet{inGebruik ? ' · in gebruik voor WhatsApp' : ''}</span>}
+                    {d.compleet === false && <span style={{ fontSize: 13, color: GOUD }}>○ Nog nodig: {d.ontbreekt.join(', ')}</span>}
+                    {d.id === 'whatsapp' && <span style={{ fontSize: 13, color: st.whatsapp.aangesloten ? GROEN : GOUD }}>
+                      {st.whatsapp.aangesloten ? `● Aangesloten via ${st.whatsapp.aanbieder === 'twilio' ? 'Twilio' : 'Meta'}` : `○ Niet aangesloten: vul ${st.whatsapp.aanbieder === 'twilio' ? 'Twilio' : 'Meta'} hieronder aan`}
+                    </span>}
+                  </div>
+                  <div style={{ fontSize: 13, color: '#9aa4ad' }}>{d.uitleg}</div>
+
+                  <div role="table" aria-label={`Sleutels ${d.naam}`} style={{ display: 'flex', flexDirection: 'column' }}>
+                    {d.velden.map(v => {
+                      const b = BRON[v.bron];
+                      const hier = bewerk?.naam === v.naam;
+                      const m = melding?.naam === v.naam ? melding : null;
+                      return (
+                        <div role="row" key={v.naam} data-veld={v.naam} style={{ borderTop: '1px solid #232a31', padding: '9px 0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', alignItems: 'center' }}>
+                            <div role="cell" style={{ minWidth: 0, flex: '1 1 200px' }}>
+                              <div style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>{v.geheim && ms('key', 15)}{v.label}</div>
+                              <div style={{ ...klein, fontFamily: "'JetBrains Mono', monospace", fontSize: 11 }}>{v.naam}</div>
+                            </div>
+                            <div role="cell" style={{ minWidth: 0, flex: '2 1 220px' }}>
+                              <div data-toon style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, overflowWrap: 'anywhere', color: v.toon ? '#e6e9ec' : '#5b646d' }}>{v.toon ?? '—'}</div>
+                              <div style={{ fontSize: 12, color: b.kleur }} data-bron={v.bron}>
+                                {b.tekst}
+                                {v.bron === 'onleesbaar' && (v.server ? ': versleuteld met een andere hoofdsleutel. SAK gebruikt de serverwaarde.' : ': versleuteld met een andere hoofdsleutel. Vul hem opnieuw in.')}
+                                {v.bron === 'hier' && v.gewijzigd && <span style={{ color: '#8a949e' }}> · {v.gewijzigd.door ?? 'onbekend'}, {t(v.gewijzigd.tijd)}{v.server ? ' · gaat vóór de serverwaarde' : ''}</span>}
+                              </div>
+                            </div>
+                            <div role="cell" style={{ display: 'flex', gap: 6 }}>
+                              {!hier && <button style={{ ...knop(), opacity: open ? 1 : .5 }} disabled={!open || bezig} title={open ? undefined : 'Eerst ontgrendelen'}
+                                onClick={() => { setMelding(null); setBewerk({ naam: v.naam, waarde: v.keuzes && !v.geheim && v.toon ? v.toon : '' }); }}
+                                aria-label={`${v.toon ? 'Wijzig' : 'Vul in'}: ${v.label}`}>{v.toon && v.bron !== 'onleesbaar' ? 'Wijzig' : 'Vul in'}</button>}
+                              {!hier && (v.bron === 'hier' || v.bron === 'onleesbaar') && <button style={{ ...knop(), opacity: open ? 1 : .5 }} disabled={!open || bezig}
+                                title={open ? undefined : 'Eerst ontgrendelen'} onClick={() => wis(v)} aria-label={`Wis: ${v.label}`}>Wis</button>}
+                            </div>
+                          </div>
+                          {v.uitleg && !hier && <div style={klein}>{v.uitleg}</div>}
+                          {hier && bewerk && (
+                            <form onSubmit={bewaar} aria-label={`${v.label} invullen`} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                              {v.keuzes ? (
+                                <select aria-label={v.label} autoFocus value={bewerk.waarde} onChange={e => setBewerk({ ...bewerk, waarde: e.target.value })} style={{ ...invoer, flex: '1 1 220px', width: 'auto' }}>
+                                  <option value="" disabled>Kies…</option>
+                                  {v.keuzes.map(k => <option key={k} value={k}>{k}</option>)}
+                                </select>
+                              ) : (
+                                // new-password: anders vult de browser hier het wachtwoord van SAK zelf in.
+                                <input aria-label={v.label} autoFocus type={v.geheim ? 'password' : 'text'} autoComplete={v.geheim ? 'new-password' : 'off'}
+                                  spellCheck={false} placeholder={v.voorbeeld ?? (v.geheim ? 'Plak de sleutel' : '')} value={bewerk.waarde}
+                                  onChange={e => setBewerk({ ...bewerk, waarde: e.target.value })} style={{ ...invoer, flex: '1 1 220px', width: 'auto' }} />
+                              )}
+                              <button style={knop(true)} disabled={bezig || !bewerk.waarde.trim()}>Opslaan</button>
+                              <button type="button" style={knop()} onClick={() => setBewerk(null)}>Annuleren</button>
+                              {v.uitleg && <div style={{ ...klein, flexBasis: '100%' }}>{v.uitleg}</div>}
+                            </form>
+                          )}
+                          {m && <div role={m.goed ? 'status' : 'alert'} style={{ fontSize: 13, color: m.goed ? TEAL : ROOD }}>{m.tekst}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {d.webhooks.map(w => (
+                    <div key={w.url} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', borderTop: '1px solid #232a31', paddingTop: 9 }}>
+                      <span style={{ ...klein, flex: '0 0 auto' }}>{w.label}:</span>
+                      <code style={{ fontSize: 12, color: TEAL, overflowWrap: 'anywhere', flex: '1 1 240px', minWidth: 0 }}>{w.url}</code>
+                      <button style={knop()} onClick={() => navigator.clipboard?.writeText(w.url)}>Kopieer</button>
+                    </div>
+                  ))}
+                  {d.test && (
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', borderTop: '1px solid #232a31', paddingTop: 9 }}>
+                      <button style={knop()} disabled={tr === 'bezig'} onClick={() => doeTest(d)}>{ms('network_check', 16)} Test de verbinding</button>
+                      {tr === 'bezig' && <span style={klein}>Vragen aan {d.naam.split(' ')[0]}…</span>}
+                      {tr && tr !== 'bezig' && <span role="status" data-test={tr.ok ? 'ok' : 'fout'} style={{ fontSize: 13, color: tr.ok ? GROEN : ROOD }}>{tr.bericht}</span>}
+                      {!tr && <span style={klein}>Vraagt {d.naam.split(' ')[0]} of de sleutels kloppen. Verstuurt niets.</span>}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+
+          <aside style={{ display: 'flex', flexDirection: 'column', gap: 14, flex: '1 1 280px', minWidth: 0 }}>
+            <section style={paneel} aria-label="Hoe SAK de sleutels bewaart">
+              <h2 style={kop}>Hoe SAK ze bewaart</h2>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: '#9aa4ad', lineHeight: 1.55 }}>
+                <li>Versleuteld in de database (AES-256). De hoofdsleutel staat alleen op de server{st.hoofdsleutel === 'ok' ? <span style={{ color: GROEN }}> en is aanwezig</span> : <span style={{ color: GOUD }}> en ontbreekt nog</span>}.</li>
+                <li>Een geheim komt er nooit meer uit: je ziet hooguit de laatste vier tekens.</li>
+                <li>Hier ingevuld gaat vóór de serveromgeving. Wis je hem, dan gebruikt SAK weer de serverwaarde.</li>
+                <li>Elke wijziging en test staat in het logboek, zonder de waarde.</li>
+              </ul>
+            </section>
+            <section style={paneel} aria-label="Logboek">
+              <h2 style={kop}>Logboek</h2>
+              {st.geschiedenis.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#8a949e' }}>Nog niets gewijzigd of getest op deze pagina.</div>
+              ) : (
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {st.geschiedenis.map((g, i) => (
+                    <li key={i} style={{ fontSize: 13, color: g.actie === 'systeem.code_fout' || g.ok === false ? '#ff8a80' : '#c3cad1' }}>
+                      <span style={{ ...klein, fontFamily: "'JetBrains Mono', monospace" }}>{t(g.tijd)}</span>{' '}
+                      {g.door ?? 'onbekend'} {ACTIE[g.actie] ?? g.actie}
+                      {g.veld && <> <code style={{ fontSize: 12 }}>{g.veld}</code></>}
+                      {g.dienst && !g.veld && <> {g.dienst}{g.ok === true ? ': gelukt' : g.ok === false ? ': niet gelukt' : ''}</>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </aside>
+        </main>
+      )}
+    </div>
+  );
+}
