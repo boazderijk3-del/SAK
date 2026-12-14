@@ -16,7 +16,7 @@ import type { Bericht } from './api';
 import { TSC, VOLGORDE } from './Uitzetten';
 import { uuid7 } from './uuid7';
 import { GevondenLijst, OpdrachtActies } from './MobielVerslag';
-import { PushKnop } from './MobielPush';
+import { PushKnop, WhatsappKaart } from './MobielPush';
 import { Teller } from './MobielTeller';
 import { ShiftKaart } from './MobielShift';
 import { Deur, GevondenKnop, MobielIncidenten, UitvraagKaarten } from './MobielExtra';
@@ -316,6 +316,7 @@ export function Mobiel() {
 
         <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <PushKnop volledig={tab === 'taken'} />
+          <WhatsappKaart volledig={tab === 'taken'} />
           <LocatieKnop volledig={tab === 'taken'} />
           <NoodknopKaart volledig={tab === 'taken'} />
           {tab === 'ber' ? (

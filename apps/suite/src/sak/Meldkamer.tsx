@@ -17,7 +17,7 @@ import { Standaardtaken } from './Standaardtaken';
 import { Link } from 'react-router-dom';
 import { api, ApiFout, duur, gesprekApi, geleden, getiktBinnen, tijdSec, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio, type HulpPositie } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
-import { GesprekBlok, GesprekkenPaneel } from './Gesprek';
+import { GesprekBlok, GesprekkenPaneel, MelderAppen, WhatsappTakenBlok } from './Gesprek';
 
 import { uuid7 } from './uuid7';
 import { useGeluid } from './geluid';
@@ -644,6 +644,13 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
       'gesprek.uit': ['reply', '#8a949e', `${l.details.automatisch ? 'Automatische update' : 'Antwoord'} ${l.details.kanaal === 'whatsapp' ? 'via WhatsApp' : 'aan de melder'}`,
         l.details.automatisch ? `${String(l.details.automatisch)}${l.details.fout ? ' · niet verstuurd: ' + String(l.details.fout) : ''}` : (l.door ?? '')],
       'gesprek.gekoppeld': ['link', '#8a949e', 'Gesprek gekoppeld als informatie', l.door ?? ''],
+      'gesprek.gestart': ['chat', '#4fd18b', 'WhatsApp-gesprek gestart met de melder', l.door ?? ''],
+      'whatsapp_taak.uitgezet': ['add_task', '#f2d64b', `Taak via WhatsApp: ${String(l.details.titel ?? '')}`,
+        `${l.door ?? ''} → ${lijst(l.details.aan)}${(l.details.mislukt as string[] | undefined)?.length ? ' · niet verstuurd naar ' + lijst(l.details.mislukt) : ''}`],
+      'whatsapp_taak.status': [l.details.status === 'Afgerond' ? 'task_alt' : l.details.status === 'Lukt niet' ? 'report' : l.details.status === 'Ingetrokken' ? 'cancel' : 'mark_chat_read',
+        l.details.status === 'Afgerond' ? '#4fd18b' : l.details.status === 'Lukt niet' ? '#f2b33d' : l.details.status === 'Ingetrokken' ? '#5b646d' : '#5cc8ff',
+        `${String(l.details.status ?? '')}: ${String(l.details.titel ?? '')}`,
+        `${String(l.details.wie ?? '')}${l.details.status === 'Ingetrokken' ? ' · door ' + (l.door ?? 'meldkamer') : ' · via WhatsApp'}`],
       opgelost: ['task_alt', '#4fd18b', l.details.via === 'medewerker' ? 'Afgerond door medewerker' : 'Opgelost',
         `${l.door ?? ''}${l.details.afloop ? ': ' + (keuzes.find(k => k.sleutel === l.details.afloop)?.naam ?? String(l.details.afloop)) : ''}${l.details.notitie && l.details.via !== 'medewerker' ? ': ' + String(l.details.notitie) : ''}${!l.details.notitie && !l.details.afloop ? ' · zonder toelichting' : ''}`],
       heropend: ['restart_alt', '#f2b33d', 'Heropend', `${l.door ?? ''}${l.details.reden ? ': ' + String(l.details.reden) : ''}`],
@@ -721,6 +728,9 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
             <Icoon n={contact.icon} s={18} st={{ color: '#c792ea' }} />
             <span style={{ flex: 1 }}>{contact.text}</span>
           </div>
+        )}
+        {r.bron === 'publiek' && (
+          <MelderAppen r={r} ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#c3cad1' }}>
           <Icoon n="location_on" s={18} st={{ color: '#8a949e' }} />
@@ -831,6 +841,9 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
         </div>
 
         <GesprekBlok gesprekken={r.gesprekken ?? []} sectiekop={sectiekop} sectietitel={sectietitel}
+          ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
+
+        <WhatsappTakenBlok r={r} sectiekop={sectiekop} sectietitel={sectietitel}
           ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
 
         <Verslagen r={r} />

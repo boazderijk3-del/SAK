@@ -194,6 +194,8 @@ def _detail(con, mid: uuid.UUID) -> dict:
     d["verslagen"] = verslagen_bij(con, mid)
     from .gesprek import bij_melding
     d["gesprekken"] = bij_melding(con, mid)
+    from .whatsapp_taken import taken_bij
+    d["whatsappTaken"] = taken_bij(con, mid)
     inc = con.execute("select i.id, i.jaar, i.nummer, i.titel from sak.incident_melding im"
                       " join sak.incident i on i.id = im.incident_id where im.melding_id = %s", (mid,)).fetchone()
     d["incident"] = ({"id": str(inc["id"]), "nummer": f"INC-{inc['jaar']}-{inc['nummer']:04d}", "titel": inc["titel"]}

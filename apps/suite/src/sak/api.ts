@@ -48,6 +48,7 @@ export type MeldingDetail = Melding & {
   incident: { id: string; nummer: string; titel: string } | null;
   verslagen: Verslag[];
   gesprekken?: Gesprek[];
+  whatsappTaken?: WhatsappTaak[];
   erbij?: Melding[];
 };
 export type Verslag = {
@@ -353,12 +354,32 @@ export type GesprekBericht = {
   automatisch?: string | null;
 };
 export type Gesprek = {
-  id: string; kanaal: 'web' | 'whatsapp'; meldingId: string | null; soort: 'melding' | 'informatie' | 'bericht' | null;
+  id: string; kanaal: 'web' | 'whatsapp'; meldingId: string | null; soort: 'melding' | 'informatie' | 'bericht' | 'personeel' | null;
   naam: string; gemaakt: string; laatstIn: string | null; gesloten: string | null; ongelezen: number; telefoon: string | null;
   venster?: { open: boolean; tot: string | null; sjabloon: boolean }; berichten?: GesprekBericht[]; laatst?: string | null;
+  /** Iemand van het eigen team (contact voor taken via WhatsApp). */
+  contact?: { id: string; naam: string; groep: string; groepNaam: string; afgemeld: boolean } | null;
+  taken?: WhatsappTaak[];
+};
+export type WhatsappTaakStatus = 'Verstuurd' | 'Opgepakt' | 'Afgerond' | 'Lukt niet' | 'Ingetrokken';
+export type WhatsappTaak = {
+  id: string; meldingId: string; titel: string; locatie: string; status: WhatsappTaakStatus; tijden: Record<string, string>;
+  gemaakt: string; opdrachtId: string | null; wie: string; groep: string; groepNaam: string; gesprekId: string;
+  bericht: GesprekBericht['status'] | null; fout: string | null;
+};
+export type WhatsappContact = {
+  id: string; naam: string; telefoon: string | null; groep: string; groepNaam: string; account: boolean;
+  toestemming: { tijd: string; door: string; hoe: 'app' | 'meldkamer' }; afgemeld: string | null; open: number;
+};
+export type WhatsappSjablonen = {
+  aanbieder: 'meta' | 'twilio'; kan: boolean; waba: boolean; eigen: string | null;
+  sjablonen: { naam: string; uitleg: string; tekst: string; knoppen: string[]; status: string | null; reden: string | null; gecontroleerd: string | null }[];
 };
 export type Snelknop = { sleutel: string; tekst: string; antwoorden?: string[] };
-export type WhatsappStand = { aangesloten: boolean; aanbieder?: 'meta' | 'twilio'; sjabloon: boolean; project: { id: string; naam: string } | null };
+export type WhatsappStand = {
+  aangesloten: boolean; aanbieder?: 'meta' | 'twilio'; sjabloon: boolean; project: { id: string; naam: string } | null;
+  bevestiging?: boolean; bevestigingTekst?: string;
+};
 export const gesprekApi = {
   lijst: (project: string | null) =>
     vraag<{ gesprekken: Gesprek[]; snel: Snelknop[]; whatsapp: WhatsappStand }>(`/api/sak/gesprekken${project ? `?project=${project}` : ''}`),
@@ -371,4 +392,21 @@ export const gesprekApi = {
   sluiten: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/sluiten`, { method: 'POST' }),
   whatsapp: () => vraag<WhatsappStand>('/api/sak/whatsapp'),
   koppel: (project: string | null) => vraag<WhatsappStand>('/api/sak/whatsapp', { method: 'PUT', body: JSON.stringify({ project }) }),
+  starten: (body: { id: string; project: string; tekst: string; contact?: string; melding?: string; telefoon?: string; naam?: string }) =>
+    vraag<Gesprek>('/api/sak/gesprekken', { method: 'POST', body: JSON.stringify(body) }),
+  bevestiging: (aan: boolean, tekst: string) =>
+    vraag<WhatsappStand>('/api/sak/whatsapp/bevestiging', { method: 'PUT', body: JSON.stringify({ aan, tekst }) }),
+  contacten: (project: string) =>
+    vraag<{ contacten: WhatsappContact[]; groepen: { id: string; naam: string }[]; whatsapp: WhatsappStand }>(`/api/sak/whatsapp/contacten?project=${project}`),
+  contactToevoegen: (body: { id: string; project: string; naam: string; telefoon: string; groep: string; toestemming: boolean }) =>
+    vraag<{ contacten: WhatsappContact[]; groepen: { id: string; naam: string }[] }>('/api/sak/whatsapp/contacten', { method: 'POST', body: JSON.stringify(body) }),
+  contactAfmelden: (id: string) =>
+    vraag<{ contacten: WhatsappContact[]; groepen: { id: string; naam: string }[] }>(`/api/sak/whatsapp/contacten/${id}/afmelden`, { method: 'POST' }),
+  taken: (project: string) => vraag<{ taken: WhatsappTaak[] }>(`/api/sak/whatsapp/taken?project=${project}`),
+  taakUitzetten: (body: { id: string; project: string; titel: string; locatie: string; melding?: string; contacten: string[]; groepen: string[] }) =>
+    vraag<{ taken: WhatsappTaak[]; meldingId: string }>('/api/sak/whatsapp/taken', { method: 'POST', body: JSON.stringify(body) }),
+  taakIntrekken: (id: string) => vraag<{ taken: WhatsappTaak[] }>(`/api/sak/whatsapp/taken/${id}/intrekken`, { method: 'POST' }),
+  sjablonen: () => vraag<WhatsappSjablonen>('/api/sak/whatsapp/sjablonen'),
+  sjablonenVernieuwen: () => vraag<WhatsappSjablonen>('/api/sak/whatsapp/sjablonen/vernieuwen', { method: 'POST' }),
+  sjablonenAanvragen: () => vraag<WhatsappSjablonen>('/api/sak/whatsapp/sjablonen/aanvragen', { method: 'POST' }),
 };

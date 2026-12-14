@@ -24,6 +24,8 @@ export default defineConfig({
       PUBLIEK_DIR: '../../apps/sak-public/dist',
       // Systeempagina (sleutels.py): zonder hoofdsleutel slaat SAK geen geheimen op.
       SAK_SLEUTEL: process.env.SAK_SLEUTEL ?? 'e2e-hoofdsleutel-alleen-voor-de-tests-0123456789',
+      // Een nep-Meta op localhost (whatsapp-taken.spec): WhatsApp staat alleen aan als die test de sleutels zet.
+      WHATSAPP_API: process.env.WHATSAPP_API ?? 'http://127.0.0.1:8013/v23.0',
     },
     url: 'http://127.0.0.1:8012/api/gezond',
     reuseExistingServer: false,

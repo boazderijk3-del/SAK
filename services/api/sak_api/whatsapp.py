@@ -65,6 +65,8 @@ from . import sleutels
 router = APIRouter()
 
 VENSTER = timedelta(hours=24)
+BEVESTIGING = ("Dank je voor je bericht aan de beveiliging. We lezen mee en reageren zo snel mogelijk. "
+               "Bij direct levensgevaar: bel 112.")
 API = "https://graph.facebook.com/v23.0"
 TWILIO_API = "https://api.twilio.com"
 
@@ -74,7 +76,7 @@ def instelling() -> dict:
     w = sleutels.waarde
     return {"token": w("WHATSAPP_TOKEN"), "telefoon_id": w("WHATSAPP_TELEFOON_ID"),
             "geheim": w("WHATSAPP_APP_GEHEIM"), "verifieer": w("WHATSAPP_VERIFIEER"),
-            "sjabloon": w("WHATSAPP_SJABLOON"), "taal": w("WHATSAPP_TAAL") or "nl",
+            "sjabloon": w("WHATSAPP_SJABLOON"), "waba": w("WHATSAPP_WABA_ID"), "taal": w("WHATSAPP_TAAL") or "nl",
             "api": os.environ.get("WHATSAPP_API", "") or API,
             "aanbieder": "twilio" if w("WHATSAPP_AANBIEDER").strip().lower() == "twilio" else "meta",
             "twilio_sid": w("TWILIO_ACCOUNT_SID"), "twilio_token": w("TWILIO_AUTH_TOKEN"),
@@ -99,37 +101,75 @@ def stand(con) -> dict:
     r = con.execute("select w.project_id, p.naam from sak.whatsapp w left join ssot.project p on p.id = w.project_id"
                     " where w.id = 1").fetchone()
     c = instelling()
-    return {"aangesloten": aangesloten(), "aanbieder": c["aanbieder"], "sjabloon": bool(c["sjabloon"]),
-            "project": {"id": str(r["project_id"]), "naam": r["naam"]} if r and r["project_id"] else None}
+    b = con.execute("select bevestiging, bevestiging_tekst from sak.whatsapp where id = 1").fetchone()
+    return {"aangesloten": aangesloten(), "aanbieder": c["aanbieder"], "sjabloon": bool(sjabloon(con)),
+            "project": {"id": str(r["project_id"]), "naam": r["naam"]} if r and r["project_id"] else None,
+            "bevestiging": b["bevestiging"] if b else True,
+            "bevestigingTekst": b["bevestiging_tekst"] if b else BEVESTIGING}
 
 
-def venster(gs, nu) -> dict:
+# De sjablonen die SAK zelf bij Meta aanvraagt (whatsapp_taken.py). Een
+# ingevuld WHATSAPP_SJABLOON gaat voor: wie al een eigen sjabloon had, merkt niets.
+BERICHT_SJABLOON = "sak_bericht"
+
+
+def goedgekeurd(con, naam: str) -> bool:
+    if con is None:
+        return False
+    r = con.execute("select status from sak.whatsapp_sjabloon where naam = %s", (naam,)).fetchone()
+    return bool(r and r["status"] == "APPROVED")
+
+
+def sjabloon(con=None) -> str | None:
+    """Welk sjabloon een bericht na 24 uur draagt, of None als dat niet kan."""
+    c = instelling()
+    if c["sjabloon"]:
+        return c["sjabloon"]
+    if c["aanbieder"] == "meta" and goedgekeurd(con, BERICHT_SJABLOON):
+        return BERICHT_SJABLOON
+    return None
+
+
+def venster(gs, nu, con=None) -> dict:
     tot = gs["laatst_in"] + VENSTER if gs["laatst_in"] else None
-    return {"open": bool(tot and tot > nu), "tot": tot.isoformat() if tot else None, "sjabloon": bool(instelling()["sjabloon"])}
+    return {"open": bool(tot and tot > nu), "tot": tot.isoformat() if tot else None, "sjabloon": bool(sjabloon(con))}
+
+
+def sjabloon_tekst(t: str) -> str:
+    """Meta weigert een invulveld met regeleinden, tabs of meer dan vier spaties op rij."""
+    t = " / ".join(x.strip() for x in t.replace("\t", " ").splitlines() if x.strip())
+    while "     " in t:
+        t = t.replace("     ", "    ")
+    return t[:1000] or "-"
 
 
 # ---------------------------------------------------------------- versturen
 
-def klaarzetten(con, gs, tekst: str, antwoorden: list[str] = ()) -> dict:
-    """Het bericht zoals Meta het wil. Weigert als het niet mag of niet kan."""
+def klaarzetten(con, gs, tekst: str, antwoorden: list[str] = (), ids: list[str] | None = None) -> dict:
+    """Het bericht zoals Meta het wil. Weigert als het niet mag of niet kan.
+    `ids`: eigen id's voor de antwoordknoppen (taken: t:<id>:op), anders a0, a1, a2."""
     if not aangesloten():
         raise HTTPException(503, {"fout": "WhatsApp is nog niet aangesloten. Zie Beheer → WhatsApp."})
     c = instelling()
     nu = con.execute("select now() as t").fetchone()["t"]
     basis = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": gs["telefoon"]}
-    if venster(gs, nu)["open"]:
+    if venster(gs, nu, con)["open"]:
         if antwoorden:
             return basis | {"type": "interactive", "interactive": {
                 "type": "button", "body": {"text": tekst},
-                "action": {"buttons": [{"type": "reply", "reply": {"id": f"a{i}", "title": a[:20]}}
+                "action": {"buttons": [{"type": "reply", "reply": {"id": (ids[i] if ids else f"a{i}"), "title": a[:20]}}
                                        for i, a in enumerate(antwoorden[:3])]}}}
         return basis | {"type": "text", "text": {"preview_url": False, "body": tekst}}
-    if not c["sjabloon"]:
-        raise HTTPException(409, {"fout": "Het laatste bericht van deze persoon is meer dan 24 uur oud. WhatsApp staat dan "
-                                          "alleen een goedgekeurd sjabloon toe, en dat is niet ingesteld."})
+    naam = sjabloon(con)
+    if not naam:
+        raise HTTPException(409, {"fout": "Het laatste bericht van deze persoon is meer dan 24 uur oud (of er was nog geen "
+                                          "gesprek). WhatsApp staat dan alleen een goedgekeurd sjabloon toe, en dat is er "
+                                          "nog niet. Zie Beheer → WhatsApp → Sjablonen."})
+    if antwoorden:      # de knoppen kunnen niet in een sjabloon met één tekstveld: als genummerd lijstje
+        tekst += " / Antwoord met het nummer: " + ", ".join(f"{n}. {a}" for n, a in enumerate(antwoorden, 1))
     return basis | {"type": "template", "template": {
-        "name": c["sjabloon"], "language": {"code": c["taal"]},
-        "components": [{"type": "body", "parameters": [{"type": "text", "text": tekst}]}]}}
+        "name": naam, "language": {"code": c["taal"]},
+        "components": [{"type": "body", "parameters": [{"type": "text", "text": sjabloon_tekst(tekst)}]}]}}
 
 
 def _post(pad: str, data: dict) -> dict:
@@ -160,8 +200,9 @@ def twilio_formulier(payload: dict) -> dict:
         lijst = "\n".join(f"{n}. {k}" for n, k in enumerate(knoppen, 1))
         return f | {"Body": f"{i['body']['text']}\n\nAntwoord met het nummer:\n{lijst}"}
     if t == "template":
-        tekst = payload["template"]["components"][0]["parameters"][0]["text"]
-        return f | {"ContentSid": payload["template"]["name"], "ContentVariables": json.dumps({"1": tekst})}
+        # Twilio kent alleen het eigen sjabloon (Content SID) met één tekstveld.
+        tekst = " / ".join(p["text"] for p in payload["template"]["components"][0]["parameters"])
+        return f | {"ContentSid": c["sjabloon"] or payload["template"]["name"], "ContentVariables": json.dumps({"1": tekst})}
     raise ValueError(f"onbekend soort bericht: {t}")
 
 
@@ -278,8 +319,9 @@ def _tekst(m: dict) -> tuple[str, str | None]:
     if t == "interactive":
         r = (m.get("interactive") or {}).get("button_reply") or {}
         return r.get("title", "").strip(), r.get("id")
-    if t == "button":       # antwoord op een sjabloon met knoppen
-        return (m.get("button") or {}).get("text", "").strip(), None
+    if t == "button":       # antwoord op een sjabloon met knoppen; payload = wat wij meegaven (taken)
+        b = m.get("button") or {}
+        return b.get("text", "").strip(), (b.get("payload") or None)
     if t == "location":
         l = m.get("location") or {}
         plek = ", ".join(x for x in (l.get("name"), l.get("address")) if x)
@@ -301,6 +343,11 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
     tekst = (tekst or "[leeg bericht]")[:2000]
     gs = con.execute("select * from sak.gesprek where kanaal = 'whatsapp' and telefoon = %s and gesloten is null"
                      " and geanonimiseerd is null order by gemaakt desc limit 1", (van,)).fetchone()
+    from . import whatsapp_taken
+    nieuw = gs is None
+    if gs is None:
+        # Iemand van het eigen team (contact): een gesprek in zijn evenement, niet in te delen.
+        gs = whatsapp_taken.gesprek_voor_contact(con, van)
     if gs is None:
         w = con.execute("select project_id from sak.whatsapp where id = 1").fetchone()
         if not w or not w["project_id"]:
@@ -321,6 +368,8 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
     if gs["melding_id"]:
         con.execute("insert into sak.melding_log (melding_id, actie, details) values (%s, 'gesprek.in', %s)",
                     (gs["melding_id"], json.dumps({"gesprek": str(gs["id"]), "bericht": str(bid), "kanaal": "whatsapp"})))
+    # Taken (antwoordknop of "klaar"), afmelden (STOP), en de ontvangstbevestiging.
+    whatsapp_taken.na_binnen(con, gs, tekst, knop, nieuw)
     from .gesprek import _sein
     _sein(con, gs)
 

@@ -7,7 +7,7 @@
 // - GesprekkenPaneel: rechts in de meldkamer. Wat binnenkwam en nog geen
 //   melding is (WhatsApp), met indelen: melding, informatie, of los bericht.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ApiFout, gesprekApi, tijd, type Gesprek, type Melding, type Prio, type Snelknop, type WhatsappStand } from './api';
+import { ApiFout, gesprekApi, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus } from './api';
 import { uuid7 } from './uuid7';
 
 const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
@@ -23,6 +23,7 @@ const STATUS: Record<string, [string, string]> = {
 let snelCache: Snelknop[] = [];
 
 export function kanaalNaam(g: Gesprek) {
+  if (g.contact) return `${g.contact.naam} · ${g.contact.groepNaam}${g.telefoon ? ' ' + g.telefoon : ''}`;
   return g.kanaal === 'whatsapp' ? `WhatsApp${g.naam ? ' · ' + g.naam : ''}${g.telefoon ? ' ' + g.telefoon : ''}` : 'Melder via de meldpagina';
 }
 
@@ -51,6 +52,11 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
   const buiten = g.kanaal === 'whatsapp' && g.venster && !g.venster.open;
   return (
     <div data-gesprek={g.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {(g.taken ?? []).length > 0 && (
+        <div role="list" aria-label="Taken in dit gesprek" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {(g.taken ?? []).slice(-3).map(t => <TaakRegel key={t.id} t={t} metWie={false} />)}
+        </div>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: compact ? 260 : 340, overflowY: 'auto', padding: 2 }}>
         {(g.berichten ?? []).length === 0 && (
           <div style={{ fontSize: 12, color: '#8a949e' }}>
@@ -63,9 +69,10 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
           return (
             <div key={b.id} data-richting={b.richting} data-automatisch={b.automatisch ?? undefined} style={{ alignSelf: uit ? 'flex-end' : 'flex-start', maxWidth: '86%', padding: '6px 9px',
               background: uit ? '#1a2128' : 'rgba(242,179,61,.10)', border: `1px solid ${uit ? '#2c343c' : 'rgba(242,179,61,.45)'}` }}>
+              {b.snelknop === 'taak' && <div style={{ fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: GOUD, marginBottom: 2 }}>Taak · met knoppen</div>}
               <div style={{ fontSize: 13, lineHeight: 1.4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{b.tekst}</div>
               <div style={{ display: 'flex', gap: 5, alignItems: 'center', justifyContent: 'flex-end', fontSize: 11, color: '#8a949e', marginTop: 2 }}>
-                {uit ? (b.automatisch ? 'Automatisch' : (b.door ?? 'Meldkamer')) : g.kanaal === 'whatsapp' ? (g.naam || 'Afzender') : 'Melder'} · {tijd(b.tijd)}
+                {uit ? (b.automatisch ? 'Automatisch' : (b.door ?? 'Meldkamer')) : g.kanaal === 'whatsapp' ? (g.contact?.naam || g.naam || 'Afzender') : 'Melder'} · {tijd(b.tijd)}
                 {uit && ic && <Icoon n={ic} s={13} st={{ color: kl }} />}
               </div>
               {b.status === 'mislukt' && <div role="alert" style={{ fontSize: 11, color: ROOD }}>Niet aangekomen{b.fout ? `: ${b.fout}` : ''}</div>}
@@ -77,8 +84,8 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
       {dicht ? <div style={{ fontSize: 12, color: '#8a949e' }}>Dit gesprek is gesloten.</div> : <>
         {buiten && (
           <div style={{ fontSize: 12, color: GOUD, lineHeight: 1.4 }}>
-            Laatste bericht van deze persoon is meer dan 24 uur oud. WhatsApp staat dan alleen een goedgekeurd sjabloon toe
-            {g.venster?.sjabloon ? ': je tekst gaat in het sjabloon.' : ', en dat is niet ingesteld. Bellen kan wel.'}
+            {g.laatstIn ? 'Laatste bericht van deze persoon is meer dan 24 uur oud.' : 'Deze persoon heeft nog niet geantwoord.'} WhatsApp staat dan alleen een goedgekeurd sjabloon toe
+            {g.venster?.sjabloon ? ': je tekst gaat in het sjabloon.' : ', en dat is er nog niet (Beheer → WhatsApp → Sjablonen). Bellen kan wel.'}
           </div>
         )}
         <div role="group" aria-label="Vaste teksten" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -92,7 +99,7 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
         </div>
         <form onSubmit={e => { e.preventDefault(); if (tekst.trim()) void stuur({ tekst }); }} style={{ display: 'flex', gap: 6 }}>
           <input aria-label="Antwoord aan de melder" value={tekst} onChange={e => setTekst(e.target.value)} maxLength={2000}
-            placeholder={g.kanaal === 'whatsapp' ? 'Antwoord via WhatsApp…' : 'Antwoord aan de melder…'}
+            placeholder={g.kanaal === 'whatsapp' ? 'Bericht via WhatsApp…' : 'Antwoord aan de melder…'}
             style={{ flex: 1, minWidth: 0, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 9px', fontSize: 13 }} />
           <button type="submit" disabled={bezig || !tekst.trim()}
             style={{ border: 0, background: tekst.trim() ? GOUD : '#5b646d', color: '#0a0c0e', padding: '7px 11px', cursor: 'pointer', fontSize: 13 }}>Stuur</button>
@@ -138,6 +145,7 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
   const [open, setOpen] = useState<Gesprek | null>(null);
   const [indeel, setIndeel] = useState<{ type: string; prioriteit: Prio; locatie: string; melding: string } | null>(null);
   const [bezig, setBezig] = useState(false);
+  const [modus, setModus] = useState<'gesprekken' | 'nieuw' | 'taken' | 'contacten'>('gesprekken');
   const laad = () => gesprekApi.lijst(project).then(x => { setD(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
   useEffect(() => { void laad(); }, [project, ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open) gesprekApi.een(open.id).then(setOpen).catch(() => {}); }, [ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -154,7 +162,20 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
         <span style={{ font: "700 15px Barlow, sans-serif", flex: 1 }}>Gesprekken</span>
         <button onClick={sluit} aria-label="Sluit gesprekken" style={klein}><Icoon n="close" s={15} /></button>
       </div>
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div role="tablist" aria-label="WhatsApp" style={{ display: 'flex', borderBottom: '1px solid #232a31' }}>
+        {([['gesprekken', 'forum', 'Gesprekken'], ['nieuw', 'add_comment', 'Nieuw'], ['taken', 'assignment', 'Taken'], ['contacten', 'contacts', 'Contacten']] as const).map(([k, ic, n]) => (
+          <button key={k} role="tab" aria-selected={modus === k} onClick={() => setModus(k)}
+            style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '8px 4px', border: 0,
+              borderBottom: `2px solid ${modus === k ? GOUD : 'transparent'}`, background: 'transparent', color: modus === k ? '#e6e9ec' : '#8a949e', cursor: 'pointer', fontSize: 12 }}>
+            <Icoon n={ic} s={15} />{n}
+          </button>
+        ))}
+      </div>
+      {modus === 'nieuw' && <NieuwGesprek project={project} aangesloten={!!d?.whatsapp.aangesloten}
+        klaar={g => { setModus('gesprekken'); setOpen(g); void laad(); }} />}
+      {modus === 'taken' && <TakenPaneel project={project} meldingen={meldingen} ververs={ververs} kies={kies} aangesloten={!!d?.whatsapp.aangesloten} />}
+      {modus === 'contacten' && <ContactenPaneel project={project} />}
+      {modus === 'gesprekken' && <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {d && (
           <div style={{ fontSize: 12, color: d.whatsapp.aangesloten ? '#8a949e' : GOUD, display: 'flex', gap: 6, alignItems: 'center' }}>
             <Icoon n="chat" s={14} st={{ color: d.whatsapp.aangesloten ? WA : '#5b646d' }} />
@@ -174,11 +195,11 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
           return (
             <div key={g.id} data-gesprek-rij={g.id} style={{ border: `1px solid ${g.soort === null ? GOUD : aan ? '#3a434c' : '#232a31'}`, background: aan ? '#12161a' : 'transparent' }}>
               <button onClick={kies_} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 9px', border: 0, background: 'transparent', color: '#e6e9ec', cursor: 'pointer', textAlign: 'left' }}>
-                <Icoon n={g.kanaal === 'whatsapp' ? 'chat' : 'language'} s={17} st={{ color: g.kanaal === 'whatsapp' ? WA : '#8a949e' }} />
+                <Icoon n={g.contact ? 'badge' : g.kanaal === 'whatsapp' ? 'chat' : 'language'} s={17} st={{ color: g.kanaal === 'whatsapp' ? WA : '#8a949e' }} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
                   {kanaalNaam(g)}
                   <span style={{ display: 'block', fontSize: 11, color: g.soort === null ? GOUD : '#8a949e' }}>
-                    {g.soort === null ? 'Nog niet ingedeeld' : g.soort === 'bericht' ? 'Los bericht' : g.soort === 'informatie' ? 'Informatie bij een melding' : 'Bij een melding'}
+                    {g.soort === null ? 'Nog niet ingedeeld' : g.soort === 'bericht' ? 'Los bericht' : g.soort === 'informatie' ? 'Informatie bij een melding' : g.soort === 'personeel' ? 'Eigen team' : 'Bij een melding'}
                     {g.laatst ? ` · ${tijd(g.laatst)}` : ''}
                   </span>
                 </span>
@@ -236,7 +257,7 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
             </div>
           );
         })}
-      </div>
+      </div>}
     </aside>
   );
 }
@@ -266,7 +287,372 @@ export function WhatsappBeheer({ projecten, paneel, kop }: { projecten: { id: st
           </select>
         </label>
         <div style={{ fontSize: 12, color: '#8a949e' }}>Berichten van onbekende nummers komen in de meldkamer onder Gesprekken; daar deel je ze in als melding, informatie of los bericht.</div>
+        <BevestigingBeheer st={st} setSt={setSt} />
+        <SjablonenBeheer gewijzigd={() => { gesprekApi.whatsapp().then(setSt).catch(() => {}); }} />
       </>}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- WhatsApp vanuit de meldkamer (Boaz, 14-12-2026)
+// Gesprek starten, taken met afvinkknoppen, contacten met toestemming.
+
+const veld: CSSProperties = { fontFamily: 'inherit', background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13, width: '100%', minWidth: 0, boxSizing: 'border-box' };
+const label: CSSProperties = { fontSize: 11, color: '#8a949e', letterSpacing: '.08em', textTransform: 'uppercase' };
+const knopGoud: CSSProperties = { border: 0, background: GOUD, color: '#0a0c0e', padding: '7px 12px', cursor: 'pointer', fontSize: 13, fontWeight: 700 };
+// Goud = hier moet een mens naar kijken (Lukt niet). Groen = klaar.
+const TAAK_KLEUR: Record<WhatsappTaakStatus, string> = {
+  Verstuurd: '#8a949e', Opgepakt: '#5cc8ff', Afgerond: GROEN, 'Lukt niet': GOUD, Ingetrokken: '#5b646d',
+};
+
+function NietAangesloten() {
+  return <div style={{ fontSize: 12, color: GOUD, lineHeight: 1.4 }}>WhatsApp is nog niet aangesloten. Een beheerder zet het aan onder Systeem.</div>;
+}
+
+/** Eén regel per persoon: wie, welke taak, en hoever. */
+export function TaakRegel({ t, metWie = true, metTitel = true, intrekken }: { t: WhatsappTaak; metWie?: boolean; metTitel?: boolean; intrekken?: (t: WhatsappTaak) => void }) {
+  const k = TAAK_KLEUR[t.status];
+  const tijdVan = t.tijden[t.status] ?? t.gemaakt;
+  return (
+    <div role="listitem" data-taak={t.id} data-status={t.status} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 6px', border: `1px solid ${t.status === 'Lukt niet' ? GOUD : '#232a31'}` }}>
+      <span style={{ width: 8, height: 8, borderRadius: 4, background: k, flex: 'none' }} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        {metWie ? <b style={{ fontWeight: 600 }}>{t.wie}</b> : null}{metWie && metTitel ? ' · ' : ''}{metTitel ? t.titel : <span style={{ color: '#8a949e' }}> · {t.groepNaam}</span>}
+        {t.bericht === 'mislukt' && <span role="alert" style={{ display: 'block', color: ROOD }}>Niet aangekomen{t.fout ? `: ${t.fout}` : ''}</span>}
+      </span>
+      <span style={{ color: k, whiteSpace: 'nowrap' }}>{t.status} {tijd(tijdVan)}</span>
+      {intrekken && (t.status === 'Verstuurd' || t.status === 'Opgepakt' || t.status === 'Lukt niet') && (
+        <button onClick={() => intrekken(t)} aria-label={`Intrekken: ${t.titel} (${t.wie})`} title="Intrekken" style={{ ...klein, padding: '2px 5px' }}><Icoon n="close" s={13} /></button>
+      )}
+    </div>
+  );
+}
+
+/** Een nieuw gesprek: met een contact, of met een nummer. */
+function NieuwGesprek({ project, aangesloten, klaar }: { project: string; aangesloten: boolean; klaar: (g: Gesprek) => void }) {
+  const [contacten, setContacten] = useState<WhatsappContact[]>([]);
+  const [wie, setWie] = useState('');
+  const [tel, setTel] = useState('');
+  const [naam, setNaam] = useState('');
+  const [tekst, setTekst] = useState('');
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  useEffect(() => { gesprekApi.contacten(project).then(d => setContacten(d.contacten.filter(c => !c.afgemeld))).catch(() => {}); }, [project]);
+  async function stuur() {
+    setBezig(true);
+    try {
+      klaar(await gesprekApi.starten({ id: uuid7(), project, tekst, ...(wie ? { contact: wie } : { telefoon: tel, naam }) }));
+    } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); }
+  }
+  return (
+    <form aria-label="Nieuw WhatsApp-gesprek" onSubmit={e => { e.preventDefault(); void stuur(); }}
+      style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto' }}>
+      {!aangesloten && <NietAangesloten />}
+      <span style={label}>Aan</span>
+      <select aria-label="Contact" value={wie} onChange={e => setWie(e.target.value)} style={veld}>
+        <option value="">Een ander nummer…</option>
+        {contacten.map(c => <option key={c.id} value={c.id}>{c.naam} · {c.groepNaam} {c.telefoon ?? ''}</option>)}
+      </select>
+      {!wie && <div style={{ display: 'flex', gap: 6 }}>
+        <input aria-label="Telefoonnummer" value={tel} onChange={e => setTel(e.target.value)} placeholder="06 12345678 of +32…" inputMode="tel" style={{ ...veld, flex: 3 }} />
+        <input aria-label="Naam" value={naam} onChange={e => setNaam(e.target.value)} placeholder="Naam (mag leeg)" maxLength={100} style={{ ...veld, flex: 2 }} />
+      </div>}
+      <span style={label}>Eerste bericht</span>
+      <textarea aria-label="Eerste bericht" value={tekst} onChange={e => setTekst(e.target.value)} maxLength={2000} rows={4} style={{ ...veld, resize: 'vertical' }} />
+      <div style={{ fontSize: 12, color: '#8a949e', lineHeight: 1.4 }}>
+        Gaat via het sjabloon "Bericht van de meldkamer": dat eist WhatsApp voor wie de laatste 24 uur niets stuurde.
+        Antwoordt de persoon, dan chat je daarna vrij. App alleen wie zijn nummer gaf en een bericht verwacht.
+        Loopt er al een gesprek met dit nummer, dan komt het daarin.
+      </div>
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
+      <button type="submit" disabled={bezig || !tekst.trim() || (!wie && !tel.trim())} style={{ ...knopGoud, alignSelf: 'flex-start', opacity: bezig || !tekst.trim() || (!wie && !tel.trim()) ? 0.5 : 1 }}>Start gesprek</button>
+    </form>
+  );
+}
+
+/** Een taak via WhatsApp: aan personen en/of hele groepen. */
+export function TaakFormulier({ project, melding, meldingen, klaar, annuleer }: {
+  project: string; melding?: string; meldingen?: Melding[]; klaar: (meldingId: string) => void; annuleer?: () => void;
+}) {
+  const [d, setD] = useState<{ contacten: WhatsappContact[]; groepen: { id: string; naam: string }[]; aangesloten: boolean } | null>(null);
+  const [titel, setTitel] = useState('');
+  const [locatie, setLocatie] = useState('');
+  const [bij, setBij] = useState(melding ?? '');
+  const [groepen, setGroepen] = useState<string[]>([]);
+  const [wie, setWie] = useState<string[]>([]);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  useEffect(() => {
+    gesprekApi.contacten(project).then(x => setD({ contacten: x.contacten.filter(c => !c.afgemeld), groepen: x.groepen, aangesloten: x.whatsapp.aangesloten }))
+      .catch((e: ApiFout) => setFout(e.message));
+  }, [project]);
+  const perGroep = (g: string) => (d?.contacten ?? []).filter(c => c.groep === g).length;
+  const aantal = new Set([...(d?.contacten ?? []).filter(c => groepen.includes(c.groep) || wie.includes(c.id)).map(c => c.id)]).size;
+  const wissel = (l: string[], x: string) => l.includes(x) ? l.filter(y => y !== x) : [...l, x];
+  async function stuur() {
+    setBezig(true);
+    try {
+      const r = await gesprekApi.taakUitzetten({ id: uuid7(), project, titel, locatie, ...(bij ? { melding: bij } : {}), contacten: wie, groepen });
+      klaar(r.meldingId);
+    } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); }
+  }
+  const openM = (meldingen ?? []).filter(m => m.status === 'Nieuw' || m.status === 'In behandeling');
+  return (
+    <form aria-label="Taak via WhatsApp" onSubmit={e => { e.preventDefault(); void stuur(); }} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {d && !d.aangesloten && <NietAangesloten />}
+      <input aria-label="Taak" value={titel} onChange={e => setTitel(e.target.value)} placeholder="Wat moet er gebeuren?" maxLength={200} style={veld} />
+      <input aria-label="Plek" value={locatie} onChange={e => setLocatie(e.target.value)} placeholder="Plek (mag leeg)" maxLength={200} style={veld} />
+      {!melding && meldingen && (
+        <select aria-label="Bij melding" value={bij} onChange={e => setBij(e.target.value)} style={veld}>
+          <option value="">Losse taak (wordt een nieuwe melding, soort Taak)</option>
+          {openM.map(m => <option key={m.id} value={m.id}>Bij {m.nummer} · {m.type} · {m.locatie || 'onbekend'}</option>)}
+        </select>
+      )}
+      <span style={label}>Groepen</span>
+      <div role="group" aria-label="Groepen" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+        {(d?.groepen ?? []).filter(g => perGroep(g.id) > 0).map(g => (
+          <button type="button" key={g.id} aria-pressed={groepen.includes(g.id)} onClick={() => setGroepen(wissel(groepen, g.id))}
+            style={{ ...klein, borderColor: groepen.includes(g.id) ? GOUD : '#2c343c', color: groepen.includes(g.id) ? GOUD : '#c3cad1' }}>
+            {g.naam} ({perGroep(g.id)})
+          </button>
+        ))}
+        {d && d.contacten.length === 0 && <span style={{ fontSize: 12, color: '#8a949e' }}>Nog geen contacten. Voeg ze toe onder Contacten, of laat medewerkers WhatsApp aanzetten in hun app.</span>}
+      </div>
+      {d && d.contacten.length > 0 && <>
+        <span style={label}>Of personen</span>
+        <div role="group" aria-label="Personen" style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 150, overflowY: 'auto' }}>
+          {d.contacten.map(c => (
+            <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: groepen.includes(c.groep) ? '#5b646d' : '#e6e9ec' }}>
+              <input type="checkbox" checked={wie.includes(c.id) || groepen.includes(c.groep)} disabled={groepen.includes(c.groep)} onChange={() => setWie(wissel(wie, c.id))} />
+              {c.naam} <span style={{ color: '#8a949e', fontSize: 12 }}>· {c.groepNaam}{c.open ? ` · ${c.open} open` : ''}</span>
+            </label>
+          ))}
+        </div>
+      </>}
+      <div style={{ fontSize: 12, color: '#8a949e', lineHeight: 1.4 }}>
+        Iedereen krijgt de knoppen <b>Ik pak het op</b>, <b>Klaar</b> en <b>Lukt niet</b>. Je ziet per persoon de stand.
+        Heeft iemand ook de SAK-app, dan staat de taak daar ook.
+      </div>
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button type="submit" disabled={bezig || !titel.trim() || aantal === 0} style={{ ...knopGoud, opacity: bezig || !titel.trim() || aantal === 0 ? 0.5 : 1 }}>
+          Verstuur{aantal ? ` naar ${aantal}` : ''}
+        </button>
+        {annuleer && <button type="button" onClick={annuleer} style={klein}>Annuleer</button>}
+      </div>
+    </form>
+  );
+}
+
+/** Rechts in de meldkamer: open taken via WhatsApp, en een nieuwe uitzetten. */
+function TakenPaneel({ project, meldingen, ververs, kies, aangesloten }: {
+  project: string; meldingen: Melding[]; ververs: number; kies: (id: string) => void; aangesloten: boolean;
+}) {
+  const [taken, setTaken] = useState<WhatsappTaak[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [nieuw, setNieuw] = useState(false);
+  const laad = () => gesprekApi.taken(project).then(x => { setTaken(x.taken); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+  useEffect(() => { void laad(); }, [project, ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const perMelding = new Map<string, WhatsappTaak[]>();
+  // Per taak (melding + wat), met per persoon de stand.
+  for (const t of taken ?? []) { const k = `${t.meldingId}|${t.titel}`; perMelding.set(k, [...(perMelding.get(k) ?? []), t]); }
+  const nr = (id: string) => meldingen.find(m => m.id === id)?.nummer;
+  return (
+    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {nieuw ? <TaakFormulier project={project} meldingen={meldingen} annuleer={() => setNieuw(false)}
+        klaar={() => { setNieuw(false); void laad(); }} />
+        : <button onClick={() => setNieuw(true)} disabled={!aangesloten} style={{ ...knopGoud, alignSelf: 'flex-start', display: 'flex', gap: 6, alignItems: 'center', opacity: aangesloten ? 1 : 0.5 }}>
+          <Icoon n="add_task" s={16} />Taak via WhatsApp</button>}
+      {!aangesloten && !nieuw && <NietAangesloten />}
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
+      {taken === null && !fout && <div style={{ fontSize: 13, color: '#8a949e' }}>Laden…</div>}
+      {taken && taken.length === 0 && <div style={{ fontSize: 13, color: '#8a949e' }}>Geen open taken via WhatsApp, en de afgelopen 12 uur niets afgerond.</div>}
+      {[...perMelding.entries()].map(([k, ts]) => { const mid = ts[0].meldingId; return (
+        <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <button onClick={() => kies(mid)} style={{ border: 0, background: 'transparent', color: '#e6e9ec', padding: 0, cursor: 'pointer', textAlign: 'left', fontSize: 13, fontWeight: 600 }}>
+            {ts[0].titel}{ts[0].locatie ? ` · ${ts[0].locatie}` : ''} <span style={{ color: '#8a949e', fontWeight: 400 }}>{nr(mid) ?? ''}</span>
+          </button>
+          <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {ts.map(t => <TaakRegel key={t.id} t={t} metTitel={false} intrekken={x => { gesprekApi.taakIntrekken(x.id).then(() => laad()).catch((e: ApiFout) => setFout(e.message)); }} />)}
+          </div>
+        </div>
+      ); })}
+    </div>
+  );
+}
+
+/** Wie taken via WhatsApp mag krijgen in dit evenement. */
+function ContactenPaneel({ project }: { project: string }) {
+  const [d, setD] = useState<{ contacten: WhatsappContact[]; groepen: { id: string; naam: string }[] } | null>(null);
+  const [n, setN] = useState({ naam: '', telefoon: '', groep: 'schoonmaak', toestemming: false });
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  useEffect(() => { gesprekApi.contacten(project).then(setD).catch((e: ApiFout) => setFout(e.message)); }, [project]);
+  async function doe(f: () => Promise<{ contacten: WhatsappContact[]; groepen: { id: string; naam: string }[] }>) {
+    setBezig(true);
+    try { setD(await f()); setFout(null); return true; } catch (e) { setFout((e as ApiFout).message); return false; } finally { setBezig(false); }
+  }
+  return (
+    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <form aria-label="Contact toevoegen" onSubmit={e => { e.preventDefault(); void doe(() => gesprekApi.contactToevoegen({ id: uuid7(), project, ...n })).then(ok => { if (ok) setN({ ...n, naam: '', telefoon: '', toestemming: false }); }); }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 10, borderBottom: '1px solid #232a31' }}>
+        <span style={label}>Contact toevoegen</span>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <input aria-label="Naam contact" value={n.naam} onChange={e => setN({ ...n, naam: e.target.value })} placeholder="Naam" maxLength={100} style={{ ...veld, flex: 1 }} />
+          <input aria-label="06-nummer contact" value={n.telefoon} onChange={e => setN({ ...n, telefoon: e.target.value })} placeholder="06 12345678" inputMode="tel" style={{ ...veld, flex: 1 }} />
+        </div>
+        <select aria-label="Groep contact" value={n.groep} onChange={e => setN({ ...n, groep: e.target.value })} style={veld}>
+          {(d?.groepen ?? []).map(g => <option key={g.id} value={g.id}>{g.naam}</option>)}
+        </select>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 12, color: '#c3cad1', lineHeight: 1.4 }}>
+          <input type="checkbox" checked={n.toestemming} onChange={e => setN({ ...n, toestemming: e.target.checked })} />
+          Deze persoon vindt het goed om taken en berichten via WhatsApp te krijgen. (Regel van WhatsApp; terug STOP sturen meldt af.)
+        </label>
+        <button type="submit" disabled={bezig || !n.naam.trim() || !n.telefoon.trim() || !n.toestemming}
+          style={{ ...knopGoud, alignSelf: 'flex-start', opacity: bezig || !n.naam.trim() || !n.telefoon.trim() || !n.toestemming ? 0.5 : 1 }}>Toevoegen</button>
+      </form>
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
+      {d && d.contacten.length === 0 && <div style={{ fontSize: 13, color: '#8a949e' }}>Nog geen contacten in dit evenement. Medewerkers kunnen WhatsApp ook zelf aanzetten in hun app.</div>}
+      <div role="list" aria-label="Contacten" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {d?.contacten.map(c => (
+          <div role="listitem" key={c.id} data-contact={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '5px 6px', border: '1px solid #232a31', opacity: c.afgemeld ? 0.5 : 1 }}>
+            <Icoon n={c.account ? 'badge' : 'person'} s={16} st={{ color: c.afgemeld ? '#5b646d' : WA }} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              {c.naam} <span style={{ color: '#8a949e', fontSize: 12 }}>{c.telefoon}</span>
+              <span style={{ display: 'block', fontSize: 11, color: '#8a949e' }}>
+                {c.groepNaam} · {c.afgemeld ? 'afgemeld' : c.toestemming.hoe === 'app' ? 'zelf aangezet in de app' : `toestemming via ${c.toestemming.door}`}{c.open ? ` · ${c.open} open` : ''}
+              </span>
+            </span>
+            {!c.afgemeld && <button onClick={() => void doe(() => gesprekApi.contactAfmelden(c.id))} disabled={bezig} style={klein} aria-label={`${c.naam} afmelden`}>Afmelden</button>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** In het detail van een melding: taken via WhatsApp, en er een uitzetten. */
+export function WhatsappTakenBlok({ r, sectiekop, sectietitel, ververs }: {
+  r: MeldingDetail; sectiekop: CSSProperties; sectietitel: CSSProperties; ververs: () => void;
+}) {
+  const [nieuw, setNieuw] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const taken = r.whatsappTaken ?? [];
+  const open = r.status === 'Nieuw' || r.status === 'In behandeling';
+  if (!taken.length && !open) return null;
+  return (
+    <div>
+      <div style={sectiekop}>
+        <span style={sectietitel}>Taken via WhatsApp</span>
+        {open && !nieuw && <button onClick={() => setNieuw(true)} style={{ ...klein, marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center' }}><Icoon n="add_task" s={14} st={{ color: WA }} />Taak via WhatsApp</button>}
+      </div>
+      {nieuw && <div style={{ marginBottom: 8 }}><TaakFormulier project={r.projectId} melding={r.id} annuleer={() => setNieuw(false)} klaar={() => { setNieuw(false); ververs(); }} /></div>}
+      {taken.length > 0 && (
+        <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {taken.map(t => <TaakRegel key={t.id} t={t} intrekken={x => { gesprekApi.taakIntrekken(x.id).then(ververs).catch((e: ApiFout) => setFout(e.message)); }} />)}
+        </div>
+      )}
+      {!taken.length && !nieuw && <div style={{ fontSize: 12, color: '#8a949e' }}>Nog geen. Bijvoorbeeld schoonmaak of de organisatie iets laten doen, met afvinken in WhatsApp.</div>}
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
+    </div>
+  );
+}
+
+/** De melder gaf zijn nummer: begin een WhatsApp-gesprek (de updates over de melding gaan daar dan ook heen). */
+export function MelderAppen({ r, ververs }: { r: MeldingDetail; ververs: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [tekst, setTekst] = useState('Hier de beveiliging, over je melding. ');
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const c = r.contact as { anon?: boolean; telefoon?: string };
+  if (c.anon !== false || !c.telefoon || (r.gesprekken ?? []).some(g => g.kanaal === 'whatsapp')) return null;
+  if (!open) return (
+    <button onClick={() => setOpen(true)} style={{ ...klein, alignSelf: 'flex-start', display: 'flex', gap: 4, alignItems: 'center' }}>
+      <Icoon n="chat" s={14} st={{ color: WA }} />App de melder via WhatsApp
+    </button>
+  );
+  return (
+    <form aria-label="Melder appen" onSubmit={e => {
+      e.preventDefault(); setBezig(true);
+      gesprekApi.starten({ id: uuid7(), project: r.projectId, melding: r.id, tekst }).then(() => { setOpen(false); ververs(); })
+        .catch((x: ApiFout) => setFout(x.message)).finally(() => setBezig(false));
+    }} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <textarea aria-label="Bericht aan de melder" value={tekst} onChange={e => setTekst(e.target.value)} rows={2} maxLength={2000} style={{ ...veld, resize: 'vertical' }} />
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button type="submit" disabled={bezig || !tekst.trim()} style={knopGoud}>Stuur via WhatsApp</button>
+        <button type="button" onClick={() => setOpen(false)} style={klein}>Annuleer</button>
+      </div>
+    </form>
+  );
+}
+
+/** Beheer: SAK-sjablonen bij Meta aanvragen en hun stand zien, en de ontvangstbevestiging. */
+function SjablonenBeheer({ gewijzigd }: { gewijzigd: () => void }) {
+  const [s, setS] = useState<WhatsappSjablonen | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  useEffect(() => { gesprekApi.sjablonen().then(setS).catch((e: ApiFout) => setFout(e.message)); }, []);
+  async function doe(f: () => Promise<WhatsappSjablonen>) {
+    setBezig(true);
+    try { setS(await f()); setFout(null); gewijzigd(); } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); }
+  }
+  if (!s) return fout ? <div role="alert" style={{ color: ROOD, fontSize: 13 }}>{fout}</div> : null;
+  const kleur = (st: string | null) => st === 'APPROVED' ? GROEN : st === 'REJECTED' || st === 'DISABLED' ? ROOD : st ? GOUD : '#8a949e';
+  const naam = (st: string | null) => ({ APPROVED: 'goedgekeurd', PENDING: 'wacht op Meta', REJECTED: 'afgewezen', PAUSED: 'gepauzeerd', DISABLED: 'uitgezet' } as Record<string, string>)[st ?? ''] ?? (st ? st.toLowerCase() : 'nog niet aangevraagd');
+  return (
+    <div aria-label="Sjablonen" role="group" style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid #232a31', paddingTop: 10 }}>
+      <div style={{ fontSize: 13, fontWeight: 600 }}>Sjablonen</div>
+      <div style={{ fontSize: 12, color: '#8a949e', lineHeight: 1.4 }}>
+        WhatsApp laat je iemand die de laatste 24 uur niets stuurde alleen bereiken met een sjabloon dat Meta goedkeurde.
+        Dat geldt voor elk nieuw gesprek en voor taken. SAK vraagt deze twee zelf aan.
+        {s.eigen && <> Je eigen sjabloon <b>{s.eigen}</b> (Systeem) gaat voor bij gewone berichten.</>}
+      </div>
+      {s.sjablonen.map(x => (
+        <div key={x.naam} data-sjabloon={x.naam} style={{ border: '1px solid #232a31', padding: '6px 8px', fontSize: 12 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <b style={{ fontFamily: "'JetBrains Mono',monospace", fontWeight: 500 }}>{x.naam}</b>
+            <span style={{ color: kleur(x.status) }}>● {naam(x.status)}</span>
+          </div>
+          <div style={{ color: '#8a949e' }}>{x.uitleg}</div>
+          <div style={{ whiteSpace: 'pre-wrap', color: '#c3cad1', marginTop: 4 }}>{x.tekst}{x.knoppen.length ? `\n[${x.knoppen.join('] [')}]` : ''}</div>
+          {x.reden && <div style={{ color: ROOD }}>Reden: {x.reden}</div>}
+        </div>
+      ))}
+      {!s.kan && <div style={{ fontSize: 12, color: GOUD }}>
+        {s.aanbieder === 'twilio' ? 'Bij Twilio maak je sjablonen zelf in de Twilio Console; zet de Content SID op de Systeempagina.'
+          : !s.waba ? <>Vul op <a href="/sak/systeem" style={{ color: GOUD }}>Systeem</a> het WhatsApp Business-account-id (WABA) in om ze aan te vragen.</>
+          : 'WhatsApp is nog niet aangesloten.'}
+      </div>}
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
+      {s.kan && <div style={{ display: 'flex', gap: 6 }}>
+        {s.sjablonen.some(x => !x.status || x.status === 'REJECTED') &&
+          <button disabled={bezig} onClick={() => void doe(gesprekApi.sjablonenAanvragen)} style={{ ...klein, borderColor: GOUD, color: GOUD }}>Aanvragen bij Meta</button>}
+        <button disabled={bezig} onClick={() => void doe(gesprekApi.sjablonenVernieuwen)} style={klein}>Stand vernieuwen</button>
+      </div>}
+    </div>
+  );
+}
+
+function BevestigingBeheer({ st, setSt }: { st: WhatsappStand; setSt: (s: WhatsappStand) => void }) {
+  const [tekst, setTekst] = useState(st.bevestigingTekst ?? '');
+  const [fout, setFout] = useState<string | null>(null);
+  const [klaar, setKlaar] = useState(false);
+  const zet = (aan: boolean, t: string) => gesprekApi.bevestiging(aan, t).then(x => { setSt(x); setFout(null); setKlaar(true); }).catch((e: ApiFout) => setFout(e.message));
+  return (
+    <div role="group" aria-label="Ontvangstbevestiging" style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid #232a31', paddingTop: 10 }}>
+      <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, fontWeight: 600 }}>
+        <input type="checkbox" checked={!!st.bevestiging} onChange={e => void zet(e.target.checked, tekst)} />
+        Automatische ontvangstbevestiging
+      </label>
+      <div style={{ fontSize: 12, color: '#8a949e' }}>Gaat meteen terug als iemand van buiten een nieuw gesprek begint. Gratis (binnen 24 uur).</div>
+      <textarea aria-label="Tekst ontvangstbevestiging" value={tekst} onChange={e => { setTekst(e.target.value); setKlaar(false); }} rows={3} maxLength={1000}
+        style={{ ...veld, resize: 'vertical' }} />
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <button onClick={() => void zet(!!st.bevestiging, tekst)} disabled={!tekst.trim() || tekst === st.bevestigingTekst} style={klein}>Tekst opslaan</button>
+        {klaar && <span style={{ fontSize: 12, color: GROEN }}>Opgeslagen</span>}
+      </div>
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
+    </div>
   );
 }

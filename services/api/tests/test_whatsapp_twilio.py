@@ -139,7 +139,7 @@ def test_twilio_foto_locatie_sjabloon_en_mislukken(tw, monkeypatch):
     _post(app, _bericht(tw["nummer"], "") | {"NumMedia": "1", "MediaContentType0": "image/jpeg", "MediaUrl0": "https://x/y"})
     _post(app, _bericht(tw["nummer"], "") | {"Latitude": "52.16", "Longitude": "4.49", "Address": "Breestraat 50"})
     gs = _gesprek(mk, tw["nummer"])
-    teksten = [b["tekst"] for b in mk.get(f"/api/sak/gesprekken/{gs['id']}").json()["berichten"]]
+    teksten = [b["tekst"] for b in mk.get(f"/api/sak/gesprekken/{gs['id']}").json()["berichten"] if b["richting"] == "in"]
     assert teksten[0].startswith("[Foto ontvangen") and teksten[1] == "Locatie gedeeld: 52.16, 4.49 (Breestraat 50)"
 
     mk.post(f"/api/sak/gesprekken/{gs['id']}/indelen", json={"soort": "bericht"})
@@ -179,5 +179,6 @@ def test_automatische_update_gaat_ook_via_twilio(tw):
     voor = len(NepTwilio.ontvangen)
     melder.volg()
     whatsapp.bezorg()
-    nieuw = NepTwilio.ontvangen[voor:]
-    assert nieuw and all(n["body"]["To"] == f"whatsapp:+{tw['nummer']}" and n["body"]["Body"] for n in nieuw)
+    # Alleen dit nummer: de postbode kan ook nog een ontvangstbevestiging van een eerdere test meenemen.
+    nieuw = [n for n in NepTwilio.ontvangen[voor:] if n["body"]["To"] == f"whatsapp:+{tw['nummer']}"]
+    assert nieuw and all(n["body"]["Body"] for n in nieuw)

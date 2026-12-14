@@ -110,7 +110,9 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel, team
         <span style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#8a949e' }}>{r.opdrachten.length}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {r.opdrachten.length === 0 && <div style={{ fontSize: 13, color: '#8a949e' }}>Nog niemand naar deze melding gestuurd.</div>}
+        {r.opdrachten.length === 0 && <div style={{ fontSize: 13, color: '#8a949e' }}>
+          {(r.whatsappTaken ?? []).length ? `Geen opdracht in de app; ${(r.whatsappTaken ?? []).length} taak/taken via WhatsApp (zie Taken via WhatsApp).` : 'Nog niemand naar deze melding gestuurd.'}
+        </div>}
         {r.opdrachten.map(o => {
           const verstreken = nu + verschil - new Date(o.uitgezetOp).getTime();
           const teLaat = o.doorgezetOp !== null || verstreken > o.termijnS * 1000;

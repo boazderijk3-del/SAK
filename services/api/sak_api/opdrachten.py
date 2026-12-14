@@ -180,6 +180,8 @@ def uitzetten(mid: uuid.UUID, body: NieuweOpdracht, g: dict = Depends(sak_gebrui
             _log(con, mid, g, "opdracht.uitgezet", opdracht=str(body.id), titel=titel,
                  aan=[namen[str(w)] for w in wie])
             _push(wie, "Nieuwe opdracht", titel, body.id)
+            from .whatsapp_taken import na_opdracht
+            na_opdracht(con, body.id, m["project_id"], mid, titel, wie, g["id"])
         return _detail(con, mid)
 
 
@@ -535,6 +537,8 @@ def taak_uitzetten(body: Taak, g: dict = Depends(personeel_gebruiker)):
             _log(con, body.meldingId, g, "opdracht.uitgezet", opdracht=str(body.id), titel=titel,
                  aan=[namen[str(w)] for w in wie])
             _push(wie, f"Taak van {g['naam']}", titel, body.id)
+            from .whatsapp_taken import na_opdracht
+            na_opdracht(con, body.id, project, body.meldingId, titel, wie, g["id"])
     return mijn_opdrachten(g)
 
 
