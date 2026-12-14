@@ -52,6 +52,24 @@ webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
 
 `/api/gezond` raakt de database echt; Render gebruikt hem als gezondheidscheck.
 
+## Eigen domein: securityassistancekit.nl
+
+Besloten 14-12-2026: de SAK-app (dienst `sak`) staat ook op
+`securityassistancekit.nl` (`domains` in `render.yaml`; `www` stuurt Render
+door naar het hoofddomein). Dit is ook de site die Meta naast de
+WhatsApp-weergavenaam "SAK Security Assistance Kit" legt.
+
+`sak-4oh2.onrender.com` blijft gewoon werken. De Android-app
+(`android/capacitor.config.json`), de WhatsApp-webhooks (Meta en Twilio), de
+VAPID-afzender en `VITE_API` van de website wijzen daar nog naar; die pas je
+pas aan op een onderhoudsmoment, en dan allemaal tegelijk. Let op: het
+inlogkoekje hoort bij één adres, dus wie op het nieuwe domein werkt, logt daar
+opnieuw in.
+
+DNS bij TransIP: A `@` → `216.24.57.1`, CNAME `www` → `@` (of
+`sak-4oh2.onrender.com.`), geen AAAA. Daarna in Render → `sak` → Settings →
+Custom Domains op **Verify**.
+
 ## Een meldpagina voor een klant
 
 Een nieuwe opdrachtgever, locatie of opdracht maak je in Beheer → Opdrachten

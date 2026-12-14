@@ -7,7 +7,6 @@ import { VeiligUit } from './paginas/VeiligUit';
 import { Producten } from './paginas/Producten';
 import { Contact } from './paginas/Contact';
 import { Privacy } from './paginas/Privacy';
-import sakSchild from './beeld/sak-schild-licht.svg';
 
 export const MENU: [string, string][] = [
   ['/kaart', 'Meldkaart'],
@@ -58,11 +57,7 @@ export function Site() {
     <>
       <header className="kop">
         <div className="breed kop-binnen">
-          {/* De naam moet overeenkomen met de WhatsApp-weergavenaam "SAK Security Assistance Kit" (Meta-verificatie). */}
-          <Link naar="/" className="merk">
-            <img src={sakSchild} alt="" width={24} height={28} className="merk-logo" />
-            <span>SAK <span className="merk-vol">Security Assistance Kit</span></span>
-          </Link>
+          <Link naar="/" className="merk"><span className="merk-schild" aria-hidden="true" />Veilig Uit, Veilig Thuis</Link>
           <button className="menuknop" aria-expanded={menuOpen} onClick={() => zetMenuOpen(o => !o)}>Menu</button>
           <nav className={menuOpen ? 'menu open' : 'menu'} aria-label="Hoofdmenu">
             {MENU.map(([p, t]) => (
@@ -90,7 +85,7 @@ export function Site() {
             <Link naar="/contact">Contact</Link>
             <Link naar="/privacy">Privacy</Link>
           </div>
-          <div className="voet-klein">SAK, Security Assistance Kit. Veilig Uit, Veilig Thuis is een initiatief van het team achter SAK (stichting in oprichting).</div>
+          <div className="voet-klein">Een initiatief van het team achter URBAN_OPSEC (stichting in oprichting).</div>
         </div>
       </footer>
     </>
