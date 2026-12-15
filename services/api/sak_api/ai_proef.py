@@ -8,7 +8,7 @@ Niemand ziet deze voorstellen; er komt niets in de database en er gaat niets
 naar buiten. De testset (`ai/testset.json`) bevat alleen oefen- en verzonnen
 berichten, geen echte persoonsgegevens.
 
-    pip install -r requirements-ai.txt
+    pip install -r requirements.txt
     export ANTHROPIC_API_KEY=...            # of: ant auth login
     python -m sak_api.ai_proef overzicht    # de testset als tabel, om na te lopen
     python -m sak_api.ai_proef draai        # drie modellen, uitslag in ai/uitslag/
@@ -30,6 +30,7 @@ import argparse
 import json
 import math
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -104,6 +105,10 @@ def kies(uitslag: dict[str, list[bool]]) -> tuple[str, str]:
     duidelijk slechter is: dan dat goedkopere. Geeft (model, uitleg)."""
     volgorde = [m for m in MODELLEN if m in uitslag] + [m for m in uitslag if m not in MODELLEN]
     beste = max(volgorde, key=lambda m: (sum(uitslag[m]), -volgorde.index(m)))
+    if len(volgorde) == 1:
+        return beste, f"{beste} was het enige model in de test; er is niets om mee te vergelijken."
+    if beste == volgorde[0]:
+        return beste, f"{beste} had het vaakst alles goed en is ook het goedkoopste."
     for m in volgorde:            # van goedkoop naar duur
         if m == beste:
             return beste, f"{beste} had het vaakst alles goed, en duidelijk vaker dan elk goedkoper model."
@@ -118,8 +123,19 @@ def kosten(model: str, a: tm.Antwoord) -> float:
     return (a.invoer_tokens * pin + a.uitvoer_tokens * puit + a.cache_gelezen * plees + a.cache_geschreven * pschrijf) / 1e6
 
 
-def draai_model(model: tm.Taalmodel, ts: dict, parallel: int = 4) -> list[dict]:
+def draai_model(model: tm.Taalmodel, ts: dict, parallel: int = 4, bij_elk=None) -> list[dict]:
+    teller = [0]
+    slot = threading.Lock()
+
     def een(item):
+        r = _een(item)
+        if bij_elk:
+            with slot:
+                teller[0] += 1
+                bij_elk(teller[0])
+        return r
+
+    def _een(item):
         v, a = tm.voorstel(model, item["berichten"], item["kanaal"], context(ts, item))
         return {"id": item["id"], "voorstel": v.als_dict() if v else None, "fout": a.fout,
                 "beoordeling": beoordeel(item, v), "kosten": kosten(model.naam, a), "seconden": round(a.seconden, 2),

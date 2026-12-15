@@ -9,9 +9,11 @@ niets. De centralist beslist (regel 4: goud tot een mens kijkt).
 
 De keuze van het taalmodel staat OPEN (beslissingen.md, nummer 7). Daarom zit
 alles achter `Taalmodel`: een aanbieder is één klasse met `vraag(systeem,
-invoer, schema)`. Voor nu alleen Anthropic, rechtstreeks, en alleen voor de
-stille test (`ai_proef.py`): Boaz 14-12, "testen gewoon bij Anthropic met de
-drie modellen, later kiezen we degene die het het beste deed".
+invoer, schema)`. Boaz 15-12: "in systeem een mogelijkheid om een ai agent aan
+te sluiten, via verschillende providers". Welke er zijn staat in AANBIEDERS;
+de sleutels komen van de Systeempagina (`sleutels.waarde`). Anthropic gaat via
+de eigen SDK; OpenAI, Mistral, Google en een eigen adres via de
+OpenAI-vorm (`/chat/completions` met een json_schema), die zij alle vier spreken.
 
 Wat de code afdwingt, los van wat het model zegt (`nazorg`):
 - een soort, plek of dubbele melding die niet in de meegegeven lijst staat,
@@ -201,15 +203,15 @@ class Taalmodel(Protocol):
 
 
 class Anthropic:
-    """Claude via de Anthropic-API. Het pakket `anthropic` staat (nog) alleen in
-    requirements-ai.txt: de live server laadt dit bestand niet."""
+    """Claude via de Anthropic-API (eigen SDK)."""
 
-    def __init__(self, model: str, effort: str = "low", tijdslimiet: float = 30.0, client=None):
+    def __init__(self, model: str, effort: str = "low", tijdslimiet: float = 30.0, client=None, sleutel: str = ""):
         self.naam = model
         self.effort = effort
         if client is None:
-            import anthropic  # pas hier: de rest van SAK heeft het niet nodig
-            client = anthropic.Anthropic(timeout=tijdslimiet, max_retries=2)
+            import anthropic  # pas hier: wie geen AI gebruikt, laadt het nooit
+            kw = {"api_key": sleutel} if sleutel else {}
+            client = anthropic.Anthropic(timeout=tijdslimiet, max_retries=2, **kw)
         self._client = client
 
     def vraag(self, systeem: str, invoer: str, schema: dict) -> Antwoord:
@@ -241,6 +243,109 @@ class Anthropic:
         except ValueError:
             uit.fout = "geen geldig formulier"
         return uit
+
+
+class OpenAIVorm:
+    """Elke aanbieder die `/chat/completions` met `response_format: json_schema`
+    spreekt: OpenAI, Mistral, Google (Gemini, OpenAI-laag) of een eigen adres
+    (bijvoorbeeld een model op een eigen server). Zonder extra pakket."""
+
+    def __init__(self, model: str, adres: str, sleutel: str, tijdslimiet: float = 30.0, aanbieder: str = ""):
+        self.naam = model
+        self.adres = adres.rstrip("/")
+        self.sleutel = sleutel
+        self.tijdslimiet = tijdslimiet
+        self.aanbieder = aanbieder
+
+    def vraag(self, systeem: str, invoer: str, schema: dict) -> Antwoord:
+        import time
+        import urllib.error
+        import urllib.request
+        t = time.monotonic()
+        lijf = {"model": self.naam,
+                "messages": [{"role": "system", "content": systeem}, {"role": "user", "content": invoer}],
+                "response_format": {"type": "json_schema",
+                                    "json_schema": {"name": "voorstel", "strict": True, "schema": schema}}}
+        req = urllib.request.Request(f"{self.adres}/chat/completions", data=json.dumps(lijf).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "Accept": "application/json",
+                                              **({"Authorization": f"Bearer {self.sleutel}"} if self.sleutel else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=self.tijdslimiet) as r:
+                d = json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                fd = json.loads(e.read() or b"{}")
+                m = (fd.get("error") or {}).get("message") if isinstance(fd.get("error"), dict) else fd.get("message")
+            except ValueError:
+                m = None
+            return Antwoord(None, fout=f"{e.code}: {m or e.reason}"[:300], seconden=time.monotonic() - t)
+        except Exception as e:
+            return Antwoord(None, fout=f"{type(e).__name__}: {e}"[:300], seconden=time.monotonic() - t)
+        u = d.get("usage") or {}
+        cache = ((u.get("prompt_tokens_details") or {}).get("cached_tokens")) or 0
+        uit = Antwoord(None, invoer_tokens=max(0, (u.get("prompt_tokens") or 0) - cache), cache_gelezen=cache,
+                       uitvoer_tokens=u.get("completion_tokens") or 0, seconden=time.monotonic() - t)
+        keus = (d.get("choices") or [{}])[0]
+        bericht = keus.get("message") or {}
+        if bericht.get("refusal"):
+            uit.fout = "geweigerd"
+            return uit
+        if keus.get("finish_reason") == "length":
+            uit.fout = "antwoord afgekapt"
+            return uit
+        try:
+            uit.ruw = json.loads(bericht.get("content") or "")
+            if not isinstance(uit.ruw, dict):
+                raise ValueError
+        except ValueError:
+            uit.ruw, uit.fout = None, "geen geldig formulier"
+        return uit
+
+
+# Wat je op de Systeempagina kunt kiezen. `sleutel` = de naam van het veld daar.
+# `waar` = waar de berichten verwerkt worden; dat hoort in de DPIA.
+AANBIEDERS: dict[str, dict] = {
+    "anthropic": {"naam": "Anthropic (Claude)", "sleutel": "ANTHROPIC_API_KEY", "adres": None,
+                  "waar": "VS / wereldwijd", "voorbeeld": "claude-haiku-5-5, claude-sonnet-5-5 of claude-opus-5-5"},
+    "openai": {"naam": "OpenAI", "sleutel": "OPENAI_API_KEY", "adres": "https://api.openai.com/v1",
+               "waar": "VS", "voorbeeld": "zie de modellenlijst van OpenAI"},
+    "mistral": {"naam": "Mistral", "sleutel": "MISTRAL_API_KEY", "adres": "https://api.mistral.ai/v1",
+                "waar": "EU (Frankrijk)", "voorbeeld": "zie de modellenlijst van Mistral"},
+    "google": {"naam": "Google (Gemini)", "sleutel": "GEMINI_API_KEY",
+               "adres": "https://generativelanguage.googleapis.com/v1beta/openai",
+               "waar": "wereldwijd", "voorbeeld": "zie de modellenlijst van Gemini"},
+    "eigen": {"naam": "Eigen adres (OpenAI-vorm)", "sleutel": "AI_EIGEN_SLEUTEL", "adres": None,
+              "waar": "waar jij het draait", "voorbeeld": "de modelnaam op jouw server"},
+}
+
+
+class NietIngesteld(RuntimeError):
+    """Er ontbreekt iets op de Systeempagina. De tekst zegt wat."""
+
+
+def maak(aanbieder: str | None = None, model: str | None = None, waarde=None) -> Taalmodel:
+    """Het taalmodel zoals het op de Systeempagina staat (of zoals gevraagd).
+    `waarde(naam)` leest een veld; standaard `sleutels.waarde`."""
+    if waarde is None:
+        from .sleutels import waarde
+    aanbieder = (aanbieder or waarde("AI_AANBIEDER") or "").strip()
+    model = (model or waarde("AI_MODEL") or "").strip()
+    a = AANBIEDERS.get(aanbieder)
+    if a is None:
+        raise NietIngesteld("Kies eerst een aanbieder.")
+    if not model:
+        raise NietIngesteld("Vul eerst het model in.")
+    sleutel = waarde(a["sleutel"]).strip()
+    if aanbieder == "anthropic":
+        if not sleutel:
+            raise NietIngesteld("De sleutel van Anthropic ontbreekt.")
+        return Anthropic(model, sleutel=sleutel)
+    adres = a["adres"] or waarde("AI_EIGEN_ADRES").strip()
+    if not adres:
+        raise NietIngesteld("Het adres van je eigen server ontbreekt.")
+    if not sleutel and aanbieder != "eigen":
+        raise NietIngesteld(f"De sleutel van {a['naam']} ontbreekt.")
+    return OpenAIVorm(model, adres, sleutel, aanbieder=aanbieder)
 
 
 def voorstel(model: Taalmodel, berichten: list[str], kanaal: str, ctx: Context,
