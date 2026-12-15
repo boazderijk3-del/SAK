@@ -74,3 +74,67 @@ test('systeem · AI-agent aansluiten via een eigen adres, testen en de stille te
   await ai.screenshot({ path: 'test-results/systeem-ai-telefoon.png' });
   expect(fouten).toEqual([]);
 });
+
+test('systeem · AI inleren: werkinstructie, voorbeelden uit de meldkamer, stille test met het project', async ({ page }) => {
+  const fouten: string[] = [];
+  page.on('pageerror', e => fouten.push(e.message));
+  const naam = `Leerfeest ${Date.now()}`;
+  // Een eigen project met één ingedeelde WhatsApp: ehbo, Bar, P1.
+  python(`
+import sys, uuid
+from sak_api.db import pool
+oid, pid, gid, mid = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+with pool().connection() as c:
+    c.execute("insert into ssot.opdrachtgever (id, naam, slug, bron) values (%s, 'Leerclub', %s, 'beheer')", (oid, 'l-' + oid.hex[:8]))
+    c.execute("insert into ssot.project (id, opdrachtgever_id, slug, naam) values (%s, %s, %s, %s)", (pid, oid, 'p-' + pid.hex[:8], sys.argv[1]))
+    c.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, type, prioriteit, locatie, tekst, kanaal, categorie)"
+              " values (%s, %s, %s, now(), 'whatsapp', 'whatsapp', 'Overig', 'P1', 'Bar', 'x', 'whatsapp', 'ehbo')", (mid, oid, pid))
+    c.execute("insert into sak.gesprek (id, project_id, kanaal, telefoon, soort, melding_id) values (%s, %s, 'whatsapp', %s, 'melding', %s)", (gid, pid, '3169' + str(gid.int)[:7], mid))
+    c.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, tekst, status) values (%s, %s, 'in', 'Iemand ligt op de grond bij de bar', 'ontvangen')", (uuid.uuid4(), gid))`, naam);
+
+  const b = maakAccount('Boaz Beheer', 'beheerder');
+  await inloggen(page, b, '/sak/systeem');
+  const ai = page.locator('[data-dienst="ai"]');
+  await page.getByLabel('Code uit je authenticator-app').fill(totp(b.geheim));
+  await page.getByRole('button', { name: 'Ontgrendel' }).click();
+  await expect(page.locator('[data-ontgrendeld]')).toContainText('Wijzigen staat open');
+  for (const [veld, label, waarde] of [['AI_MODEL', 'Model', 'testmodel'], ['AI_EIGEN_ADRES', 'Adres eigen server', adres]]) {
+    const rij = page.locator(`[data-veld="${veld}"]`);
+    await rij.getByRole('button', { name: new RegExp(`^(Vul in|Wijzig): ${label}$`) }).click();   // de eerste test kan hem al gezet hebben
+    await rij.getByLabel(label, { exact: true }).fill(waarde);
+    await rij.getByRole('button', { name: 'Opslaan' }).click();
+    await expect(rij.locator('[data-bron]')).toContainText('Hier ingevuld');
+  }
+  const rij = page.locator('[data-veld="AI_AANBIEDER"]');
+  await rij.getByRole('button', { name: /^(Vul in|Wijzig): Aanbieder$/ }).click();
+  await rij.getByLabel('Aanbieder', { exact: true }).selectOption('eigen');
+  await rij.getByRole('button', { name: 'Opslaan' }).click();
+
+  const leren = ai.locator('[data-ai-leren]');
+  await leren.getByLabel('Project').selectOption({ label: `Leerclub · ${naam}` });
+  const vb = leren.locator('[data-voorbeeld]');
+  await expect(vb).toHaveCount(1);
+  await expect(vb).toContainText('Iemand ligt op de grond bij de bar');
+  await expect(vb).toContainText('· Bar · P1');
+  await expect(leren).toContainText('1 van 1 voorbeelden in gebruik');
+
+  await leren.getByLabel('Werkinstructie').fill('Iemand op de grond is altijd EHBO en P1.');
+  await leren.getByRole('button', { name: 'Werkinstructie opslaan' }).click();
+  await expect(leren.getByRole('status')).toContainText('Opgeslagen');
+  await expect(leren).toContainText('laatst gewijzigd door Boaz Beheer');
+
+  await vb.getByRole('checkbox').uncheck();
+  await expect(leren).toContainText('0 van 1 voorbeelden in gebruik');
+  await vb.getByRole('checkbox').check();
+  await expect(leren).toContainText('1 van 1 voorbeelden in gebruik');
+
+  await ai.getByRole('checkbox', { name: /Met de werkinstructie en voorbeelden van Leerclub/ }).check();
+  await ai.getByRole('button', { name: 'Stille test draaien' }).click();
+  await expect(ai.locator('[data-model="eigen: testmodel"]')).toContainText('/ 102', { timeout: 30_000 });
+  await expect(ai).toContainText('en 1 voorbeelden van het project; 1 daarvan telden ook als testbericht');
+  await expect(page.getByRole('region', { name: 'Logboek' })).toContainText('wijzigde de werkinstructie van de AI');
+  await leren.screenshot({ path: 'test-results/systeem-ai-leren.png' });
+  await page.setViewportSize({ width: 402, height: 874 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
+  expect(fouten).toEqual([]);
+});

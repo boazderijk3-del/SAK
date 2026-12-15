@@ -8,7 +8,7 @@
 // - Per sleutel staat waar hij vandaan komt: hier ingevuld, de serveromgeving, of leeg.
 // - Goud = hier moet nog iemand iets invullen. Rood = stuk of niet te lezen.
 // - Wijzigen vraagt eerst de code uit de authenticator-app (tien minuten).
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiFout } from './api';
 
@@ -52,6 +52,7 @@ const BRON: Record<Bron, { tekst: string; kleur: string }> = {
 };
 const ACTIE: Record<string, string> = {
   'systeem.sleutel_gezet': 'vulde in', 'systeem.sleutel_gewist': 'wiste', 'systeem.getest': 'testte', 'systeem.ai_proef_gestart': 'startte de stille test van de AI', 'systeem.ai_proef': 'kreeg de uitslag van de stille test van de AI',
+  'systeem.ai_instructie': 'wijzigde de werkinstructie van de AI', 'systeem.ai_voorbeeld': 'zette een voorbeeld voor de AI aan of uit',
   'systeem.ontgrendeld': 'ontgrendelde wijzigen', 'systeem.code_fout': 'gaf een foute code',
 };
 const t = (iso: string) => new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -254,7 +255,7 @@ export function Systeem() {
                         : `Vraagt ${d.naam.split(' ')[0]} of de sleutels kloppen. Verstuurt niets.`}</span>}
                     </div>
                   )}
-                  {d.id === 'ai' && <AiProef open={open} opDicht={() => setTot(0)} />}
+                  {d.id === 'ai' && <AiDeel open={open} opDicht={() => setTot(0)} opGewijzigd={laad} />}
                 </section>
               );
             })}
@@ -304,17 +305,142 @@ type ProefModel = {
 type Proef = {
   stand: 'leeg' | 'bezig' | 'klaar' | 'fout'; klaar?: number; totaal?: number; bezig_met?: string; fout?: string;
   modellen?: ProefModel[]; keuze?: string; uitleg?: string; verslag?: string; eind?: number;
+  project?: string | null; leren?: { voorbeelden: number; extra_testberichten: number; instructie: boolean } | null;
 };
+type Project = { id: string; naam: string };
+
+// De AI-agent: testen (AiProef) en inleren per project (AiLeren). Het project
+// geldt voor allebei: de stille test kan de instructie en voorbeelden meenemen.
+// opGewijzigd laadt de pagina opnieuw, zodat het logboek bijblijft.
+function AiDeel({ open, opDicht, opGewijzigd }: { open: boolean; opDicht: () => void; opGewijzigd: () => void }) {
+  const [projecten, setProjecten] = useState<Project[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [pid, setPid] = useState('');
+  useEffect(() => {
+    vraag<{ opdrachtgevers: { naam: string; projecten: { id: string; naam: string }[] }[] }>('/api/sak/projecten')
+      .then(o => {
+        const l = o.opdrachtgevers.flatMap(a => a.projecten.map(p => ({ id: p.id, naam: `${a.naam} · ${p.naam}` })));
+        setProjecten(l); setPid(p => p || l[0]?.id || '');
+      })
+      .catch((e: ApiFout) => setFout(e.message));
+  }, []);
+  const project = projecten?.find(p => p.id === pid) ?? null;
+  return (
+    <>
+      <AiProef open={open} opDicht={opDicht} project={project} opGewijzigd={opGewijzigd} />
+      <div data-ai-leren style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid #232a31', paddingTop: 9, minWidth: 0 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <h3 style={{ ...kop, fontSize: 14 }}>Inleren</h3>
+          {projecten && projecten.length > 0 && (
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>Project
+              <select aria-label="Project" value={pid} onChange={e => setPid(e.target.value)} style={{ ...invoer, width: 'auto', fontFamily: 'inherit' }}>
+                {projecten.map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
+              </select>
+            </label>)}
+        </div>
+        {fout && <span role="alert" style={{ fontSize: 13, color: ROOD }}>Projecten niet te laden: {fout}</span>}
+        {projecten?.length === 0 && <span style={klein}>Er is nog geen actief project. Inleren gaat per project.</span>}
+        {project && <AiLeren key={project.id} project={project} opGewijzigd={opGewijzigd} />}
+      </div>
+    </>
+  );
+}
+
+type Voorbeeld = {
+  bron: 'gesprek' | 'melding'; id: string; kanaal: string; tijd: string; berichten: string[]; indeling: string;
+  nummer: number | null; soort: string | null; soort_naam: string | null; plek: string | null; prioriteit: string | null; uit: boolean;
+};
+type Leren = { instructie: { tekst: string; bijgewerkt: string; door: string | null } | null; voorbeelden: Voorbeeld[]; gebruikt: number };
+
+function AiLeren({ project, opGewijzigd }: { project: Project; opGewijzigd: () => void }) {
+  const [l, setL] = useState<Leren | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [tekst, setTekst] = useState('');
+  const [melding, setMelding] = useState<string | null>(null);
+  const [alle, setAlle] = useState(false);
+  useEffect(() => {
+    vraag<Leren>(`/api/sak/systeem/ai/leren?project=${project.id}`)
+      .then(x => { setL(x); setTekst(x.instructie?.tekst ?? ''); setFout(null); })
+      .catch((e: ApiFout) => setFout(e.message));
+  }, [project.id]);
+  async function bewaar() {
+    setMelding(null);
+    try {
+      const x = await vraag<Leren>('/api/sak/systeem/ai/instructie', { method: 'PUT', body: JSON.stringify({ project: project.id, tekst }) });
+      setL(x); setTekst(x.instructie?.tekst ?? ''); setMelding('Opgeslagen. De AI krijgt dit bij elk bericht van dit project mee.'); opGewijzigd();
+    } catch (e) { setMelding((e as ApiFout).message); }
+  }
+  async function zet(v: Voorbeeld, gebruiken: boolean) {
+    // Meteen tonen; het antwoord van de server zet het daarna vast (of terug bij een fout).
+    setL(x => x && { ...x, gebruikt: x.gebruikt + (gebruiken ? 1 : -1), voorbeelden: x.voorbeelden.map(w => w.id === v.id ? { ...w, uit: !gebruiken } : w) });
+    try {
+      setL(await vraag<Leren>('/api/sak/systeem/ai/voorbeeld', { method: 'POST', body: JSON.stringify({ project: project.id, bron: v.bron, id: v.id, gebruiken }) }));
+      opGewijzigd();
+    } catch (e) {
+      setFout((e as ApiFout).message);
+      setL(x => x && { ...x, gebruikt: x.gebruikt + (gebruiken ? -1 : 1), voorbeelden: x.voorbeelden.map(w => w.id === v.id ? { ...w, uit: gebruiken } : w) });
+    }
+  }
+  if (fout && !l) return <span role="alert" style={{ fontSize: 13, color: ROOD }}>Inleren niet te laden: {fout}</span>;
+  if (!l) return <span style={klein}>Laden…</span>;
+  const gewijzigd = tekst.trim() !== (l.instructie?.tekst ?? '');
+  const cel: CSSProperties = { padding: '4px 8px', borderBottom: '1px solid #232a31', textAlign: 'left', fontSize: 13, verticalAlign: 'top' };
+  const lijst = alle ? l.voorbeelden : l.voorbeelden.slice(0, 20);
+  return (
+    <>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+        <span><b>Werkinstructie</b> <span style={klein}>· in gewone taal: wat de soorten hier betekenen, bijnamen van plekken ("de kelder" is de Garderobe), wat altijd P1 is. Gaat mee met elk bericht van dit project.</span></span>
+        <textarea aria-label="Werkinstructie" value={tekst} maxLength={4000} rows={5} onChange={e => setTekst(e.target.value)}
+          placeholder="Bijvoorbeeld: De kelder is de Garderobe. Iemand die niet meer aanspreekbaar is, is altijd P1."
+          style={{ ...invoer, fontFamily: 'inherit', resize: 'vertical' }} />
+      </label>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button style={knop(gewijzigd)} disabled={!gewijzigd} onClick={bewaar}>Werkinstructie opslaan</button>
+        <span style={klein}>{tekst.length} / 4000 tekens{l.instructie ? ` · laatst gewijzigd door ${l.instructie.door ?? 'onbekend'}, ${t(l.instructie.bijgewerkt)}` : ' · nog geen werkinstructie'}</span>
+        {melding && <span role="status" style={{ fontSize: 13, color: melding.startsWith('Opgeslagen') ? GROEN : ROOD }}>{melding}</span>}
+      </div>
+      <span style={{ fontSize: 13 }}><b>Voorbeelden</b> <span style={klein}>· wat de meldkamer zelf indeelde: elke ingedeelde WhatsApp, en elke melding van de meldpagina waarvan de meldkamer de soort veranderde. Per bericht krijgt de AI de vijf meest gelijkende mee. Zet een verkeerd ingedeeld voorbeeld uit.</span></span>
+      {fout && <span role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</span>}
+      {l.voorbeelden.length === 0
+        ? <span data-leeg style={klein}>Nog geen voorbeelden in dit project. Ze komen vanzelf zodra de meldkamer WhatsApp-berichten indeelt of de soort van een melding verbetert.</span>
+        : <>
+          <span style={klein}>{l.gebruikt} van {l.voorbeelden.length} voorbeelden in gebruik.</span>
+          <div style={{ overflowX: 'auto', minWidth: 0 }}>
+            <table style={{ borderCollapse: 'collapse', minWidth: '100%' }}>
+              <thead><tr>{['Gebruiken', 'Bericht', 'Ingedeeld als', 'Melding', 'Kanaal'].map(h => <th key={h} style={{ ...cel, color: '#8a949e', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>)}</tr></thead>
+              <tbody>{lijst.map(v => (
+                <tr key={v.id} data-voorbeeld={v.id} style={{ opacity: v.uit ? 0.5 : 1 }}>
+                  <td style={cel}><input type="checkbox" aria-label={`Gebruiken: ${v.berichten[0]}`} checked={!v.uit} onChange={e => zet(v, e.target.checked)} /></td>
+                  <td style={{ ...cel, maxWidth: 380 }}>{v.berichten.join(' / ')}</td>
+                  <td style={{ ...cel, whiteSpace: 'nowrap' }}>{v.indeling === 'melding' ? `${v.soort_naam} · ${v.plek || 'geen plek'} · ${v.prioriteit}` : v.indeling}</td>
+                  <td style={cel}>{v.nummer ? `#${v.nummer}` : '—'}</td>
+                  <td style={cel}>{v.kanaal === 'whatsapp' ? 'WhatsApp' : 'Meldpagina'}</td>
+                </tr>))}
+              </tbody>
+            </table>
+          </div>
+          {l.voorbeelden.length > 20 && <button style={{ ...knop(), alignSelf: 'flex-start' }} onClick={() => setAlle(a => !a)}>{alle ? 'Toon de nieuwste 20' : `Toon alle ${l.voorbeelden.length}`}</button>}
+        </>}
+    </>
+  );
+}
 
 // De stille test draait op de server (de sleutel blijft daar). Kost een paar cent
 // tot een paar dollar bij de aanbieder, dus alleen ontgrendeld. Geen score: tellingen.
-function AiProef({ open, opDicht }: { open: boolean; opDicht: () => void }) {
+function AiProef({ open, opDicht, project, opGewijzigd }: { open: boolean; opDicht: () => void; project: Project | null; opGewijzigd: () => void }) {
   const [p, setP] = useState<Proef | null>(null);
+  const [metProject, setMetProject] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const [volledig, setVolledig] = useState(false);
   const laad = useCallback(() => vraag<Proef>('/api/sak/systeem/ai/proef').then(x => { setP(x); setFout(null); })
     .catch((e: ApiFout) => setFout(e.message)), []);
   useEffect(() => { laad(); }, [laad]);
+  const stand = p?.stand;
+  const vorige = useRef(stand);
+  useEffect(() => {                 // gestart of klaar: het logboek heeft een nieuwe regel
+    if (stand !== vorige.current && stand !== 'leeg' && vorige.current !== undefined) opGewijzigd();
+    vorige.current = stand;
+  }, [stand, opGewijzigd]);
   useEffect(() => {
     if (p?.stand !== 'bezig') return;
     const k = setInterval(laad, 2000);
@@ -322,7 +448,7 @@ function AiProef({ open, opDicht }: { open: boolean; opDicht: () => void }) {
   }, [p?.stand, laad]);
   async function start() {
     setFout(null);
-    try { setP(await vraag<Proef>('/api/sak/systeem/ai/proef', { method: 'POST' })); }
+    try { setP(await vraag<Proef>('/api/sak/systeem/ai/proef', { method: 'POST', body: JSON.stringify({ project: metProject && project ? project.id : null }) })); }
     catch (x) { if ((x as { ontgrendel?: boolean }).ontgrendel) opDicht(); setFout((x as ApiFout).message); }
   }
   const cel: CSSProperties = { padding: '4px 8px', borderBottom: '1px solid #232a31', textAlign: 'left', fontSize: 13, whiteSpace: 'nowrap' };
@@ -335,6 +461,11 @@ function AiProef({ open, opDicht }: { open: boolean; opDicht: () => void }) {
             : 'Ontgrendel eerst met de code uit je authenticator-app: de test kost geld bij de aanbieder.'}
         </span>
       </div>
+      {project && (
+        <label style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 13 }}>
+          <input type="checkbox" checked={metProject} onChange={e => setMetProject(e.target.checked)} />
+          <span>Met de werkinstructie en voorbeelden van {project.naam} <span style={{ ...klein, color: metProject ? GOUD : klein.color }}>· de voorbeelden zijn echte berichten: ze gaan zonder telefoonnummer, e-mailadres en naam van de melder naar de aanbieder.</span></span>
+        </label>)}
       {fout && <span role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</span>}
       {p?.stand === 'leeg' && <span style={klein}>Nog geen stille test gedraaid sinds de laatste herstart van de server.</span>}
       {p?.stand === 'bezig' && <span role="status" style={{ fontSize: 13, color: GOUD }}>Bezig: {p.klaar ?? 0} van {p.totaal} voorstellen{p.bezig_met ? ` (${p.bezig_met})` : ''}…</span>}
@@ -357,6 +488,7 @@ function AiProef({ open, opDicht }: { open: boolean; opDicht: () => void }) {
               </tbody>
             </table>
           </div>
+          {p.leren && <span style={klein}>Met de werkinstructie{p.leren.instructie ? '' : ' (leeg)'} en {p.leren.voorbeelden} voorbeelden van het project; {p.leren.extra_testberichten} daarvan telden ook als testbericht.</span>}
           <span style={{ fontSize: 13 }}><b>Keuze volgens de regel:</b> {p.keuze}. <span style={klein}>{p.uitleg}</span></span>
           <span style={klein}>Poort: soort en plek goed in 9 van de 10 meldingen, en geen P1 gemist. Een duurder model wint alleen bij minstens 5 per 100 meer goed én een tekentoets onder 0,05.</span>
           <button style={{ ...knop(), alignSelf: 'flex-start' }} onClick={() => setVolledig(v => !v)}>{volledig ? 'Verberg' : 'Toon'} het volledige verslag</button>
