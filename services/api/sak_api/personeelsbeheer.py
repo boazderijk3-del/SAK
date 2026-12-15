@@ -181,7 +181,7 @@ def inloggen(code: str, body: Aanmelding, request: Request, response: Response):
 def _personeel(con, pid) -> list[dict]:
     rijen = con.execute("""
         select g.id, g.naam, g.email, g.soort, g.rollen->>'sak' as sakrol, g.ingetrokken,
-               p.rol, p.positie_id, coalesce(pos.naam, p.post) as positie, p.actief, p.aangemeld,
+               p.rol, p.positie_id, coalesce(pos.naam, p.post) as positie, p.actief, p.aangemeld, p.roepnaam,
                gr.id as groep_id, gr.naam as groep,
                (select max(tijd) from sak.incheck i where i.gebruiker_id = g.id and i.project_id = p.project_id) as gescand,
                (select max(laatst_actief) from auth.sessie s where s.gebruiker_id = g.id and s.stap = 'klaar') as verbinding,
@@ -200,7 +200,7 @@ def _personeel(con, pid) -> list[dict]:
                  else "Wacht op rol" if r["rol"] is None else "Actief")
         uit.append({"id": str(r["id"]), "naam": r["naam"], "email": r["email"], "soort": r["soort"],
                     "rol": r["rol"], "positieId": str(r["positie_id"]) if r["positie_id"] else None,
-                    "positie": r["positie"] or "", "stand": stand,
+                    "positie": r["positie"] or "", "stand": stand, "roepnaam": r["roepnaam"],
                     "groepId": str(r["groep_id"]) if r["groep_id"] else None, "groep": r["groep"], "ingetrokken": r["ingetrokken"],
                     "aangemeld": r["aangemeld"].isoformat(),
                     "laatstGescand": r["gescand"].isoformat() if r["gescand"] else None,
@@ -339,7 +339,11 @@ def intrekken(pid: uuid.UUID, gid: uuid.UUID, body: Intrekken, request: Request,
         if doel["id"] == g["id"]:
             raise HTTPException(409, {"fout": "Je kunt jezelf niet intrekken."})
         _niet_meldkamer(con, g, gid)
-        con.execute("update sak.personeel set actief = false where project_id = %s and gebruiker_id = %s", (pid, gid))
+        # De roepnaam valt vrij (roepnamen.py); wie hem had, staat in de auditregel hieronder.
+        roepnaam = con.execute("update sak.personeel p set actief = false, roepnaam = null from sak.personeel oud"
+                               " where p.project_id = %s and p.gebruiker_id = %s"
+                               " and oud.project_id = p.project_id and oud.gebruiker_id = p.gebruiker_id"
+                               " returning oud.roepnaam", (pid, gid)).fetchone()["roepnaam"]
         wie = {"id": str(g["id"]), "naam": g["naam"], "reden": body.reden.strip()}
         if doel["soort"] == "project":
             con.execute("update auth.gebruiker set ingetrokken = %s::jsonb || jsonb_build_object('tijd', now())"
@@ -353,7 +357,7 @@ def intrekken(pid: uuid.UUID, gid: uuid.UUID, body: Intrekken, request: Request,
                          json.dumps({"opdracht": str(o["id"]), "titel": o["titel"], "wie": doel["naam"]})))
             con.execute("select pg_notify('melding', json_build_object('id', %s::text)::text)", (str(o["melding_id"]),))
         _audit(con, g["id"], "beheer.ingetrokken", _ip(request), project=str(pid), wie=str(gid),
-               naam=doel["naam"], reden=wie["reden"])
+               naam=doel["naam"], reden=wie["reden"], roepnaam=roepnaam)
         return {"personeel": _personeel(con, pid)}
 
 
@@ -381,7 +385,7 @@ def alles_intrekken(pid: uuid.UUID, request: Request, g: dict = Depends(beheer_g
             " where soort = 'project' and project_id = %s and ingetrokken is null returning id", (wie, pid)).fetchall()]
         if ids:
             con.execute("delete from auth.sessie where gebruiker_id = any(%s)", (ids,))
-            con.execute("update sak.personeel set actief = false where project_id = %s and gebruiker_id = any(%s)", (pid, ids))
+            con.execute("update sak.personeel set actief = false, roepnaam = null where project_id = %s and gebruiker_id = any(%s)", (pid, ids))
         con.execute("update sak.toegang set open = false, gewijzigd = now() where project_id = %s", (pid,))
         _audit(con, g["id"], "beheer.projectaccounts_ingetrokken", _ip(request), project=str(pid), aantal=len(ids))
         return {"ingetrokken": len(ids), "personeel": _personeel(con, pid)}

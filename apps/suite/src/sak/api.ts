@@ -91,6 +91,8 @@ export type Dashboard = {
 };
 export type Personeelslid = {
   id: string; naam: string; rol: string; post: string; groepId: string | null; groep: string | null;
+  /** Roepnaam voor de portofoon (roepnamen.py); null = nog niet toegewezen. */
+  roepnaam?: string | null;
   status: string; opdracht: string | null;
   /** Werkplek van de rol (werkplekken.ts); null bij een onbekende rol. */
   werkplek: Werkplek | null;
@@ -101,6 +103,8 @@ export type BeheerPersoon = {
   id: string; naam: string; email: string | null; soort: 'vast' | 'project'; rol: string | null;
   positieId: string | null; positie: string; groepId: string | null; groep: string | null;
   stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
+  /** Roepnaam voor de portofoon (roepnamen.py); null = nog niet toegewezen. */
+  roepnaam: string | null;
   ingetrokken: { naam: string; tijd: string; reden: string } | null; aangemeld: string; laatstGescand: string | null; laatstVerbonden: string | null; online: boolean;
   /** Het puntje (Boaz 13-12-2026): meldingen = er is een push-abonnement; locatie zegt de telefoon zelf. */
   meldingen: 'aan' | 'uit' | 'geweigerd'; locatie: 'aan' | 'uit' | 'geweigerd' | 'onbekend';
@@ -237,6 +241,9 @@ export const beheer = {
   qrAdres: (pid: string, code: string) => `${B(pid)}/qr.svg?c=${code}`,
   plaatsen: (pid: string, gid: string, p: { rol: string | null; positieId: string | null; groepId: string | null }) =>
     vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}`, { method: 'PUT', body: JSON.stringify(p) }),
+  roepnaam: (pid: string, gid: string, roepnaam: string | null) =>
+    vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/roepnaam`, { method: 'PUT', body: JSON.stringify({ roepnaam }) }),
+  roepnamenVoorstellen: (pid: string) => vraag<{ gezet: number; personeel: BeheerPersoon[] }>(`${B(pid)}/roepnamen/voorstellen`, post()),
   groep: (pid: string, naam: string) => vraag<Beheer>(`${B(pid)}/groepen`, post({ naam })),
   groepWeg: (pid: string, id: string) => vraag<Beheer>(`${B(pid)}/groepen/${id}`, { method: 'DELETE' }),
   intrekken: (pid: string, gid: string, reden: string) =>

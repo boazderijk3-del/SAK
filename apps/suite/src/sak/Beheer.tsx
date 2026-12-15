@@ -144,6 +144,11 @@ export function Beheer() {
                   );
                 })}
               </div>
+              <Roepnamen d={d} bezig={bezig}
+                voorstellen={() => doe(() => beheer.roepnamenVoorstellen(d.project.id), x => {
+                  zetPersoneel(x);
+                  setMelding(x.gezet ? `${x.gezet} ${x.gezet === 1 ? 'roepnaam' : 'roepnamen'} toegewezen. Pas aan waar nodig.` : 'Iedereen met een rol heeft al een roepnaam.');
+                })} />
               {wachten > 0 && filter !== 'Wacht op rol' && (
                 <div style={{ fontSize: 13, color: '#f2b33d' }}>{wachten} {wachten === 1 ? 'persoon wacht' : 'mensen wachten'} op een rol. Zonder rol krijgen ze geen opdrachten.</div>
               )}
@@ -157,7 +162,7 @@ export function Beheer() {
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: '#8a949e' }}>
-                      {['Naam', 'Stand', 'Rol', 'Groep', 'Positie', 'Gescand', 'Telefoon', ''].map(h => <th key={h} style={{ padding: '6px 6px', borderBottom: '1px solid #232a31', fontWeight: 500 }}>{h}</th>)}
+                      {['Naam', 'Stand', 'Rol', 'Groep', 'Positie', 'Roepnaam', 'Gescand', 'Telefoon', ''].map(h => <th key={h} style={{ padding: '6px 6px', borderBottom: '1px solid #232a31', fontWeight: 500 }}>{h}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -200,6 +205,10 @@ export function Beheer() {
                                 </optgroup>
                               ))}
                             </select>
+                          </td>
+                          <td style={{ padding: '7px 6px' }}>
+                            <RoepnaamVeld naam={p.naam} roepnaam={p.roepnaam} disabled={bezig || uit}
+                              zet={x => doe(() => beheer.roepnaam(d.project.id, p.id, x), zetPersoneel)} />
                           </td>
                           <td style={{ padding: '7px 6px', color: '#8a949e', whiteSpace: 'nowrap' }} title={p.laatstGescand ? wanneer(p.laatstGescand) : undefined}>
                             {p.laatstGescand ? geleden(p.laatstGescand) : '—'}
@@ -824,6 +833,44 @@ function Diensten({ pid }: { pid: string }) {
  *  Een server van vóór de werkplekken stuurt alleen `rollen`: dan de platte lijst.
  *  Gememoïseerd: deze lijst staat in elke rij van de personeelstabel (honderden), en
  *  verandert bijna nooit; zonder memo tekent elke opslag in Beheer alles opnieuw. */
+/** Roepnaam voor de portofoon (roepnamen.py). Opslaan bij Enter of als je het veld verlaat. */
+function RoepnaamVeld({ naam, roepnaam, disabled, zet }: {
+  naam: string; roepnaam: string | null; disabled: boolean; zet: (x: string | null) => Promise<boolean>;
+}) {
+  const [x, setX] = useState(roepnaam ?? '');
+  const [bezig, setBezig] = useState(false);
+  // Van de server (of een ander scherm) gewijzigd: overnemen, tenzij je aan het typen bent.
+  useEffect(() => { if (!bezig) setX(roepnaam ?? ''); }, [roepnaam, bezig]);
+  async function bewaar() {
+    const nieuw = x.trim().replace(/\s+/g, ' ');
+    if (nieuw === (roepnaam ?? '')) return;
+    setBezig(true);
+    if (!(await zet(nieuw || null))) setX(roepnaam ?? '');
+    setBezig(false);
+  }
+  return (
+    <input aria-label={`Roepnaam van ${naam}`} data-roepnaam={roepnaam ?? ''} value={x} maxLength={24} disabled={disabled}
+      placeholder="Geen" onChange={e => setX(e.target.value)} onBlur={bewaar}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setX(roepnaam ?? ''); }}
+      style={{ ...invoer, width: '100%', minWidth: 90, fontFamily: "'JetBrains Mono',monospace", borderColor: roepnaam ? '#2c343c' : '#232a31' }} />
+  );
+}
+
+/** Wie nog geen roepnaam heeft, en de knop die ze volgens de ontologie (roepnamen.json) toewijst. */
+function Roepnamen({ d, bezig, voorstellen }: { d: B; bezig: boolean; voorstellen: () => void }) {
+  const zonder = d.personeel.filter(p => p.stand === 'Actief' && !p.roepnaam).length;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: '#8a949e' }}>
+      {ms('settings_input_antenna', 17)}
+      <span style={{ flex: 1, minWidth: 200 }}>
+        {zonder === 0 ? 'Iedereen met een rol heeft een roepnaam.' : `${zonder} ${zonder === 1 ? 'persoon heeft' : 'mensen hebben'} nog geen roepnaam.`}
+        {' '}Een vaste post geeft zijn naam (Deur 1), anders per rol een nummer (Unit 3, EHBO 1). De beveiliger ziet hem bovenaan de app.
+      </span>
+      <button disabled={bezig || zonder === 0} onClick={voorstellen} style={knop()}>Roepnamen voorstellen</button>
+    </div>
+  );
+}
+
 const RolOpties = memo(function RolOpties({ d }: { d: B }) {
   if (!d.werkplekken?.length) return <>{d.rollen.map(r => <option key={r} value={r}>{r}</option>)}</>;
   return <>{d.werkplekken.map(w => (

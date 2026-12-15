@@ -16,6 +16,8 @@ export type MijnStand = {
 };
 export type Ik = { id: string; naam: string; plekken: {
   projectId: string; project: string; rol: string | null; post: string; groep: string | null; teamleider: string | null;
+  /** Roepnaam voor de portofoon (roepnamen.py). Ontbreekt bij een bewaarde stand van vóór 15-12-2026. */
+  roepnaam?: string | null;
   /** Werkplek en wat die mag (werkplekken.py). Ontbreekt bij een bewaarde stand van vóór 13-12-2026. */
   werkplek?: Werkplek | null; rechten?: Rechten;
   /** De publieke meldpagina van dit evenement, om aan gasten te laten zien. */

@@ -1,0 +1,27 @@
+{
+  "_bron": "Voorstel callsigns (10-12-2026), Boaz 15-12-2026: beveiligers zien hun roepnaam, Beheer wijst hem toe. Per rol een patroon; {n} = het eerste vrije nummer in dit evenement. 'post': true = staat iemand op een vaste post, dan is de naam van de post zijn roepnaam.",
+  "vast": [
+    ["Meldkamer", "De centralist. Nooit aan een persoon in het veld."],
+    ["Alle posten", "Een oproep aan iedereen op het kanaal."]
+  ],
+  "rollen": {
+    "Hoofd beveiliging":                {"patroon": "Hoofd"},
+    "Teamleider":                       {"patroon": "Teamleider {n}"},
+    "Beveiliger":                       {"patroon": "Unit {n}", "post": true},
+    "Evenementen Beveiliger":           {"patroon": "Unit {n}", "post": true},
+    "Horeca Portier":                   {"patroon": "Unit {n}", "post": true},
+    "Support":                          {"patroon": "Support {n}"},
+    "Service medewerker":               {"patroon": "Service {n}"},
+    "Hondengeleider Surveillance Hond": {"patroon": "Hond S{n}"},
+    "Hondengeleider Speurhond":         {"patroon": "Hond Z{n}"},
+    "EHBO":                             {"patroon": "EHBO {n}"},
+    "Schoonmaak":                       {"patroon": "Schoonmaak {n}"},
+    "Site crew":                        {"patroon": "Crew {n}"},
+    "Licht en geluid":                  {"patroon": "Techniek {n}"},
+    "Stroom":                           {"patroon": "Stroom {n}"},
+    "Kassa":                            {"patroon": "Kassa {n}"},
+    "Politie":                          {"patroon": "Politie {n}"},
+    "Handhaving":                       {"patroon": "Handhaving {n}"},
+    "Straatcoach":                      {"patroon": "Straatcoach {n}"}
+  }
+}

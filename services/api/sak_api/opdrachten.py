@@ -112,7 +112,7 @@ def _team(con, project, groep=None) -> list[dict]:
     """Wie een opdracht kan krijgen. Met `groep`: alleen die groep (voor de teamleider)."""
     # Alleen wie een rol heeft: een aanmelding zonder rol kan nog geen opdracht krijgen.
     rijen = con.execute(
-        "select p.gebruiker_id, g.naam, p.rol, coalesce(pos.naam, p.post) as post, p.groep_id, gr.naam as groep"
+        "select p.gebruiker_id, g.naam, p.rol, coalesce(pos.naam, p.post) as post, p.groep_id, gr.naam as groep, p.roepnaam"
         " from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
         " left join sak.positie pos on pos.id = p.positie_id"
         " left join sak.groep gr on gr.id = p.groep_id and gr.actief"
@@ -134,7 +134,7 @@ def _team(con, project, groep=None) -> list[dict]:
             taak = o["titel"]
         wp = werkplekken.van_rol(r["rol"])
         uit.append({"id": str(r["gebruiker_id"]), "naam": r["naam"], "rol": r["rol"], "post": r["post"],
-                    "werkplek": wp["id"] if wp else None,
+                    "roepnaam": r["roepnaam"], "werkplek": wp["id"] if wp else None,
                     "groepId": str(r["groep_id"]) if r["groep"] else None, "groep": r["groep"],
                     "status": status, "opdracht": taak})
     return uit
@@ -288,7 +288,7 @@ def personeel_gebruiker(sak_sessie: str | None = Cookie(default=None)) -> dict:
         raise HTTPException(401, {"fout": "Log opnieuw in."})
     with pool().connection() as con:
         plekken = con.execute(
-            "select p.project_id, p.rol, coalesce(pos.naam, p.post) as post, pr.naam as project,"
+            "select p.project_id, p.rol, coalesce(pos.naam, p.post) as post, pr.naam as project, p.roepnaam,"
             " gr.id as groep_id, gr.naam as groep from sak.personeel p"
             " join ssot.project pr on pr.id = p.project_id left join sak.positie pos on pos.id = p.positie_id"
             " left join sak.groep gr on gr.id = p.groep_id and gr.actief"
@@ -352,6 +352,7 @@ def ik(g: dict = Depends(personeel_gebruiker)):
             rol_hier = veld_rollen.get(p["project_id"])
             uit.append({"projectId": str(p["project_id"]), "project": p["project"], "rol": p["rol"],
                         "post": p["post"], "groep": p["groep"], "teamleider": tl["naam"] if tl else None,
+                        "roepnaam": p["roepnaam"],
                         "werkplek": wp["id"] if wp else None, "rechten": werkplekken.rechten(p["rol"]),
                         # De publieke meldpagina van dit evenement (om aan gasten te laten zien).
                         "meldpagina": f"/{pad['o']}/{pad['p']}" if pad else None,
