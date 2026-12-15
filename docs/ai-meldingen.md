@@ -66,3 +66,28 @@ tot hooguit een paar dollar. `ai/uitslag/` staat niet in git.
   geeft. Anders het goedkopere.
 - In de test staat de terugval naar een ander model bij een weigering bewust
   uit: dan meten we het model zelf. Een weigering telt als fout.
+
+## Inleren (Boaz 15-12: "instructie + leren van correcties")
+
+Op dezelfde plek, onder **Inleren**, per project:
+
+- **Werkinstructie**: gewone taal van de beheerder (wat de soorten hier
+  betekenen, bijnamen van plekken, wat altijd P1 is), hooguit 4000 tekens. Gaat
+  mee in het vaste deel van elke vraag (`taalmodel.systeem`). Oud en nieuw staan
+  in het logboek (`systeem.ai_instructie`).
+- **Voorbeelden**: wat de meldkamer zelf indeelde, dus een label van een mens.
+  Een ingedeelde WhatsApp (soort, plek en prioriteit zoals ze nú op de melding
+  staan), en een meldpagina-melding waarvan de meldkamer de soort veranderde.
+  Gelezen uit `sak.gesprek` en `sak.melding` (ids, geen kopie);
+  geanonimiseerd telt niet. De beheerder kan een voorbeeld uitzetten
+  (`sak.ai_voorbeeld_uit`, migratie 038).
+- Per bericht gaan de vijf voorbeelden mee die er het meest op lijken
+  (gedeelde woorden, `taalmodel.kies_voorbeelden`). Geen enkel gedeeld woord:
+  geen voorbeeld.
+- **Stille test met het project**: vink het project aan. Dan gaan de
+  werkinstructie en voorbeelden mee, en tellen de voorbeelden die in de lijsten
+  van de testset passen ook als testbericht (zonder zichzelf als voorbeeld).
+  Zo groeit de testset vanzelf. Let op: dat zijn echte berichten; ze gaan zonder
+  telefoonnummer, e-mailadres en naam van de melder naar de aanbieder.
+- Een eigen model trainen (ML) pas na de pilot, als er een paar honderd
+  voorbeelden zijn.
