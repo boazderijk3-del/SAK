@@ -15,6 +15,7 @@ services:
     # en de website (VITE_API) wijzen daar nog naar. Zie docs/live-zetten.md.
     domains:
       - securityassistancekit.nl
+      - securityassistancekit.online
     envVars:
       - key: DATABASE_URL
         fromDatabase:
