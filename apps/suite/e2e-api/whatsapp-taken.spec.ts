@@ -195,3 +195,65 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Hoof
   expect(fouten).toEqual([]);
   await ctx.close();
 });
+
+// Boaz, 15-12-2026: wie het nummer appt is op het feest, dus geen "bel 112" in de
+// automatische antwoorden; wel als het nummer niet bemand is. Plus informatie
+// doorgeven aan groepen, en eigen teksten voor de statusupdates.
+test('whatsapp · automatische antwoorden zonder 112, informatie aan een groep', async ({ page }) => {
+  test.setTimeout(120_000);
+  bewaak(page);
+  const b = maakAccount('Boaz Beheer', 'beheerder');
+  await inloggen(page, b, '/sak/beheer');
+  await expect.poll(async () => (await (await page.request.get('/api/sak/whatsapp')).json()).aangesloten, { timeout: 25_000 }).toBe(true);
+  const pid = await sineRegno(page);
+  await page.request.put('/api/sak/whatsapp', { data: { project: pid } });
+  sjablonen.sak_bericht = 'APPROVED'; sjablonen.sak_taak = 'APPROVED'; sjablonen.sak_info = 'APPROVED'; sjablonen.sak_status = 'APPROVED';
+  await page.request.post('/api/sak/whatsapp/sjablonen/vernieuwen');
+  await page.reload();
+
+  const wa = page.locator('section[aria-label="WhatsApp"]');
+  const auto = wa.getByRole('group', { name: 'Automatische antwoorden' });
+  await expect(auto.getByLabel('Tekst ontvangstbevestiging')).not.toHaveValue(/112/);
+  await expect(auto.getByLabel('Tekst niet bemand')).toHaveValue(/bel 112/);
+  await auto.getByText('Statusupdates aan melders').click();
+  const opgepakt = auto.getByLabel('Statusupdate: De meldkamer pakt de melding op');
+  await expect(opgepakt).toHaveValue('Je melding {nr} is opgepakt door de meldkamer. We kijken ernaar.');
+  await opgepakt.fill('We zijn met je melding {nr} bezig.');
+  await auto.getByRole('button', { name: 'Statusteksten opslaan' }).click();
+  await expect(auto.getByText('1 eigen tekst')).toBeVisible();
+  await expect(wa.getByRole('group', { name: 'Sjablonen' }).locator('[data-sjabloon="sak_info"]')).toContainText('goedgekeurd');
+  await auto.scrollIntoViewIfNeeded();
+  if (process.env.SCHERMAFDRUK_MAP) await auto.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP}/beheer-automatische-antwoorden.png` });
+  await auto.getByRole('button', { name: 'Standaardtekst terug' }).click();
+  await auto.getByRole('button', { name: 'Statusteksten opslaan' }).click();
+  await expect(auto.getByText('· standaard')).toBeVisible();
+
+  // Meldkamer: Info → aan de hele groep Organisatie.
+  const c = maakAccount('Sam Centralist', 'centralist');
+  const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
+  bewaak(mk);
+  await inloggen(mk, c, `/sak/meldkamer?project=${pid}`);
+  python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgemeld = now() where afgemeld is null")`);
+  const nummers: string[] = [];
+  for (const [naam, groep] of [['Olga Organisatie', 'organisatie'], ['Otto Organisatie', 'organisatie'], ['Piet Poets', 'schoonmaak']]) {
+    const nr = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+    nummers.push(nr);
+    const r = await mk.request.post('/api/sak/whatsapp/contacten', { data: { id: randomUUID(), project: pid, naam, telefoon: '+' + nr, groep, toestemming: true } });
+    expect(r.ok()).toBeTruthy();
+  }
+  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
+  await paneel.getByRole('tab', { name: 'Info' }).click();
+  await paneel.getByLabel('Informatie', { exact: true }).fill('De nooduitgang bij hal 2 is dicht. Stuur mensen via de hoofdingang.');
+  await paneel.getByRole('button', { name: /^Organisatie \(/ }).click();
+  await shot(mk, 'meldkamer-whatsapp-info');
+  await paneel.getByRole('button', { name: 'Verstuur naar 2' }).click();
+  await expect(paneel.getByRole('status')).toContainText('Verstuurd naar 2.');
+  await expect.poll(() => ontvangen.filter(o => o.body.to === nummers[1]).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(ontvangen.filter(o => o.body.to === nummers[0]).at(-1)!.body.template.name).toBe('sak_info');
+  expect(ontvangen.filter(o => o.body.to === nummers[2])).toEqual([]);                    // schoonmaak niet
+  await shot(mk, 'meldkamer-whatsapp-info-verstuurd');
+  expect(await paneel.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  expect(fouten).toEqual([]);
+});

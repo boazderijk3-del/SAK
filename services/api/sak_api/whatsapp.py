@@ -65,8 +65,15 @@ from . import sleutels
 router = APIRouter()
 
 VENSTER = timedelta(hours=24)
+# Wie het nummer appt, is op het feest: het nummer is alleen bemand als wij er
+# zijn (Boaz, 15-12-2026). Dus geen "bel 112" in wat we automatisch terugsturen;
+# binnen loopt het via de beveiliging. 112 staat wel op de publieke site, op de
+# meldpagina bij een melding op straat, en in ONBEMAND (dan is er niemand van ons).
 BEVESTIGING = ("Dank je voor je bericht aan de beveiliging. We lezen mee en reageren zo snel mogelijk. "
-               "Bij direct levensgevaar: bel 112.")
+               "Is het dringend? Zet erbij waar je bent, dan komen we naar je toe.")
+ONBEMAND = ("Dit nummer is alleen bemand tijdens evenementen waar wij de beveiliging doen. Nu leest er niemand mee. "
+            "Bij direct gevaar: bel 112. Geen spoed? Bel de politie op 0900-8844.")
+ONBEMAND_PAUZE = "12 hours"
 API = "https://graph.facebook.com/v23.0"
 TWILIO_API = "https://api.twilio.com"
 
@@ -101,16 +108,22 @@ def stand(con) -> dict:
     r = con.execute("select w.project_id, p.naam from sak.whatsapp w left join ssot.project p on p.id = w.project_id"
                     " where w.id = 1").fetchone()
     c = instelling()
-    b = con.execute("select bevestiging, bevestiging_tekst from sak.whatsapp where id = 1").fetchone()
+    b = con.execute("select bevestiging, bevestiging_tekst, onbemand, onbemand_tekst from sak.whatsapp where id = 1").fetchone()
+    from . import melder
     return {"aangesloten": aangesloten(), "aanbieder": c["aanbieder"], "sjabloon": bool(sjabloon(con)),
             "project": {"id": str(r["project_id"]), "naam": r["naam"]} if r and r["project_id"] else None,
             "bevestiging": b["bevestiging"] if b else True,
-            "bevestigingTekst": b["bevestiging_tekst"] if b else BEVESTIGING}
+            "bevestigingTekst": b["bevestiging_tekst"] if b else BEVESTIGING,
+            "onbemand": b["onbemand"] if b else True,
+            "onbemandTekst": b["onbemand_tekst"] if b else ONBEMAND,
+            "statusTeksten": melder.teksten(con), "statusStandaard": melder.TEKST, "statusUitleg": melder.UITLEG}
 
 
 # De sjablonen die SAK zelf bij Meta aanvraagt (whatsapp_taken.py). Een
 # ingevuld WHATSAPP_SJABLOON gaat voor: wie al een eigen sjabloon had, merkt niets.
 BERICHT_SJABLOON = "sak_bericht"
+INFO_SJABLOON = "sak_info"          # informatie doorgeven aan contacten en groepen
+STATUS_SJABLOON = "sak_status"      # statusupdate aan een melder (melder.py)
 
 
 def goedgekeurd(con, naam: str) -> bool:
@@ -145,9 +158,12 @@ def sjabloon_tekst(t: str) -> str:
 
 # ---------------------------------------------------------------- versturen
 
-def klaarzetten(con, gs, tekst: str, antwoorden: list[str] = (), ids: list[str] | None = None) -> dict:
+def klaarzetten(con, gs, tekst: str, antwoorden: list[str] = (), ids: list[str] | None = None,
+                voorkeur: str | None = None) -> dict:
     """Het bericht zoals Meta het wil. Weigert als het niet mag of niet kan.
-    `ids`: eigen id's voor de antwoordknoppen (taken: t:<id>:op), anders a0, a1, a2."""
+    `ids`: eigen id's voor de antwoordknoppen (taken: t:<id>:op), anders a0, a1, a2.
+    `voorkeur`: het SAK-sjabloon dat past (sak_info, sak_status), als Meta het goedkeurde;
+    anders het gewone sjabloon."""
     if not aangesloten():
         raise HTTPException(503, {"fout": "WhatsApp is nog niet aangesloten. Zie Beheer → WhatsApp."})
     c = instelling()
@@ -160,7 +176,7 @@ def klaarzetten(con, gs, tekst: str, antwoorden: list[str] = (), ids: list[str] 
                 "action": {"buttons": [{"type": "reply", "reply": {"id": (ids[i] if ids else f"a{i}"), "title": a[:20]}}
                                        for i, a in enumerate(antwoorden[:3])]}}}
         return basis | {"type": "text", "text": {"preview_url": False, "body": tekst}}
-    naam = sjabloon(con)
+    naam = voorkeur if (voorkeur and c["aanbieder"] == "meta" and goedgekeurd(con, voorkeur)) else sjabloon(con)
     if not naam:
         raise HTTPException(409, {"fout": "Het laatste bericht van deze persoon is meer dan 24 uur oud (of er was nog geen "
                                           "gesprek). WhatsApp staat dan alleen een goedgekeurd sjabloon toe, en dat is er "
@@ -349,9 +365,10 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
         # Iemand van het eigen team (contact): een gesprek in zijn evenement, niet in te delen.
         gs = whatsapp_taken.gesprek_voor_contact(con, van)
     if gs is None:
-        w = con.execute("select project_id from sak.whatsapp where id = 1").fetchone()
+        w = con.execute("select project_id, onbemand, onbemand_tekst from sak.whatsapp where id = 1").fetchone()
         if not w or not w["project_id"]:
             con.execute("insert into audit.log (actie, details) values ('whatsapp.geen_opdracht', '{}')")
+            _onbemand(con, van, w)
             return
         gid = uuid.uuid4()
         con.execute("insert into sak.gesprek (id, project_id, kanaal, telefoon, naam) values (%s, %s, 'whatsapp', %s, %s)",
@@ -372,6 +389,29 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
     whatsapp_taken.na_binnen(con, gs, tekst, knop, nieuw)
     from .gesprek import _sein
     _sein(con, gs)
+
+
+def _onbemand(con, van: str, w) -> None:
+    """Geen evenement gekoppeld = niemand van ons leest mee. Zeg dat, met 112,
+    hooguit één keer per 12 uur per nummer. Het bericht zelf bewaren we niet."""
+    if w is not None and not w["onbemand"]:
+        return
+    h = hashlib.sha256(("sak-onbemand:" + van).encode()).hexdigest()
+    con.execute("delete from sak.whatsapp_onbemand where tijd < now() - %s::interval", (ONBEMAND_PAUZE,))
+    if not con.execute("insert into sak.whatsapp_onbemand (telefoon_hash) values (%s) on conflict do nothing"
+                       " returning 1", (h,)).fetchone():
+        return
+    tekst = w["onbemand_tekst"] if w is not None else ONBEMAND
+    # Hij schreef net: het 24-uursvenster is open, dus gewone tekst.
+    payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": van, "type": "text",
+               "text": {"preview_url": False, "body": tekst}}
+
+    def stuur():
+        try:
+            _stuur(payload)
+        except Exception as e:      # niemand om het te zien; alleen in het serverlog
+            print("niet-bemand-antwoord mislukt:", repr(e), flush=True)
+    _achtergrond(stuur)
 
 
 STATUS = {"sent": "verstuurd", "delivered": "afgeleverd", "read": "gelezen", "failed": "mislukt"}
