@@ -148,3 +148,32 @@ def test_rapport_bevat_de_gesprekken_woord_voor_woord_ook_in_de_tijdlijn_en_als_
         later = bouw(con, uuid.UUID(pid), {"naam": "test"}, van=datetime.now(timezone.utc) + timedelta(minutes=1))
         eerder = bouw(con, uuid.UUID(pid), {"naam": "test"}, van=datetime.now(timezone.utc) - timedelta(minutes=5))
     assert all(x["id"] != gid for x in later["gesprekken"]) and any(x["id"] == gid for x in eerder["gesprekken"])
+
+
+def test_vastgelegd_dienstrapport_houdt_het_gesprek_ook_na_anonimiseren(wa):
+    """Besluit 18: rapporten nooit anonimiseren. De termijn geldt voor het gesprek in de
+    meldkamer (live), niet voor het dienstrapport dat bij het sluiten is vastgelegd."""
+    app, mk, nr, pid = wa["mk"].app, wa["mk"], wa["nummer"], _project(wa)
+    for d in mk.get(f"/api/sak/beheer/{pid}/diensten").json()["diensten"]:
+        if d["gesloten"] is None:
+            mk.post(f"/api/sak/diensten/{d['id']}/sluiten", json={"openLaten": True, "reden": "vorige test"})
+    did = str(uuid.uuid4())
+    mk.post(f"/api/sak/beheer/{pid}/diensten", json={"id": did, "naam": "Zaterdag"})
+    k = uuid.uuid4().hex[:6]
+    _webhook(app, _bericht(nr, f"Mijn naam is Lotte de Boer, mijn tas is gestolen {k}", naam="Lotte de Boer"))
+    gid = _van(wa, nr)[0]["id"]
+    mk.post(f"/api/sak/gesprekken/{gid}/indelen", json={"soort": "bericht"})
+    assert mk.post(f"/api/sak/diensten/{did}/sluiten", json={"openLaten": True, "reden": "test"}).status_code == 200
+
+    from datetime import datetime, timedelta, timezone
+    from sak_api import anonimiseren
+    from sak_api.db import pool
+    with pool().connection() as con:        # termijn verstreken voor dit gesprek
+        con.execute("update sak.gesprek set gemaakt = now() - interval '2 years' where id = %s", (gid,))
+    anonimiseren.draai(datetime.now(timezone.utc) + timedelta(days=1))
+
+    live = mk.get(f"/api/sak/gesprekken/{gid}").json()       # meldkamer: verlopen
+    assert live["telefoon"] is None and all("Lotte de Boer" not in b["tekst"] for b in live["berichten"])
+    vast = mk.get(f"/api/sak/diensten/{did}/rapport").json()   # vastgelegd rapport: woord voor woord
+    gs = next(x for x in vast["gesprekken"] if x["id"] == gid)
+    assert gs["berichten"][0]["tekst"] == f"Mijn naam is Lotte de Boer, mijn tas is gestolen {k}" and gs["naam"] == "Lotte de Boer"

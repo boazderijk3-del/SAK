@@ -240,6 +240,9 @@ moeten ook in de rapportages komen."* Code: `BESTAAT` in `gesprek.py`, migratie 
   het aankwam; elk bericht staat ook in de tijdlijn, en bij de melding staat een
   verwijzing. Knop **Gesprekken exporteren (CSV)**. Een nummer alleen met de
   laatste vier cijfers. Het klantrapport krijgt geen gesprekken.
+- **Bewaarplicht** (besluit 18): het dienstrapport legt bij het sluiten de
+  gesprekken woord voor woord vast, en dat blijft zo. Alleen de live weergave
+  (meldkamer en het lopende beveiligersrapport) volgt de bewaartermijn.
 
 ## Klaar voor de volgende stap
 
