@@ -58,7 +58,11 @@ export type Hulpvraag = {
   zelfSluiten: boolean;
 };
 
+/** Open onveilige situaties voor het personeel (onveilig.py): geen melder, geen contact. */
+export type OnveiligeSituatie = { id: string; nummer: string; tijd: string; locatie: string; omschrijving: string; fotos: string[] };
+
 export const mobiel = {
+  onveilig: () => vraag<{ situaties: OnveiligeSituatie[] }>('/api/mobiel/onveilig'),
   hulp: () => vraag<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp').then(d => d.hulp),
   vraagHulp: (h: { id: string; knop: Knop; reden: string | null; tekst: string }) =>
     vraag<{ hulp: Hulpvraag[] }>('/api/mobiel/hulp', { method: 'POST', body: JSON.stringify(h) }).then(d => d.hulp),

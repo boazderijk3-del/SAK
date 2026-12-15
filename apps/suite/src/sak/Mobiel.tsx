@@ -2,7 +2,7 @@
 // en 08-personeel-en-communicatie.md.
 //
 // Wat hier (nog) NIET staat: dienst starten met pincode, vergrendelen, de
-// offline wachtrij, melden, kaart, registers, terugkoppeling. De tabbalk heeft
+// offline wachtrij, melden (behalve onveilige situaties), kaart, registers, terugkoppeling. De tabbalk heeft
 // daarom alleen Taken en Berichten. Een knop die niets doet is erger dan een
 // knop die er niet is. Bovenaan Taken staan de hulpknoppen (Boaz, 08-12-2026).
 import { KOP } from './stijl';
@@ -30,6 +30,7 @@ import { SakSchild } from '../onderdelen/SakSchild';
 import type { Rechten } from './werkplekken';
 import { Alarmen } from './MobielAlarmen';
 import { MobielAfgehandeld, Snelkoppelingen, useToestelStand } from './MobielLeiding';
+import { OnveiligMobiel } from './MobielOnveilig';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -586,6 +587,7 @@ export function Mobiel() {
               <div className="sak-kaart" style={{ padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' }}>Geen acties voor jou. Blijf op je post.</div>
             )}
           </>}
+          {recht('onveilig') && <OnveiligMobiel verstuur={wacht.verstuur} positie={plek?.post ?? ''} ververs={ververs} />}
           {recht('gevonden_toevoegen') && <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />}
           {recht('gevonden') && <GevondenLijst />}
           </>}

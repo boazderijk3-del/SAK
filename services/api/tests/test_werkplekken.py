@@ -27,7 +27,7 @@ def _voorwerp(client):
 def test_ik_geeft_werkplek_en_rechten(team):
     plek = team["kim"].get("/api/mobiel/ik").json()["plekken"][0]
     assert plek["werkplek"] == "schoonmaak"
-    assert plek["rechten"] == {"deur": False, "gevonden": False, "gevonden_toevoegen": True, "iedereen": True, "alarmen": False}
+    assert plek["rechten"] == {"deur": False, "gevonden": False, "gevonden_toevoegen": True, "onveilig": True, "iedereen": True, "alarmen": False}
     jan = team["jan"].get("/api/mobiel/ik").json()["plekken"][0]
     assert jan["werkplek"] == "beveiliging" and jan["rechten"]["deur"] and jan["rechten"]["gevonden"]
 

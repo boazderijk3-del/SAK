@@ -241,3 +241,16 @@ def test_whatsapp_informatie_bij_bestaande_melding_en_alleen_beheerder_koppelt(w
     assert d["melding"]["id"] == wa["mid"] and any(x["soort"] == "informatie" and x["kanaal"] == "whatsapp" for x in d["melding"]["gesprekken"])
     assert any(l["actie"] == "gesprek.gekoppeld" for l in d["melding"]["logboek"])
     assert mk.put("/api/sak/whatsapp", json={"project": None}).status_code == 403
+
+
+def test_whatsapp_onveilige_situatie_krijgt_soort_en_staat_op_de_lijst(wa):
+    """Boaz 15-12-2026: wie een onveilige situatie doorstuurt, staat ook op de lijst onveilige situaties."""
+    app, mk = wa["mk"].app, wa["mk"]
+    _webhook(app, _bericht(wa["nummer"], "De nooduitgang bij de dansvloer is op slot"))
+    gs = next(g for g in mk.get("/api/sak/gesprekken", params={"project": _project(wa)}).json()["gesprekken"]
+              if g["telefoon"] == "…" + wa["nummer"][-4:])
+    m = mk.post(f"/api/sak/gesprekken/{gs['id']}/indelen", json={"soort": "melding", "type": "Onveilige situatie",
+                                                                  "locatie": "Dansvloer"}).json()["melding"]
+    assert m["type"] == "Onveilige situatie" and m["categorie"] == "p-Onveilige situatie"
+    s = next(x for x in mk.get(f"/api/sak/onveilig/{_project(wa)}").json()["situaties"] if x["id"] == m["id"])
+    assert s["gezienDoor"] == "Via WhatsApp" and wa["nummer"] not in str(s)

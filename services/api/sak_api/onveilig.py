@@ -28,6 +28,7 @@ from .dashboard import _project
 from . import vingerafdruk
 from .db import pool
 from .meldkamer import _log, sak_gebruiker
+from .opdrachten import personeel_gebruiker as personeel_gebruiker_
 
 router = APIRouter()
 
@@ -51,15 +52,43 @@ def _venster(con, dienst):
     return d
 
 
+# Op de lijst staat elke onveilige situatie, langs welke weg hij ook binnenkwam (Boaz
+# 15-12-2026): de meldpagina, WhatsApp, de app van het personeel, of geregistreerd door de
+# meldkamer (porto, telefoon). Wat de centralist later een onveilige situatie noemt, ook
+# (meldkamer.soort_zetten zet het type mee). Een tweede melding die bij een andere onveilige
+# situatie is gevoegd, telt daar mee; hoort hij bij een melding van een andere soort, dan
+# staat hij zelf op de lijst, anders zou hij stil verdwijnen.
+OP_DE_LIJST = ("m.type = %s and (m.hoort_bij is null or exists (select 1 from sak.melding h"
+               " where h.id = m.hoort_bij and h.type <> m.type))")
+
+
+def _gezien_door(r) -> str:
+    """Hoe het de beveiliging bereikte. Geen naam: dit gaat ook naar de organisatie."""
+    from .soorten import KANALEN
+    if r["bron"] == "publiek":
+        return "Bezoeker (meldpagina)"
+    if r["bron"] == "whatsapp" or r["kanaal"] == "whatsapp":
+        return "Via WhatsApp"
+    if r["kanaal"] == "app":
+        return f"{r['werkplek'] or 'Personeel'} (app)"
+    if r["kanaal"] in KANALEN:
+        return f"Beveiliging ({KANALEN[r['kanaal']].lower()})"
+    return "Beveiliging"
+
+
 def situaties(con, pid, dienst=None) -> list[dict]:
+    from . import werkplekken
     p = _project(con, pid)
-    waar, args = ["m.project_id = %s", "m.type = %s", "m.hoort_bij is null"], [pid, ONVEILIG]
+    waar, args = ["m.project_id = %s", OP_DE_LIJST], [pid, ONVEILIG]
     if dienst:
         waar.append("m.tijd >= %s and (%s::timestamptz is null or m.tijd <= %s)")
         args += [dienst["geopend"], dienst["gesloten"], dienst["gesloten"]]
     rijen = con.execute(
-        f"select m.id, m.nummer, m.tijd, m.locatie, m.tekst, m.status, m.bron, m.opgelost, m.prioriteit"
-        f" from sak.melding m where {' and '.join(waar)} order by m.tijd", args).fetchall()
+        f"select m.id, m.nummer, m.tijd, m.locatie, m.tekst, m.status, m.bron, m.kanaal, m.opgelost, m.prioriteit,"
+        f" pe.rol, (select count(*) from sak.melding k where k.hoort_bij = m.id) as erbij"
+        f" from sak.melding m left join sak.personeel pe on pe.gebruiker_id = m.door and pe.project_id = m.project_id"
+        f" where {' and '.join(waar)} order by m.tijd", args).fetchall()
+    rijen = [{**r, "werkplek": (werkplekken.van_rol(r["rol"]) or {}).get("naam")} for r in rijen]
     ids = [r["id"] for r in rijen]
     over = con.execute(
         "select l.melding_id, l.tijd, l.details, g.naam as door from sak.melding_log l join auth.gebruiker g on g.id = l.door"
@@ -67,8 +96,8 @@ def situaties(con, pid, dienst=None) -> list[dict]:
     # Hoe vaak deze plek als onveilig is gemeld: in dit evenement, en bij alle opdrachten van deze klant.
     plekken = con.execute(
         "select lower(trim(locatie)) as plek, count(*) filter (where project_id = %s) as hier, count(*) as totaal,"
-        " count(distinct project_id) as evenementen from sak.melding"
-        " where opdrachtgever_id = %s and type = %s and trim(locatie) <> '' and hoort_bij is null group by 1",
+        " count(distinct project_id) as evenementen from sak.melding m"
+        f" where opdrachtgever_id = %s and {OP_DE_LIJST} and trim(locatie) <> '' group by 1",
         (pid, p["opdrachtgever_id"], ONVEILIG)).fetchall()
     plek = {r["plek"]: r for r in plekken}
     uit = []
@@ -77,9 +106,9 @@ def situaties(con, pid, dienst=None) -> list[dict]:
         opgelost = r["opgelost"] or {}
         uit.append({
             "id": str(r["id"]), "nummer": f"M-{r['nummer']:04d}", "tijd": _iso(r["tijd"]),
-            "locatie": r["locatie"] or "", "omschrijving": schoon(r["tekst"] or ""),
-            "gezienDoor": "Bezoeker (meldpagina)" if r["bron"] == "publiek" else "Beveiliging",
-            "status": r["status"], "prioriteit": r["prioriteit"],
+            "locatie": r["locatie"] or "", "omschrijving": schoon(_zonder_kop(r["tekst"] or "")),
+            "gezienDoor": _gezien_door(r),
+            "status": r["status"], "prioriteit": r["prioriteit"], "vakerGemeld": r["erbij"],
             "gedaan": schoon(opgelost.get("tekst") or "") if opgelost else "",
             "dezePlek": {"hier": pk["hier"], "totaal": pk["totaal"], "evenementen": pk["evenementen"]} if pk else None,
             "overgedragen": [{"tijd": _iso(o["tijd"]), "aan": o["details"].get("aan"), "door": o["door"],
@@ -205,3 +234,124 @@ def ontvangen(oid: uuid.UUID, body: Ontvangen, request: Request, g: dict = Depen
         _audit(con, g["id"], "onveilig.ontvangen", _ip(request), overdracht=str(oid))
         r = con.execute(f"{VELDEN} where o.id = %s", (oid,)).fetchone()
     return {**_kort(r), "inhoud": r["inhoud"]}
+
+
+# ---------------------------------------------------------------- de telefoon van het personeel
+# Melden en afvinken (Boaz 15-12-2026; specs/SAK Mobiel "Onveilige situaties · afvinken").
+# Wat het personeel ziet: plek, wat, foto's en hoe lang geleden. Geen melder, geen contact.
+
+def _mag_onveilig(g) -> list:
+    from . import werkplekken
+    projecten = [p["project_id"] for p in g["plekken"] if werkplekken.mag(p, "onveilig")]
+    if not projecten:
+        raise HTTPException(403, {"fout": "Geef een onveilige situatie door aan de meldkamer of je teamleider."})
+    return projecten
+
+
+class NieuwOnveilig(BaseModel):
+    id: uuid.UUID                         # van het toestel: twee keer versturen is één melding
+    project: uuid.UUID | None = None
+    locatie: str = Field(default="", max_length=200)
+    tekst: str = Field(default="", max_length=2000)
+    fotos: list[str] = Field(default_factory=list, max_length=4)
+
+
+def _open_lijst(con, projecten) -> list[dict]:
+    rijen = con.execute(
+        "select m.id, m.nummer, m.tijd, m.locatie, m.tekst, m.foto_ids, m.status from sak.melding m"
+        f" where m.project_id = any(%s) and {OP_DE_LIJST} and m.status in ('Nieuw', 'In behandeling')"
+        " order by m.tijd desc limit 100", (projecten, ONVEILIG)).fetchall()
+    return [{"id": str(r["id"]), "nummer": f"M-{r['nummer']:04d}", "tijd": _iso(r["tijd"]), "locatie": r["locatie"] or "",
+             "omschrijving": schoon(_zonder_kop(r["tekst"] or "")),
+             "fotos": [f"/api/mobiel/onveilig/{r['id']}/fotos/{f}" for f in (r["foto_ids"] or [])]} for r in rijen]
+
+
+def _zonder_kop(tekst: str) -> str:
+    """"[Onveilige situatie] glas bij de bar" -> "glas bij de bar": de kop staat al boven de kaart."""
+    return tekst[len(ONVEILIG) + 3:].strip() if tekst.startswith(f"[{ONVEILIG}]") else tekst
+
+
+@router.get("/api/mobiel/onveilig")
+def mobiel_lijst(g: dict = Depends(personeel_gebruiker_)):
+    with pool().connection() as con:
+        return {"situaties": _open_lijst(con, _mag_onveilig(g))}
+
+
+@router.post("/api/mobiel/onveilig")
+def mobiel_melden(body: NieuwOnveilig, g: dict = Depends(personeel_gebruiker_)):
+    import base64
+    import binascii
+    from . import opslag, soorten
+    projecten = _mag_onveilig(g)
+    project = body.project or projecten[0]
+    if project not in projecten:
+        raise HTTPException(403, {"fout": "Je werkt niet in dit project."})
+    tekst, plek = body.tekst.strip(), body.locatie.strip()
+    if not (tekst or body.fotos):
+        raise HTTPException(422, {"fout": "Schrijf op wat er onveilig is, of maak een foto."})
+    if not plek:
+        raise HTTPException(422, {"fout": "Waar is het? Vul de plek in."})
+    with pool().connection() as con:
+        al = con.execute("select 1 from sak.melding where id = %s", (body.id,)).fetchone()
+        if not al:
+            p = con.execute("select p.opdrachtgever_id, coalesce(i.categorieen, '[]'::jsonb) as categorieen from ssot.project p"
+                            " left join sak.instelling i on i.opdrachtgever_id = p.opdrachtgever_id where p.id = %s",
+                            (project,)).fetchone()
+            try:
+                fids = [opslag.bewaar(con, base64.b64decode(f.split(",", 1)[-1], validate=True), door=g["id"]) for f in body.fotos]
+            except (binascii.Error, ValueError):
+                raise HTTPException(422, {"fout": "Een foto kon niet worden gelezen."})
+            cat = soorten.onveilig(p["categorieen"])
+            nieuw = con.execute(
+                "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
+                " type, prioriteit, locatie, tekst, foto_ids, categorie, kanaal)"
+                " values (%s, %s, %s, now(), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s, %s, 'app')"
+                " on conflict (id) do nothing returning id",
+                (body.id, p["opdrachtgever_id"], project, cat["sleutel"], g["id"], ONVEILIG, cat.get("prioriteit") or "P2",
+                 plek, f"[{ONVEILIG}] " + (tekst or "(alleen foto)"), fids, cat["sleutel"])).fetchone()
+            if nieuw:
+                _log(con, body.id, g, "binnengekomen", via="app")
+        r = con.execute("select nummer from sak.melding where id = %s", (body.id,)).fetchone()
+        return {"nummer": f"M-{r['nummer']:04d}", "situaties": _open_lijst(con, projecten)}
+
+
+class Afvinken(BaseModel):
+    notitie: str = Field(default="", max_length=500)
+
+
+@router.post("/api/mobiel/onveilig/{mid}/opgelost")
+def mobiel_opgelost(mid: uuid.UUID, body: Afvinken, g: dict = Depends(personeel_gebruiker_)):
+    """Afvinken op de telefoon. Twee keer tikken (slecht bereik) is één keer opgelost; heeft
+    een ander hem al opgelost, dan zegt de app dat. De meldkamer kan hem heropenen."""
+    projecten = _mag_onveilig(g)
+    notitie = body.notitie.strip() or "Opgelost door het personeel (app)"
+    with pool().connection() as con:
+        r = con.execute(f"select m.status, m.opgelost from sak.melding m where m.id = %s and m.project_id = any(%s)"
+                        f" and {OP_DE_LIJST} for update of m", (mid, projecten, ONVEILIG)).fetchone()
+        if r is None:
+            raise HTTPException(404, {"fout": "Deze onveilige situatie bestaat niet (meer)."})
+        if r["status"] == "Opgelost":
+            if (r["opgelost"] or {}).get("id") != str(g["id"]):
+                raise HTTPException(409, {"fout": f"Al opgelost door {(r['opgelost'] or {}).get('naam') or 'een ander'}."})
+        elif r["status"] not in ("Nieuw", "In behandeling"):
+            raise HTTPException(409, {"fout": f"Deze melding is {r['status'].lower()}."})
+        else:
+            con.execute("update sak.melding set status = 'Opgelost',"
+                        " in_behandeling = coalesce(in_behandeling, jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())),"
+                        " opgelost = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now(), 'notitie', %s::text)"
+                        " where id = %s", (str(g["id"]), g["naam"], str(g["id"]), g["naam"], notitie, mid))
+            _log(con, mid, g, "opgelost", notitie=notitie, via="app")
+        return {"situaties": _open_lijst(con, projecten)}
+
+
+@router.get("/api/mobiel/onveilig/{mid}/fotos/{fid}")
+def mobiel_foto(mid: uuid.UUID, fid: uuid.UUID, g: dict = Depends(personeel_gebruiker_)):
+    from fastapi import Response
+    from . import opslag
+    with pool().connection() as con:
+        hoort = con.execute(f"select 1 from sak.melding m where m.id = %s and %s = any(m.foto_ids) and m.project_id = any(%s)"
+                            f" and {OP_DE_LIJST}", (mid, fid, _mag_onveilig(g), ONVEILIG)).fetchone()
+        r = opslag.haal(con, fid, alleen_publiek=False) if hoort else None
+    if r is None:
+        raise HTTPException(404, {"fout": "niet gevonden"})
+    return Response(r[1], media_type=r[0], headers={"Cache-Control": "private, max-age=3600"})

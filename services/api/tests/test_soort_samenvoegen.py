@@ -65,7 +65,8 @@ def test_soort_wijzigen_staat_in_het_logboek(opzet, app):
     assert {"ehbo", "roken", "assistentie"} <= {s["sleutel"] for s in keuze}
     d = opzet["mk"].post(f"/api/sak/meldingen/{mid}/soort", json={"categorie": "roken"}).json()
     assert d["categorie"] == "roken"
-    assert d["logboek"][-1]["actie"] == "soort" and d["logboek"][-1]["details"] == {"van": "p-Iets anders", "naar": "roken"}
+    assert d["logboek"][-1]["actie"] == "soort" and d["logboek"][-1]["details"] == {"van": "p-Iets anders", "naar": "roken",
+                                                                                    "type_van": "Overig", "type_naar": "Overlast"}
     assert opzet["mk"].post(f"/api/sak/meldingen/{mid}/soort", json={"categorie": "bestaat-niet"}).status_code == 422
 
 
