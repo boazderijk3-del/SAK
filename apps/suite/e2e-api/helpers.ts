@@ -34,8 +34,8 @@ export function totp(geheim: string, stap = Math.floor(Date.now() / 30000)): str
 }
 
 export async function inloggen(page: Page, a: { email: string; geheim: string }, naar: string) {
-  // "/" is sinds de voorpagina geen inlogscherm meer: wie op "/" inlogt, gaat
-  // via /inloggen en komt daarna op de startplek van zijn rol (personeel: /sak/mobiel).
+  // "/" zonder sessie is de voorpagina, geen doorsturing naar Inloggen (PR 38).
+  // Na het inloggen komt iemand vanzelf op "/" terecht.
   await page.goto(naar === '/' ? '/inloggen' : naar);
   await expect(page).toHaveURL(/\/inloggen/);
   await page.getByLabel('E-mailadres').fill(a.email);

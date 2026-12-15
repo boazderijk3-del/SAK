@@ -362,8 +362,9 @@ export type Gesprek = {
   taken?: WhatsappTaak[];
 };
 export type WhatsappTaakStatus = 'Verstuurd' | 'Opgepakt' | 'Afgerond' | 'Lukt niet' | 'Ingetrokken';
+export type WhatsappTaakSoort = 'taak' | 'inzet' | 'dienst';
 export type WhatsappTaak = {
-  id: string; meldingId: string; titel: string; locatie: string; status: WhatsappTaakStatus; tijden: Record<string, string>;
+  id: string; meldingId: string; titel: string; locatie: string; soort: WhatsappTaakSoort; status: WhatsappTaakStatus; tijden: Record<string, string>;
   gemaakt: string; opdrachtId: string | null; wie: string; groep: string; groepNaam: string; gesprekId: string;
   bericht: GesprekBericht['status'] | null; fout: string | null;
 };
@@ -407,7 +408,7 @@ export const gesprekApi = {
   contactAfmelden: (id: string) =>
     vraag<{ contacten: WhatsappContact[]; groepen: { id: string; naam: string }[] }>(`/api/sak/whatsapp/contacten/${id}/afmelden`, { method: 'POST' }),
   taken: (project: string) => vraag<{ taken: WhatsappTaak[] }>(`/api/sak/whatsapp/taken?project=${project}`),
-  taakUitzetten: (body: { id: string; project: string; titel: string; locatie: string; melding?: string; contacten: string[]; groepen: string[] }) =>
+  taakUitzetten: (body: { id: string; project: string; titel: string; locatie: string; melding?: string; contacten: string[]; groepen: string[]; soort?: WhatsappTaakSoort }) =>
     vraag<{ taken: WhatsappTaak[]; meldingId: string }>('/api/sak/whatsapp/taken', { method: 'POST', body: JSON.stringify(body) }),
   taakIntrekken: (id: string) => vraag<{ taken: WhatsappTaak[] }>(`/api/sak/whatsapp/taken/${id}/intrekken`, { method: 'POST' }),
   onbemand: (aan: boolean, tekst: string) =>

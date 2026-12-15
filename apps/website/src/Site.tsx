@@ -1,3 +1,4 @@
+import embleem from './beeld/vu-embleem.svg';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MELDEN } from './instellingen';
 import { Home } from './paginas/Home';
@@ -57,7 +58,7 @@ export function Site() {
     <>
       <header className="kop">
         <div className="breed kop-binnen">
-          <Link naar="/" className="merk"><span className="merk-schild" aria-hidden="true" />Veilig Uit, Veilig Thuis</Link>
+          <Link naar="/" className="merk"><img src={embleem} alt="" className="merk-embleem" width={31} height={38} />Veilig Uit, Veilig Thuis</Link>
           <button className="menuknop" aria-expanded={menuOpen} onClick={() => zetMenuOpen(o => !o)}>Menu</button>
           <nav className={menuOpen ? 'menu open' : 'menu'} aria-label="Hoofdmenu">
             {MENU.map(([p, t]) => (

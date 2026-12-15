@@ -1,3 +1,4 @@
+import logo from '../beeld/vu-logo.svg';
 import { Link, MeldKnop } from '../Site';
 import { KaartBlok } from './Kaart';
 
@@ -12,16 +13,20 @@ export function Home() {
   return (
     <>
       <section className="held">
-        <div className="breed held-binnen">
-          <h1>Veilig uit. Veilig thuis.</h1>
-          <p className="held-onder">
-            Zie je iets, voel je je niet veilig, of gaat het mis? Meld het.
-            Binnen een minuut weet de beveiliging ervan.
-          </p>
-          <div className="knoppen">
-            <MeldKnop groot />
-            <Link naar="/kaart" className="knop knop-rustig groot">Bekijk de meldkaart</Link>
+        <div className="breed held-binnen met-logo">
+          <div>
+            <h1>Veilig uit. Veilig thuis.</h1>
+            <p className="held-onder">
+              Zie je iets, voel je je niet veilig, of gaat het mis? Meld het.
+              Binnen een minuut weet de beveiliging ervan.
+            </p>
+            <div className="knoppen">
+              <MeldKnop groot />
+              <Link naar="/kaart" className="knop knop-rustig groot">Bekijk de meldkaart</Link>
+            </div>
           </div>
+          {/* Het logo van Boaz (15-12-2026). Op de telefoon staat alleen het embleem in de kop. */}
+          <img src={logo} alt="Veilig Uit, Veilig Thuis: meldingen en veiligheid onderweg" className="held-logo" width={220} height={302} />
         </div>
       </section>
 

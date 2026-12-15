@@ -41,7 +41,8 @@ a { color: var(--accent); }
 .kop { position: sticky; top: 0; z-index: 1000; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--lijn); backdrop-filter: blur(6px); }
 .kop-binnen { display: flex; align-items: center; gap: 16px; min-height: 68px; flex-wrap: wrap; }
 .merk { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--blauw); text-decoration: none; font-size: 18px; margin-right: auto; }
-.merk-schild, .haven-icoon { display: inline-block; width: 22px; height: 26px; background: var(--teal);
+.merk-embleem { display: block; width: auto; height: 38px; flex: none; }
+.haven-icoon { display: inline-block; width: 22px; height: 26px; background: var(--teal);
   clip-path: polygon(50% 0, 100% 18%, 100% 55%, 50% 100%, 0 55%, 0 18%); }
 .haven-icoon.groot { width: 56px; height: 66px; flex: none; }
 .menu { display: flex; align-items: center; gap: 22px; }
@@ -63,6 +64,8 @@ a { color: var(--accent); }
 .held { background: linear-gradient(180deg, var(--accent-licht), #fff); }
 .held-binnen { padding-top: 72px; padding-bottom: 64px; }
 .held-klein .held-binnen { padding-top: 48px; padding-bottom: 40px; }
+.held-binnen.met-logo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 48px; align-items: center; }
+.held-logo { display: block; width: 220px; height: auto; }
 .held-onder { font-size: 20px; max-width: 640px; color: var(--tekst); margin: 0; }
 
 .twee { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
@@ -156,6 +159,8 @@ a { color: var(--accent); }
   .held-binnen { padding-top: 44px; padding-bottom: 40px; }
   .haven-blok { align-items: flex-start; }
   .voet-binnen { grid-template-columns: minmax(0, 1fr); }
+  .held-binnen.met-logo { grid-template-columns: minmax(0, 1fr); }
+  .held-logo { display: none; }
 }
 
 /* Veilige havens op de kaart: teal schild, los van de meldingenblokken. */

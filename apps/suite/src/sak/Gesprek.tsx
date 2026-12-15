@@ -7,7 +7,7 @@
 // - GesprekkenPaneel: rechts in de meldkamer. Wat binnenkwam en nog geen
 //   melding is (WhatsApp), met indelen: melding, informatie, of los bericht.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ApiFout, gesprekApi, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit } from './api';
+import { ApiFout, gesprekApi, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit, type WhatsappTaakSoort } from './api';
 import { uuid7 } from './uuid7';
 
 const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
@@ -307,6 +307,16 @@ const TAAK_KLEUR: Record<WhatsappTaakStatus, string> = {
   Verstuurd: '#8a949e', Opgepakt: '#5cc8ff', Afgerond: GROEN, 'Lukt niet': GOUD, Ingetrokken: '#5b646d',
 };
 
+// Extern personeel (Boaz, 15-12-2026): andere knoppen in WhatsApp, dus ook andere woorden voor de stand.
+const SOORT: Record<WhatsappTaakSoort, { naam: string; uitleg: string; titel: string; plek: string; knoppen: string[]; stand: Partial<Record<WhatsappTaakStatus, string>> }> = {
+  taak: { naam: 'Taak', uitleg: 'Iets wat gedaan moet worden.', titel: 'Wat moet er gebeuren?', plek: 'Plek (mag leeg)',
+    knoppen: ['Ik pak het op', 'Klaar', 'Lukt niet'], stand: {} },
+  inzet: { naam: 'Inzetverzoek', uitleg: 'Extern vragen om te komen: politie, handhaving, straatcoach, inhuur.', titel: 'Waarvoor? Bijv. persoon weigert te vertrekken',
+    plek: 'Plek (mag leeg)', knoppen: ['Ik kom eraan', 'Afgehandeld', 'Kan niet'], stand: { Opgepakt: 'Komt eraan', Afgerond: 'Afgehandeld', 'Lukt niet': 'Kan niet' } },
+  dienst: { naam: 'Melden voor dienst', uitleg: 'Extern of ingehuurd personeel laten melden bij aankomst.', titel: 'Bijv. dienst vanaf 22:00',
+    plek: 'Meld je bij (mag leeg)', knoppen: ['Ik ben er', 'Ik kom later', 'Lukt niet'], stand: { Opgepakt: 'Komt later', Afgerond: 'Is er' } },
+};
+
 function NietAangesloten() {
   return <div style={{ fontSize: 12, color: GOUD, lineHeight: 1.4 }}>WhatsApp is nog niet aangesloten. Een beheerder zet het aan onder Systeem.</div>;
 }
@@ -322,7 +332,7 @@ export function TaakRegel({ t, metWie = true, metTitel = true, intrekken }: { t:
         {metWie ? <b style={{ fontWeight: 600 }}>{t.wie}</b> : null}{metWie && metTitel ? ' · ' : ''}{metTitel ? t.titel : <span style={{ color: '#8a949e' }}> · {t.groepNaam}</span>}
         {t.bericht === 'mislukt' && <span role="alert" style={{ display: 'block', color: ROOD }}>Niet aangekomen{t.fout ? `: ${t.fout}` : ''}</span>}
       </span>
-      <span style={{ color: k, whiteSpace: 'nowrap' }}>{t.status} {tijd(tijdVan)}</span>
+      <span style={{ color: k, whiteSpace: 'nowrap' }}>{SOORT[t.soort ?? 'taak']?.stand[t.status] ?? t.status} {tijd(tijdVan)}</span>
       {intrekken && (t.status === 'Verstuurd' || t.status === 'Opgepakt' || t.status === 'Lukt niet') && (
         <button onClick={() => intrekken(t)} aria-label={`Intrekken: ${t.titel} (${t.wie})`} title="Intrekken" style={{ ...klein, padding: '2px 5px' }}><Icoon n="close" s={13} /></button>
       )}
@@ -362,7 +372,7 @@ function NieuwGesprek({ project, aangesloten, klaar }: { project: string; aanges
       <span style={label}>Eerste bericht</span>
       <textarea aria-label="Eerste bericht" value={tekst} onChange={e => setTekst(e.target.value)} maxLength={2000} rows={4} style={{ ...veld, resize: 'vertical' }} />
       <div style={{ fontSize: 12, color: '#8a949e', lineHeight: 1.4 }}>
-        Gaat via het sjabloon "Bericht van de meldkamer": dat eist WhatsApp voor wie de laatste 24 uur niets stuurde.
+        Gaat via het sjabloon "Hallo, hier de meldkamer van de beveiliging bij (evenement)": dat eist WhatsApp voor wie de laatste 24 uur niets stuurde.
         Antwoordt de persoon, dan chat je daarna vrij. App alleen wie zijn nummer gaf en een bericht verwacht.
         Loopt er al een gesprek met dit nummer, dan komt het daarin.
       </div>
@@ -379,6 +389,7 @@ export function TaakFormulier({ project, melding, meldingen, klaar, annuleer }: 
   const [d, setD] = useState<{ contacten: WhatsappContact[]; groepen: { id: string; naam: string }[]; aangesloten: boolean } | null>(null);
   const [titel, setTitel] = useState('');
   const [locatie, setLocatie] = useState('');
+  const [soort, setSoort] = useState<WhatsappTaakSoort>('taak');
   const [bij, setBij] = useState(melding ?? '');
   const [groepen, setGroepen] = useState<string[]>([]);
   const [wie, setWie] = useState<string[]>([]);
@@ -394,7 +405,7 @@ export function TaakFormulier({ project, melding, meldingen, klaar, annuleer }: 
   async function stuur() {
     setBezig(true);
     try {
-      const r = await gesprekApi.taakUitzetten({ id: uuid7(), project, titel, locatie, ...(bij ? { melding: bij } : {}), contacten: wie, groepen });
+      const r = await gesprekApi.taakUitzetten({ id: uuid7(), project, titel, locatie, ...(bij ? { melding: bij } : {}), contacten: wie, groepen, soort });
       klaar(r.meldingId);
     } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); }
   }
@@ -402,8 +413,15 @@ export function TaakFormulier({ project, melding, meldingen, klaar, annuleer }: 
   return (
     <form aria-label="Taak via WhatsApp" onSubmit={e => { e.preventDefault(); void stuur(); }} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {d && !d.aangesloten && <NietAangesloten />}
-      <input aria-label="Taak" value={titel} onChange={e => setTitel(e.target.value)} placeholder="Wat moet er gebeuren?" maxLength={200} style={veld} />
-      <input aria-label="Plek" value={locatie} onChange={e => setLocatie(e.target.value)} placeholder="Plek (mag leeg)" maxLength={200} style={veld} />
+      <div role="radiogroup" aria-label="Soort" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+        {(Object.keys(SOORT) as WhatsappTaakSoort[]).map(k => (
+          <button type="button" key={k} role="radio" aria-checked={soort === k} onClick={() => setSoort(k)} title={SOORT[k].uitleg}
+            style={{ ...klein, borderColor: soort === k ? GOUD : '#2c343c', color: soort === k ? GOUD : '#c3cad1' }}>{SOORT[k].naam}</button>
+        ))}
+      </div>
+      {soort !== 'taak' && <div style={{ fontSize: 12, color: '#8a949e', lineHeight: 1.4 }}>{SOORT[soort].uitleg}</div>}
+      <input aria-label="Taak" value={titel} onChange={e => setTitel(e.target.value)} placeholder={SOORT[soort].titel} maxLength={200} style={veld} />
+      <input aria-label="Plek" value={locatie} onChange={e => setLocatie(e.target.value)} placeholder={SOORT[soort].plek} maxLength={200} style={veld} />
       {!melding && meldingen && (
         <select aria-label="Bij melding" value={bij} onChange={e => setBij(e.target.value)} style={veld}>
           <option value="">Losse taak (wordt een nieuwe melding, soort Taak)</option>
@@ -432,8 +450,8 @@ export function TaakFormulier({ project, melding, meldingen, klaar, annuleer }: 
         </div>
       </>}
       <div style={{ fontSize: 12, color: '#8a949e', lineHeight: 1.4 }}>
-        Iedereen krijgt de knoppen <b>Ik pak het op</b>, <b>Klaar</b> en <b>Lukt niet</b>. Je ziet per persoon de stand.
-        Heeft iemand ook de SAK-app, dan staat de taak daar ook.
+        Iedereen krijgt de knoppen {SOORT[soort].knoppen.map((n, i) => <span key={n}>{i ? (i === SOORT[soort].knoppen.length - 1 ? ' en ' : ', ') : ''}<b>{n}</b></span>)}. Je ziet per persoon de stand.
+        {soort === 'dienst' ? ' Melden voor een dienst wordt geen opdracht in de SAK-app.' : ' Heeft iemand ook de SAK-app, dan staat het daar ook.'}
       </div>
       {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
       <div style={{ display: 'flex', gap: 6 }}>

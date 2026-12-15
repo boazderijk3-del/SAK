@@ -268,7 +268,13 @@ def sturen(gid: uuid.UUID, body: Uit, request: Request, g: dict = Depends(sak_ge
         if gs["gesloten"] or gs["geanonimiseerd"]:
             raise HTTPException(409, {"fout": "Dit gesprek is gesloten."})
         if gs["kanaal"] == "whatsapp":
-            verzend = whatsapp.klaarzetten(con, gs, tekst, SNEL.get(body.snelknop or "", {}).get("antwoorden", []))
+            antwoorden = SNEL.get(body.snelknop or "", {}).get("antwoorden", [])
+            # Na 24 uur stilte (of nog nooit): het gesprek-sjabloon met de naam van het evenement,
+            # zodat de ontvanger weet wie er appt. Met antwoordknoppen: het gewone sjabloon (genummerd lijstje).
+            ev = con.execute("select naam from ssot.project where id = %s", (gs["project_id"],)).fetchone()
+            verzend = whatsapp.klaarzetten(con, gs, tekst, antwoorden,
+                                           voorkeur=None if antwoorden else whatsapp.GESPREK_SJABLOON,
+                                           params=None if antwoorden else [(ev or {}).get("naam") or "het evenement", tekst])
         con.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, door, tekst, snelknop, status)"
                     " values (%s, %s, 'uit', %s, %s, %s, %s)",
                     (body.id, gid, g["id"], tekst, body.snelknop, "wacht" if verzend else "verstuurd"))
