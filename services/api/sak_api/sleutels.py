@@ -95,6 +95,30 @@ DIENSTEN: list[dict] = [
           "patroon": r"^\+?[0-9 ]{8,20}$", "voorbeeld": "+31 85 …", "uitleg": "Met landcode, bv. +14155238886 (sandbox)."},
      ]},
 ]
+# AI-agent (Boaz 15-12-2026: "een ai agent aansluiten, via verschillende
+# providers"). Eén aanbieder tegelijk; per aanbieder een eigen sleutel, zodat
+# wisselen geen nieuwe sleutel vraagt. Nog niets in SAK gebruikt dit vanzelf:
+# alleen de test hieronder en de stille test (ai_beheer.py).
+from .taalmodel import AANBIEDERS as _AI  # noqa: E402
+
+DIENSTEN.append(
+    {"id": "ai", "naam": "AI-agent", "test": True,
+     "uitleg": "Leest berichten en maakt een voorstel voor een melding; de centralist beslist. Staat nog nergens aan "
+               "in de meldkamer: hier kies je de aanbieder en test je hem. Waar de berichten verwerkt worden: "
+               + "; ".join(f"{a['naam']}: {a['waar']}" for a in _AI.values()) + ".",
+     "nodig": ["AI_AANBIEDER", "AI_MODEL"],
+     "velden": [
+         {"naam": "AI_AANBIEDER", "label": "Aanbieder", "geheim": False, "keuzes": list(_AI),
+          "uitleg": "anthropic, openai, mistral (EU), google, of eigen (een eigen server die de OpenAI-vorm spreekt)."},
+         {"naam": "AI_MODEL", "label": "Model", "geheim": False, "patroon": r"^[A-Za-z0-9._:/@-]{2,100}$",
+          "voorbeeld": "claude-haiku-5-5", "uitleg": "De naam zoals de aanbieder hem noemt. Bij Anthropic: "
+                                                    + _AI["anthropic"]["voorbeeld"] + "."},
+     ] + [{"naam": a["sleutel"], "label": f"Sleutel {a['naam']}", "geheim": True,
+           "uitleg": "Alleen nodig als je deze aanbieder kiest." + (" Mag leeg als je server geen sleutel vraagt." if k == "eigen" else "")}
+          for k, a in _AI.items()] + [
+         {"naam": "AI_EIGEN_ADRES", "label": "Adres eigen server", "geheim": False, "patroon": r"^https?://\S{3,300}$",
+          "voorbeeld": "https://…/v1", "uitleg": "Alleen bij aanbieder eigen: het adres tot en met /v1."},
+     ]})
 VELDEN: dict[str, dict] = {v["naam"]: v | {"dienst": d["id"]} for d in DIENSTEN for v in d["velden"]}
 MAX = 4096
 VERS = 15.0               # seconden dat de ontsleutelde waarden in het geheugen blijven
@@ -378,6 +402,9 @@ def _test(dienst: str) -> str:
         d = _haal(f"{c['api']}/{urllib.parse.quote(c['telefoon_id'])}?fields=display_phone_number,verified_name",
                   f"Bearer {c['token']}")
         return f"Meta kent dit nummer: {d.get('verified_name', '')} {d.get('display_phone_number', '')}".strip() + "."
+    if dienst == "ai":
+        from . import ai_beheer
+        return ai_beheer.proefbericht()
     raise HTTPException(404, {"fout": "Voor deze dienst is er geen test."})
 
 
