@@ -1,6 +1,6 @@
 import { test, expect, type Browser } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, sineRegno, python } from './helpers';
+import { inloggen, maakAccount, sineRegno, python, beheerTab } from './helpers';
 
 // Groepen (Boaz, 08-12-2026): de teamleider zet uit binnen zijn eigen groep.
 
@@ -32,15 +32,17 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await inloggen(page, maakAccount('Boaz Beheer', 'beheerder'), '/sak/beheer');
   await expect(page).toHaveURL(/\/sak\/beheer/);
   const sr = await sineRegno(page);
-  await page.goto(`/sak/beheer?project=${sr}`);
+  await page.goto(`/sak/beheer?project=${sr}&tab=indeling`);
   const groepen = page.getByRole('region', { name: 'Groepen' });
   const naam = 'Team Ingang ' + randomUUID().slice(0, 4);
   await groepen.getByLabel('Nieuwe groep').fill(naam);
   await groepen.getByRole('button', { name: 'Toevoegen' }).click();
   await expect(groepen.locator(`[data-groep="${naam}"]`)).toContainText('Nog geen teamleider');
+  await beheerTab(page, 'Personeel');
   for (const wie of [TOM, BAS]) {
     await page.locator(`tr[data-persoon="${wie}"]`).getByLabel(`Groep van ${wie}`).selectOption({ label: naam });
   }
+  await beheerTab(page, 'Groepen en posities');
   await expect(groepen.locator(`[data-groep="${naam}"]`)).toContainText(`Teamleider: ${TOM}`);
 
   const bevP = await toestel(browser, bev);

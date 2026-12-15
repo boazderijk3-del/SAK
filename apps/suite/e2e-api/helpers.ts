@@ -58,3 +58,9 @@ export async function sineRegno(page: Page): Promise<string> {
 export function eigenAfzender(): Record<string, string> {
   return { 'x-forwarded-for': `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` };
 }
+
+/** Beheer is ingedeeld in tabbladen (15-12-2026): kies er een, zoals een mens het doet. */
+export async function beheerTab(page: Page, naam: string) {
+  await page.getByRole('tab', { name: naam }).click();
+  await expect(page.getByRole('tab', { name: naam })).toHaveAttribute('aria-selected', 'true');
+}

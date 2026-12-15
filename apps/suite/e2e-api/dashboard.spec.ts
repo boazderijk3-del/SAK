@@ -27,7 +27,7 @@ test('dashboard · alleen kijken; telling via Beheer, registreren via de meldkam
   const alg: Teller | undefined = voor.telling?.ingangen?.find((x: Teller) => x.ingang === '');
   const tIn = (alg?.in ?? 0) + 250, tUit = (alg?.uit ?? 0) + 30;
   const beheer = await page.context().newPage();
-  await beheer.goto(`/sak/beheer?project=${pid}`);
+  await beheer.goto(`/sak/beheer?project=${pid}&tab=evenement`);
   const tel = beheer.getByRole('region', { name: 'Algemene telling' });
   await tel.getByLabel('Totaal in').fill(String(tIn));
   await tel.getByLabel('Totaal uit').fill(String(tUit));
