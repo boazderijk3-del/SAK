@@ -110,6 +110,11 @@ def test_tekentoets_en_keuze_kiezen_goedkoop_tenzij_duur_duidelijk_beter():
     assert proef.kies({"claude-haiku-5-5": haiku, "claude-sonnet-5-5": sonnet})[0] == "claude-haiku-5-5"
     assert proef.kies({"claude-haiku-5-5": haiku, "claude-sonnet-5-5": sonnet, "claude-opus-5-5": opus})[0] == "claude-opus-5-5"
     assert len(haiku) == n
+    # de uitleg mag niets beweren wat niet vergeleken is
+    model, uitleg = proef.kies({"eigen: x": haiku})
+    assert model == "eigen: x" and "enige model" in uitleg
+    model, uitleg = proef.kies({"claude-haiku-5-5": opus, "claude-sonnet-5-5": haiku})
+    assert model == "claude-haiku-5-5" and "goedkoopste" in uitleg
 
 
 def test_verslag_en_overzicht_lopen_zonder_fouten():
@@ -144,3 +149,66 @@ def test_weigering_is_een_fout_geen_voorstel():
                                                          cache_creation_input_tokens=0))
     v, a = tm.voorstel(tm.Anthropic("claude-opus-5-5", client=SimpleNamespace(messages=Berichten())), ["x"], "whatsapp", CTX)
     assert v is None and a.fout == "geweigerd"
+
+
+def test_maak_zegt_wat_er_ontbreekt_en_kiest_de_juiste_aanbieder():
+    import pytest
+    w = lambda d: (lambda n: d.get(n, ""))  # noqa: E731
+    for d, tekst in [({}, "aanbieder"), ({"AI_AANBIEDER": "openai"}, "model"),
+                     ({"AI_AANBIEDER": "openai", "AI_MODEL": "m"}, "sleutel"),
+                     ({"AI_AANBIEDER": "anthropic", "AI_MODEL": "claude-haiku-5-5"}, "Anthropic"),
+                     ({"AI_AANBIEDER": "eigen", "AI_MODEL": "m"}, "adres")]:
+        with pytest.raises(tm.NietIngesteld, match=tekst):
+            tm.maak(waarde=w(d))
+    m = tm.maak(waarde=w({"AI_AANBIEDER": "mistral", "AI_MODEL": "m", "MISTRAL_API_KEY": "k"}))
+    assert isinstance(m, tm.OpenAIVorm) and m.adres == "https://api.mistral.ai/v1" and m.sleutel == "k"
+    m = tm.maak(waarde=w({"AI_AANBIEDER": "google", "AI_MODEL": "g", "GEMINI_API_KEY": "k"}))
+    assert m.adres.endswith("/v1beta/openai")
+    m = tm.maak(waarde=w({"AI_AANBIEDER": "eigen", "AI_MODEL": "m", "AI_EIGEN_ADRES": "http://x/v1/"}))
+    assert m.adres == "http://x/v1" and m.sleutel == ""
+    m = tm.maak("anthropic", "claude-opus-5-5", waarde=w({"ANTHROPIC_API_KEY": "sk-test"}))
+    assert isinstance(m, tm.Anthropic) and m.naam == "claude-opus-5-5"
+
+
+def _server(antwoord, status=200):
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            uit = json.dumps(antwoord).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(uit)))
+            self.end_headers()
+            self.wfile.write(uit)
+
+        def log_message(self, *a):
+            pass
+    s = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s, f"http://127.0.0.1:{s.server_port}/v1"
+
+
+def test_openai_vorm_leest_formulier_weigering_afkappen_en_fouten():
+    gevallen = [
+        ({"choices": [{"message": {"content": json.dumps(ruw())}, "finish_reason": "stop"}],
+          "usage": {"prompt_tokens": 100, "completion_tokens": 9, "prompt_tokens_details": {"cached_tokens": 60}}}, 200, ""),
+        ({"choices": [{"message": {"content": None, "refusal": "nee"}, "finish_reason": "stop"}]}, 200, "geweigerd"),
+        ({"choices": [{"message": {"content": "{\"indel"}, "finish_reason": "length"}]}, 200, "antwoord afgekapt"),
+        ({"choices": [{"message": {"content": "geen json"}, "finish_reason": "stop"}]}, 200, "geen geldig formulier"),
+        ({"error": {"message": "Invalid API key"}}, 401, "401: Invalid API key"),
+    ]
+    for antwoord, status, fout in gevallen:
+        s, adres = _server(antwoord, status)
+        try:
+            v, a = tm.voorstel(tm.OpenAIVorm("m", adres, "k"), ["vechtpartij bij de bar"], "whatsapp", CTX)
+        finally:
+            s.shutdown()
+        assert a.fout == fout, (fout, a.fout)
+        assert (v is not None) == (fout == "")
+    s, adres = _server({}, 200)
+    s.shutdown()
+    s.server_close()
+    v, a = tm.voorstel(tm.OpenAIVorm("m", adres, "k", tijdslimiet=2), ["x"], "whatsapp", CTX)
+    assert v is None and a.fout      # niet bereikbaar: een fout, geen crash
