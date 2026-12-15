@@ -52,7 +52,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", sys.a
   const pid = await sineRegno(page);
 
   // ---- Beheer: aanzetten en de referentie aanwijzen
-  await page.goto(`/sak/beheer?project=${pid}`);
+  await page.goto(`/sak/beheer?project=${pid}&tab=koppelingen`);
   const paneel = page.getByRole('region', { name: 'Verdieping bij de hulpknop' });
   await expect(paneel.getByLabel('Referentietelefoon')).toBeVisible();
   await paneel.getByLabel('Hoogte per verdieping (m)').fill('3.5');
@@ -111,7 +111,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", sys.a
   await shot(page, 'meldkamer-verdieping');
 
   // Uit laten staan voor de rest van de tests.
-  await page.goto(`/sak/beheer?project=${pid}`);
+  await page.goto(`/sak/beheer?project=${pid}&tab=koppelingen`);
   await paneel.getByRole('checkbox', { name: 'Aan voor dit evenement' }).uncheck();
   await expect(paneel.locator('[data-referentiestand]')).toHaveCount(0);
 });

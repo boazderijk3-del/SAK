@@ -101,7 +101,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await shot(tel, 'mobiel-shift-voorbij');
 
   // ---- Beheer en rapport: wel de tijden. Klantrapport: niet.
-  await page.goto(`/sak/beheer?project=${pid}`);
+  await page.goto(`/sak/beheer?project=${pid}&tab=diensten`);
   const sh = page.getByRole('region', { name: 'Shifts' });
   await expect(sh.locator(`[data-shift="Bas Shift ${k}"]`)).toBeVisible({ timeout: 15_000 });   // de testdatabase heeft honderden testpersonen
   await sh.locator(`[data-shift="Bas Shift ${k}"]`).scrollIntoViewIfNeeded();

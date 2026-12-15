@@ -87,7 +87,7 @@ test('generale repetitie: oefenmeldingen komen op hun tijd binnen', async ({ pag
   await expect(page).toHaveURL(/\/sak\/meldkamer/);
   const pid = await sineRegno(page);
   await page.request.post(`/api/sak/beheer/${pid}/oefening/stoppen`);
-  await page.goto(`/sak/beheer?project=${pid}`);
+  await page.goto(`/sak/beheer?project=${pid}&tab=evenement`);
   const paneel = page.getByRole('region', { name: 'Generale repetitie' });
   await paneel.getByLabel('Duur van de oefening').selectOption('15');
   await paneel.getByRole('button', { name: 'Oefening starten' }).click();
