@@ -15,7 +15,9 @@ services:
     # en de website (VITE_API) wijzen daar nog naar. Zie docs/live-zetten.md.
     domains:
       - securityassistancekit.nl
-      - securityassistancekit.online
+      # securityassistancekit.online staat NIET in Render: het plan heeft twee
+      # eigen domeinen (.nl hier, veiliguit-veiligthuis.nl bij de website).
+      # .online stuurt TransIP door naar .nl (Boaz, 15-12-2026).
     envVars:
       - key: DATABASE_URL
         fromDatabase:
