@@ -152,12 +152,15 @@ organisatie, schoonmaak of dat soort groepen en medewerkers"*. Code:
 
 WhatsApp laat je iemand die de laatste 24 uur niets stuurde alleen bereiken
 met een sjabloon dat Meta goedkeurde. Dat geldt dus voor elk nieuw gesprek en
-voor de meeste taken. SAK vraagt zijn eigen vier sjablonen aan:
+voor de meeste taken. SAK vraagt zijn eigen sjablonen aan:
 
 | naam | tekst | knoppen | waarvoor |
 |---|---|---|---|
 | `sak_bericht` | Bericht van de meldkamer: {{1}} … Je kunt hier gewoon antwoorden. | geen | nieuw gesprek, elk ander bericht |
 | `sak_taak` | Nieuwe taak van de meldkamer: {{1}} / Plek: {{2}} … | Ik pak het op, Klaar, Lukt niet | taken |
+| `sak_gesprek` | Hallo, hier de meldkamer van de beveiliging bij {{1}}. {{2}} … Je kunt gewoon antwoorden op dit bericht. | geen | nieuw gesprek (evenement + tekst); met antwoordknoppen blijft het `sak_bericht` |
+| `sak_inzet` | Verzoek van de beveiliging bij {{1}}: {{2}} / Plek: {{3}} … | Ik kom eraan, Afgehandeld, Kan niet | extern personeel vragen om te komen |
+| `sak_dienst` | Je wordt verwacht bij {{1}}: {{2}} / Meld je bij: {{3}} … | Ik ben er, Ik kom later, Lukt niet | extern of ingehuurd personeel melden voor een dienst |
 | `sak_info` | Informatie van de meldkamer: {{1}} … Vragen? Antwoord gewoon op dit bericht. | geen | Info (informatie doorgeven) |
 | `sak_status` | Update over je melding bij de beveiliging: {{1}} … Is er nog iets? Stuur gerust een bericht. | geen | statusupdates aan melders |
 
@@ -203,6 +206,15 @@ op het feest. Daar loopt het via de beveiliging, niet via 112. Daarom:
 - Meldkamer → Gesprekken → **Info**: één bericht aan personen en/of hele
   groepen, zonder knoppen. Het komt in het gesprek met elke persoon, dus een
   antwoord komt daar binnen. Per persoon zie je of het lukte.
+
+### Extern personeel aansturen (Boaz, 15-12-2026)
+
+Bij "Taak via WhatsApp" kies je de soort: **Taak** (zoals voorheen), **Inzetverzoek**
+(politie, handhaving, straatcoach, inhuur: kun je komen?) of **Melden voor dienst**.
+Zelfde stappen in SAK (Opgepakt, Afgerond, Lukt niet), maar met de knoppen en
+woorden van die soort; de meldkamer ziet "Komt eraan", "Is er" enz. "1", "2", "3"
+terug is de eerste, tweede, derde knop. Melden voor een dienst wordt geen opdracht
+in de SAK-app.
 
 ## Klaar voor de volgende stap
 
