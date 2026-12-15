@@ -166,10 +166,14 @@ test('melder chat via de meldpagina, meldkamer antwoordt met een vaste tekst met
 
   // Boaz 10-12: de meldkamer sluit af, de melder hoort het vanzelf (geen los antwoord).
   await page.goto(`/sak/meldkamer?project=${pid}&filter=alle&m=${mid}`);
-  await page.getByRole('button', { name: /Afsluiten: opgelost/ }).click();
+  // Afsluiten is sinds de werkstroom (10-12) een menu bovenaan: één klik op de afloop sluit.
+  await page.getByRole('button', { name: 'Afsluiten' }).click();
+  await page.getByRole('group', { name: 'Hoe liep het af' }).getByRole('button').first().click();
   await expect(chat).toContainText(`Je melding ${j.nummer} is afgehandeld`, { timeout: 15_000 });
   await expect(page.locator('[data-automatisch="afgehandeld"]')).toContainText('Automatisch', { timeout: 15_000 });
   await expect(page.getByText('Automatische update aan de melder')).toBeVisible();
+  // De tijdlijn toont de laatste drie regels; de binnenkomst staat verder terug.
+  await page.getByRole('button', { name: /Hele tijdlijn/ }).click();
   await expect(page.getByText(/Melding gedaan/).first()).toBeVisible();
   await expect(page.getByText(/Publiek · via website/)).toBeVisible();
   await shot(page, 'meldkamer-automatische-update');

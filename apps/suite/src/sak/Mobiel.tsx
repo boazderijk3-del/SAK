@@ -30,6 +30,7 @@ import { SakSchild } from '../onderdelen/SakSchild';
 import type { Rechten } from './werkplekken';
 import { Alarmen } from './MobielAlarmen';
 import { MobielAfgehandeld, Snelkoppelingen, useToestelStand } from './MobielLeiding';
+import { pakRondleidingNu, Rondleiding, RondleidingKaart, rondleidingGezien, STAPPEN_TELEFOON, zetRondleidingGezien } from '../handboek/Rondleiding';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -66,6 +67,8 @@ export function Mobiel() {
   const [berichten, setBerichten] = useState<Bericht[] | null>(() => bewaard<Bericht[]>('berichten'));
   // Tot wanneer de berichten gelezen zijn: per toestel, niet op de server.
   const [gezien, setGezien] = useState(() => localStorage.getItem('sak-berichten-gezien') ?? '');
+  // Rondleiding (handboek): de kaart tot je hem start of wegtikt; "opnieuw doen" in het handboek start hem meteen.
+  const [rondleiding, setRondleiding] = useState<'kaart' | 'bezig' | null>(() => pakRondleidingNu() ? 'bezig' : rondleidingGezien() ? null : 'kaart');
 
   const weg = (e: ApiFout) => { if (e.status === 401 || e.status === 403) setGeenToegang(true); setFout(e.message); };
   const laadBerichten = useCallback(() => { mobiel.berichten().then(setBerichten).catch(weg); }, []);
@@ -281,11 +284,15 @@ export function Mobiel() {
             <span style={{ fontSize: 12, color: '#8a949e', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{plek?.project ?? ' '}</span>
           </div>
           {plek?.post && <span style={{ font: "600 11px 'JetBrains Mono',monospace", color: '#8a949e' }}>{plek.post}</span>}
-          <span title={verbonden ? 'Verbonden met de meldkamer' : 'Geen verbinding met de meldkamer'}
+          <span data-rondleiding="verbinding" title={verbonden ? 'Verbonden met de meldkamer' : 'Geen verbinding met de meldkamer'}
             style={{ display: 'flex', alignItems: 'center', gap: 5, font: "600 11px 'JetBrains Mono',monospace", color: verbonden ? '#4fd18b' : '#f2b33d' }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: verbonden ? '#4fd18b' : '#f2b33d' }} />
             {verbonden ? 'ONLINE' : 'OFFLINE'}
           </span>
+          <a href="/sak/handboek#telefoon" data-rondleiding="hulpvraag" aria-label="Handboek en rondleiding" title="Handboek en rondleiding"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, margin: '-6px -6px -6px 0', color: '#8a949e', textDecoration: 'none', flex: 'none' }}>
+            {ms('help', 22)}
+          </a>
         </header>
 
         {verd.referentie && <ReferentieBalk verdieping={verd.referentie.referentieVerdieping} laatst={verd.laatst} />}
@@ -328,9 +335,12 @@ export function Mobiel() {
           ) : tab === 'deur' && magDeur ? (
             <><Teller positie={plek?.post ?? ''} verstuur={wacht.verstuur} /><Deur /></>
           ) : <>
+          {rondleiding === 'kaart' && (
+            <RondleidingKaart start={() => setRondleiding('bezig')} later={() => { zetRondleidingGezien('later'); setRondleiding(null); }} />
+          )}
           {recht('alarmen') && <Alarmen signaal={hulp} ververs={laad} />}
           <Snelkoppelingen plek={plek} />
-          <ShiftKaart verstuur={wacht.verstuur} ververs={ververs} />
+          <div data-rondleiding="shift" style={{ display: 'contents' }}><ShiftKaart verstuur={wacht.verstuur} ververs={ververs} /></div>
           {aantalOngelezen > 0 && (
             <button onClick={() => setTab('ber')} data-nieuwbericht
               style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 56, border: `2px solid ${ongelezen.some(b => b.prioriteit === 'P1') ? PRIO.P1 : '#f2b33d'}`, background: 'rgba(242,179,61,.08)', color: '#e6e9ec', padding: '10px 12px', cursor: 'pointer', textAlign: 'left' }}>
@@ -344,13 +354,13 @@ export function Mobiel() {
             </button>
           )}
           {lopend.length > 0 && <>
-            <div style={kop}>Mijn acties</div>
+            <div style={kop} data-rondleiding="acties">Mijn acties</div>
             {lopend.map(t => (
               <OpdrachtKaart key={t.id} t={t} bezig={bezig} zetStatus={zetStatus} verstuur={wacht.verstuur} setStand={setStand} />
             ))}
           </>}
           <UitvraagKaarten verstuur={wacht.verstuur} uitvragen={uitvragen} bijgewerkt={() => mobielInc.mijnUitvragen().then(setUitvragen).catch(() => {})} />
-          <HulpKnoppen hulp={hulp} positie={plek?.post ?? ''} bezig={bezig} verstuur={vraagHulp} sluit={sluitHulp} compact={lopend.length > 0} />
+          <div data-rondleiding="hulp" style={{ display: 'contents' }}><HulpKnoppen hulp={hulp} positie={plek?.post ?? ''} bezig={bezig} verstuur={vraagHulp} sluit={sluitHulp} compact={lopend.length > 0} /></div>
           {stand?.team && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
@@ -580,7 +590,7 @@ export function Mobiel() {
           )}
 
           {lopend.length === 0 && <>
-            <div style={kop}>Mijn acties</div>
+            <div style={kop} data-rondleiding="acties">Mijn acties</div>
             {stand === null && !fout && <div style={{ fontSize: 15, color: '#8a949e' }}>Opdrachten laden…</div>}
             {stand !== null && (
               <div className="sak-kaart" style={{ padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' }}>Geen acties voor jou. Blijf op je post.</div>
@@ -591,7 +601,7 @@ export function Mobiel() {
           </>}
         </main>
 
-        <nav aria-label="Tabbladen" style={{ flex: 'none', display: 'grid', gridTemplateColumns: `repeat(${tabs.length},1fr)`, background: '#0d1013', borderTop: '1px solid #232a31', padding: '0 4px 6px' }}>
+        <nav aria-label="Tabbladen" data-rondleiding="tabs" style={{ flex: 'none', display: 'grid', gridTemplateColumns: `repeat(${tabs.length},1fr)`, background: '#0d1013', borderTop: '1px solid #232a31', padding: '0 4px 6px' }}>
           {tabs.map(([k, ic, label, n]) => (
             <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}
               style={{ position: 'relative', minHeight: 62, border: 0, background: 'transparent', color: tab === k ? '#f2b33d' : '#8a949e', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
@@ -604,6 +614,10 @@ export function Mobiel() {
           ))}
         </nav>
 
+        {/* Een nieuwe opdracht gaat altijd voor: dan geen rondleiding eroverheen. */}
+        {rondleiding === 'bezig' && !ack && (
+          <Rondleiding stappen={STAPPEN_TELEFOON} klaar={() => { zetRondleidingGezien('klaar'); setRondleiding(null); setTab('taken'); }} />
+        )}
         {ack && (
           // Neemt het hele scherm over en is niet weg te klikken zonder Ontvangen (08-…).
           <div role="alertdialog" aria-label="Nieuwe opdracht" style={{ position: 'absolute', inset: 0, zIndex: 8, background: '#0a0c0e', display: 'flex', flexDirection: 'column' }}>

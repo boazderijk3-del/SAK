@@ -1,0 +1,67 @@
+/* Het handboek: donker op het scherm (zoals de app), licht en zonder knoppen op papier. */
+.hb { min-height: 100vh; background: #050607; color: #e6e9ec; font-family: Barlow, sans-serif; }
+.hb-icoon { font-family: 'Material Symbols Sharp'; font-size: 20px; line-height: 1; font-feature-settings: 'liga'; }
+.hb-kop { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #0d1013; border-bottom: 1px solid #232a31; }
+.hb-terug { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: #e6e9ec; text-decoration: none; }
+.hb-merk { font: 700 18px 'JetBrains Mono', monospace; color: #f2b33d; }
+.hb-titel { flex: 1; font-size: 17px; font-weight: 700; }
+.hb-print, .hb-knop { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid #2c343c; background: transparent; color: #e6e9ec; font: 600 14px Barlow, sans-serif; cursor: pointer; text-decoration: none; }
+.hb-tekst { max-width: 760px; margin: 0 auto; padding: 18px 16px 60px; font-size: 17px; line-height: 1.55; }
+.hb-inhoud { border: 1px solid #232a31; background: #0d1013; padding: 14px 16px; margin-bottom: 18px; }
+.hb-inhoud ol { margin: 6px 0 12px; padding-left: 22px; }
+.hb-inhoud a { color: #f2b33d; font-weight: 700; }
+.hb-inhoud span { color: #8a949e; font-size: 15px; }
+.hb-label, .hb-voor { font: 600 12px 'JetBrains Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: #8a949e; }
+.hb-print-titel { display: none; font-size: 26pt; margin: 0 0 8px; }
+.hb-acties { display: flex; flex-wrap: wrap; gap: 8px; }
+.hb-hoofdstuk { border-top: 1px solid #232a31; padding-top: 18px; margin-top: 18px; }
+.hb-hoofdstuk h2 { font-size: 28px; line-height: 1.2; margin: 4px 0 12px; scroll-margin-top: 72px; }
+.hb-hoofdstuk h3 { font-size: 20px; margin: 26px 0 8px; color: #f2b33d; scroll-margin-top: 72px; }
+.hb-hoofdstuk h4 { font-size: 17px; margin: 18px 0 6px; }
+.hb-hoofdstuk p, .hb-hoofdstuk li { color: #c3cad1; }
+.hb-hoofdstuk strong { color: #e6e9ec; }
+.hb-hoofdstuk li { margin: 4px 0; }
+.hb-tabel { overflow-x: auto; margin: 10px 0; }
+.hb-tabel table, .hb-blad table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.hb-tabel th, .hb-tabel td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #232a31; }
+.hb-tabel th { font: 600 12px 'JetBrains Mono', monospace; text-transform: uppercase; color: #8a949e; }
+
+/* Spiekbriefje: een A4 op het scherm, en precies één A4 op papier. */
+.hb-a4 { padding: 16px; }
+.hb-a4-balk { display: flex; gap: 8px; max-width: 210mm; margin: 0 auto 12px; }
+.hb-blad { max-width: 210mm; margin: 0 auto; background: #fff; color: #111; padding: 14mm; font-size: 14px; line-height: 1.4; }
+.hb-blad-kop { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #f2b33d; padding-bottom: 8px; margin-bottom: 10px; }
+.hb-blad-titel { font-size: 26px; font-weight: 700; }
+.hb-blad-sub { font-size: 14px; color: #555; }
+.hb-blad-raster { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+.hb-blad h3 { font-size: 16px; margin: 8px 0 4px; }
+.hb-blad ol, .hb-blad ul { margin: 0; padding-left: 18px; }
+.hb-blad li { margin: 2px 0; }
+.hb-blad td { padding: 3px 6px; border-bottom: 1px solid #ddd; }
+.hb-blad td:first-child { font-weight: 700; white-space: nowrap; border-left: 6px solid #c9d1d9; }
+.hb-blad td.hb-rood { border-left-color: #ff5f57; }
+.hb-blad td.hb-oranje { border-left-color: #ff9f43; }
+.hb-blad td.hb-groen { border-left-color: #4fd18b; }
+.hb-blad td.hb-blauw { border-left-color: #5cc8ff; }
+.hb-blad-voet { margin-top: 12px; padding-top: 8px; border-top: 1px solid #ccc; font-size: 13px; color: #333; }
+@media (max-width: 560px) { .hb-blad { padding: 16px; } .hb-blad-raster { grid-template-columns: 1fr; } }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  .hb, .hb-blad { background: #fff !important; color: #111 !important; padding: 0; }
+  .hb-kop, .hb-geen-print, .hb-acties, .hb-terug { display: none !important; }
+  .hb-tekst { max-width: none; padding: 0; font-size: 12pt; }
+  .hb-inhoud { background: #fff; border-color: #ccc; }
+  .hb-inhoud a, .hb-hoofdstuk h3 { color: #111; }
+  .hb-hoofdstuk { border: 0; }
+  .hb-hoofdstuk + .hb-hoofdstuk { break-before: page; }
+  .hb-print-titel { display: block !important; }
+  .hb-hoofdstuk p, .hb-hoofdstuk li, .hb-hoofdstuk strong { color: #111; }
+  .hb-hoofdstuk h3, .hb-tabel table { break-after: avoid; break-inside: avoid; }
+  .hb-tabel th, .hb-tabel td { border-color: #ccc; color: #111; }
+  .hb-blad-raster { grid-template-columns: 1fr 1fr; gap: 10px 22px; }
+  .hb-blad { font-size: 12.5pt; line-height: 1.45; }
+  .hb-blad h3 { font-size: 15pt; margin: 12px 0 6px; }
+  .hb-blad-titel { font-size: 26pt; }
+  .hb-blad-sub, .hb-blad-voet { font-size: 12pt; }
+}
