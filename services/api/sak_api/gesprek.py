@@ -374,11 +374,19 @@ def indelen(gid: uuid.UUID, body: Indelen, request: Request, g: dict = Depends(s
             tekst = "[WhatsApp] " + " / ".join(r["tekst"] for r in eerste)[:3900] if eerste else "[WhatsApp]"
             p = con.execute("select opdrachtgever_id from ssot.project where id = %s", (gs["project_id"],)).fetchone()
             mid = uuid.uuid4()
+            # Een onveilige situatie krijgt ook de soort, zodat hij meteen op de lijst onveilige
+            # situaties staat en niet als "Nog geen soort" blijft hangen (Boaz 15-12-2026).
+            from . import soorten
+            categorie = None
+            if body.type.strip() == soorten.ONVEILIG:
+                i = con.execute("select categorieen from sak.instelling where opdrachtgever_id = %s",
+                                (p["opdrachtgever_id"],)).fetchone()
+                categorie = soorten.onveilig((i or {}).get("categorieen") or [])["sleutel"]
             contact = {"anon": False, "naam": gs["naam"], "telefoon": "+" + gs["telefoon"]} if gs["telefoon"] else {"anon": True}
             con.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, type, prioriteit,"
-                        " locatie, tekst, contact, verifieerbaar, kanaal) values (%s, %s, %s, %s, 'whatsapp', 'whatsapp', %s, %s, %s, %s, %s, %s, 'whatsapp')",
+                        " locatie, tekst, contact, verifieerbaar, kanaal, categorie) values (%s, %s, %s, %s, 'whatsapp', 'whatsapp', %s, %s, %s, %s, %s, %s, 'whatsapp', %s)",
                         (mid, p["opdrachtgever_id"], gs["project_id"], voorval, body.type.strip() or "Overig", body.prioriteit,
-                         body.locatie.strip(), tekst, json.dumps(contact), bool(gs["telefoon"])))
+                         body.locatie.strip(), tekst, json.dumps(contact), bool(gs["telefoon"]), categorie))
             con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, 'binnengekomen', %s)",
                         (mid, g["id"], json.dumps({"bron": "whatsapp", "gesprek": str(gid)})))
             con.execute("update sak.gesprek set soort = 'melding', melding_id = %s where id = %s", (mid, gid))

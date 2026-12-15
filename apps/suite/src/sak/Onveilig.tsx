@@ -17,7 +17,7 @@ import { uuid7 } from './uuid7';
 
 type Situatie = {
   id: string; nummer: string; tijd: string; locatie: string; omschrijving: string; gezienDoor: string;
-  status: string; prioriteit: string | null; gedaan: string;
+  status: string; prioriteit: string | null; gedaan: string; vakerGemeld?: number;
   dezePlek: { hier: number; totaal: number; evenementen: number } | null;
   overgedragen: { tijd: string; aan: string; door: string; uitdraai?: string }[];
 };
@@ -72,6 +72,7 @@ function Werkblad({ pid, dienst }: { pid: string | null; dienst: string | null }
   const [f, setF] = useState({ doel: '', toelichting: '', aanNaam: '', aanFunctie: '', aanSoort: '', organisatie: '', hoe: '' });
   const [bezig, setBezig] = useState(false);
   const [vormFout, setVormFout] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('alles');
 
   useEffect(() => {
     if (!pid) { setFout('Kies eerst een evenement in de meldkamer.'); return; }
@@ -116,7 +117,12 @@ function Werkblad({ pid, dienst }: { pid: string | null; dienst: string | null }
   }
 
   const zet = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const alle = o.situaties.length > 0 && gekozen?.size === o.situaties.length;
+  const zichtbaar = o.situaties.filter(FILTERS.find(([k]) => k === filter)![2]);
+  const alle = zichtbaar.length > 0 && zichtbaar.every(s => gekozen?.has(s.id));
+  // Plekken die bij deze opdracht vaker als onveilig zijn gemeld: daar moet de organisatie iets aan doen.
+  const plekken = Object.entries(o.situaties.reduce<Record<string, number>>((a, s) => {
+    const p = s.locatie.trim(); if (p) a[p] = (a[p] ?? 0) + 1 + (s.vakerGemeld ?? 0); return a;
+  }, {})).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
 
   return (
     <div style={pagina}>
@@ -131,7 +137,7 @@ function Werkblad({ pid, dienst }: { pid: string | null; dienst: string | null }
         <Link to={`/sak/meldkamer?project=${o.project.id}`} style={{ color: '#1b2430', fontSize: 14 }}>Meldkamer</Link>
       </div>
       <main style={{ maxWidth: 1000, margin: '0 auto', padding: '24px 24px 60px' }}>
-        <div style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: '#5b646d' }}>Onveilige situaties · overdracht aan de organisatie</div>
+        <div style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: '#5b646d' }}>Onveilige situaties · lijst en overdracht aan de organisatie</div>
         <h1 style={{ margin: '4px 0 6px', font: "700 38px/1 'Barlow Condensed',sans-serif", textTransform: 'uppercase' }}>{o.project.naam}</h1>
         <div style={{ fontSize: 15 }}>{o.project.opdrachtgever}</div>
         <div style={{ fontSize: 13, color: '#5b646d', marginTop: 6, maxWidth: 720, lineHeight: 1.45 }}>
@@ -149,27 +155,55 @@ function Werkblad({ pid, dienst }: { pid: string | null; dienst: string | null }
         </div>
 
         <Sectie n={1} titel="Situaties" id="situaties">
-          {o.situaties.length === 0 ? <Leeg tekst={dienst ? 'Geen onveilige situaties gemeld in deze dienst.' : 'Geen onveilige situaties gemeld bij deze opdracht.'} /> : (
+          <div style={{ fontSize: 13, color: '#5b646d', marginBottom: 10, maxWidth: 760, lineHeight: 1.45 }}>
+            Alles wat als onveilige situatie binnenkwam: via de meldpagina, WhatsApp, de app van het personeel, of door de meldkamer
+            geregistreerd (portofoon, telefoon). Noemt de meldkamer een melding later een onveilige situatie, dan staat hij hier ook.
+          </div>
+          <div role="group" aria-label="Welke situaties" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+            {FILTERS.map(([k, naam, f]) => {
+              const n = o.situaties.filter(f).length;
+              const aan = filter === k;
+              return (
+                <button key={k} type="button" aria-pressed={aan} onClick={() => setFilter(k)} data-filter={k}
+                  style={{ border: `1px solid ${aan ? '#1b2430' : '#9aa4ae'}`, background: aan ? '#1b2430' : '#fff', color: aan ? '#fff' : '#1b2430',
+                    padding: '6px 12px', cursor: 'pointer', fontSize: 14, display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                  {naam}<span style={{ font: "700 14px 'JetBrains Mono',monospace", color: aan ? '#fff' : k !== 'alles' && n > 0 ? GOUD : '#5b646d' }}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+          {plekken.length > 0 && (
+            <div style={{ fontSize: 13, marginBottom: 12, borderLeft: `3px solid ${GOUD}`, padding: '4px 10px', background: '#fbf6ea' }}>
+              <b>Komt vaker terug:</b> {plekken.map(([p, n]) => `${p} (${n}×)`).join(' · ')}
+            </div>
+          )}
+          {o.situaties.length === 0 ? <Leeg tekst={dienst ? 'Geen onveilige situaties gemeld in deze dienst.' : 'Geen onveilige situaties gemeld bij deze opdracht.'} />
+          : zichtbaar.length === 0 ? <Leeg tekst={filter === 'open' ? 'Geen open onveilige situaties: alles is opgelost of afgewezen.' : 'Alles is overgedragen aan de organisatie.'} />
+          : (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead><tr>
                 <th style={{ textAlign: 'left', borderBottom: '2px solid #1b2430', padding: 4, width: 28 }}>
                   <input type="checkbox" aria-label="Alles kiezen" checked={alle}
-                    onChange={() => setGekozen(alle ? new Set() : new Set(o.situaties.map(s => s.id)))} />
+                    onChange={() => { const n = new Set(gekozen); zichtbaar.forEach(s => alle ? n.delete(s.id) : n.add(s.id)); setGekozen(n); }} />
                 </th>
-                {['Melding', 'Tijd', 'Plek', 'Wat', 'Gezien door', 'Eerder overgedragen'].map(k =>
+                {['Melding', 'Tijd', 'Plek', 'Wat', 'Binnengekomen via', 'Status', 'Overgedragen aan de organisatie'].map(k =>
                   <th key={k} style={{ textAlign: 'left', borderBottom: '2px solid #1b2430', padding: '4px 6px' }}>{k}</th>)}
               </tr></thead>
-              <tbody>{o.situaties.map(s => (
+              <tbody>{zichtbaar.map(s => (
                 <tr key={s.id} data-situatie={s.nummer}>
                   <td style={{ borderBottom: '1px solid #d5dbe2', padding: 4, verticalAlign: 'top' }}>
                     <input type="checkbox" aria-label={`Kies ${s.nummer}`} checked={!!gekozen?.has(s.id)}
                       onChange={() => { const n = new Set(gekozen); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); setGekozen(n); }} />
                   </td>
-                  <td style={cel}>{s.nummer}</td>
+                  <td style={cel}>{s.nummer}{!!s.vakerGemeld && <div style={{ color: '#5b646d', fontSize: 12 }}>+{s.vakerGemeld} keer gemeld</div>}</td>
                   <td style={cel}>{t(s.tijd)}</td>
                   <td style={cel}>{s.locatie || '–'}{s.dezePlek && s.dezePlek.totaal > 1 && <div style={{ color: GOUD, fontSize: 12 }}>{herhaling(s.dezePlek)}</div>}</td>
                   <td style={cel}>{s.omschrijving || '–'}</td>
                   <td style={cel}>{s.gezienDoor}</td>
+                  <td style={cel} data-status>{OPEN.includes(s.status)
+                    ? <span style={{ color: GOUD, fontWeight: 700 }}>{s.status === 'Nieuw' ? 'Open, nog niet opgepakt' : 'Open'}</span>
+                    : <><span style={{ color: s.status === 'Opgelost' ? GROEN : '#5b646d', fontWeight: 700 }}>{s.status}</span>
+                        {s.gedaan && <div style={{ fontSize: 12 }}>{s.gedaan}</div>}</>}</td>
                   <td style={cel}>{s.overgedragen.length
                     ? s.overgedragen.map((x, i) => <div key={i}>{x.aan} · {t(x.tijd)}</div>)
                     : <span style={{ color: GOUD, fontWeight: 700 }}>Nog niet</span>}</td>
@@ -233,6 +267,14 @@ function Werkblad({ pid, dienst }: { pid: string | null; dienst: string | null }
   );
 }
 
+const OPEN = ['Nieuw', 'In behandeling'];
+const GROEN = '#1f7a4d';
+type Filter = 'alles' | 'open' | 'nietOver';
+const FILTERS: [Filter, string, (s: Situatie) => boolean][] = [
+  ['alles', 'Alles', () => true],
+  ['open', 'Nog open', s => OPEN.includes(s.status)],
+  ['nietOver', 'Nog niet overgedragen', s => s.overgedragen.length === 0],
+];
 const cel: CSSProperties = { borderBottom: '1px solid #d5dbe2', padding: '4px 6px', verticalAlign: 'top' };
 const herhaling = (p: NonNullable<Situatie['dezePlek']>) =>
   `${p.hier}× bij deze opdracht${p.evenementen > 1 ? `, ${p.totaal}× bij ${p.evenementen} opdrachten` : ''}`;

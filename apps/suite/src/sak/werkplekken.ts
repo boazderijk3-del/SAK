@@ -10,4 +10,4 @@ export const WERKPLEKKEN = Object.keys(WERKPLEKNAAM) as Werkplek[];
 /** Teams naast beveiliging en zorg: zij krijgen een eigen snelkeuze bij uitzetten. */
 export const OVERIGE = WERKPLEKKEN.filter(w => w !== 'beveiliging' && w !== 'zorg');
 /** Wat een plek op de telefoon mag. De server dwingt het af; de app verbergt wat niet mag. */
-export type Rechten = { deur: boolean; gevonden: boolean; gevonden_toevoegen: boolean; iedereen: boolean; alarmen?: boolean };
+export type Rechten = { deur: boolean; gevonden: boolean; gevonden_toevoegen: boolean; onveilig?: boolean; iedereen: boolean; alarmen?: boolean };
