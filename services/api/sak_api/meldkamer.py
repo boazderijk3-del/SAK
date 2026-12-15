@@ -389,9 +389,9 @@ class Soort(BaseModel):
 def soort_zetten(mid: uuid.UUID, body: Soort, g: dict = Depends(sak_gebruiker)):
     """Elke melding heeft een soort. Een WhatsApp-melding of een verkeerd gekozen knop
     zet de centralist hier goed; het logboek houdt bij wat het was."""
-    from .soorten import lijst
+    from .soorten import lijst, type_van
     with pool().connection() as con:
-        r = con.execute("select m.categorie, coalesce(i.categorieen, '[]'::jsonb) as categorieen from sak.melding m"
+        r = con.execute("select m.categorie, m.type, coalesce(i.categorieen, '[]'::jsonb) as categorieen from sak.melding m"
                         " left join sak.instelling i on i.opdrachtgever_id = m.opdrachtgever_id"
                         " where m.id = %s for update of m", (mid,)).fetchone()
         if r is None:
@@ -399,8 +399,13 @@ def soort_zetten(mid: uuid.UUID, body: Soort, g: dict = Depends(sak_gebruiker)):
         if body.categorie not in {s["sleutel"] for s in lijst(r["categorieen"])}:
             raise HTTPException(422, {"fout": "Onbekende soort voor deze opdrachtgever."})
         if body.categorie != r["categorie"]:
-            con.execute("update sak.melding set categorie = %s where id = %s", (body.categorie, mid))
-            _log(con, mid, g, "soort", van=r["categorie"], naar=body.categorie)
+            # Het type gaat mee: een WhatsApp-melding die de centralist een onveilige situatie
+            # noemt, staat daarna ook op de lijst onveilige situaties (Boaz 15-12-2026).
+            t = type_van(r["categorieen"], body.categorie)
+            nieuw_type = t[0] if t else r["type"]
+            con.execute("update sak.melding set categorie = %s, type = %s where id = %s", (body.categorie, nieuw_type, mid))
+            extra = {"type_van": r["type"], "type_naar": nieuw_type} if nieuw_type != r["type"] else {}
+            _log(con, mid, g, "soort", van=r["categorie"], naar=body.categorie, **extra)
         return _detail(con, mid)
 
 

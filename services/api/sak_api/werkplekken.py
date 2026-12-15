@@ -10,6 +10,10 @@ persoonsgegevens raakt, gaat alleen naar wie het voor zijn werk nodig heeft:
 - gevonden_toevoegen: een gevonden voorwerp registreren. Schoonmaak vindt het
   meest, dus alle facilitaire teams mogen dit (Boaz: "toevoegen uit de lijst,
   weggeven is niet nodig").
+- onveilig: een onveilige situatie melden vanaf de telefoon, de open situaties zien en
+  afvinken als hij is opgelost (Boaz 15-12-2026; specs/SAK Mobiel "Onveilige situaties
+  · afvinken"). Ook de facilitaire teams: schoonmaak ziet het glas, site crew de kabel.
+  Extern niet: dat is geen werk voor politie of handhaving.
 - iedereen: krijgt berichten aan "iedereen". Extern niet: politie of
   handhaving hoort de interne ruis niet te krijgen, alleen wat aan hen gericht is.
 - alarmen: ziet de noodknoppen (rood) van iedereen in het evenement als een
@@ -25,8 +29,8 @@ verslag. Geen team, geen deurlijst, geen incidenten, geen lost & found.
 Dit is de enige plek waar dit staat. De database kent alleen de rollen.
 """
 
-FACILITAIR = {"deur": False, "gevonden": False, "gevonden_toevoegen": True, "iedereen": True, "alarmen": False}
-INTERN = {"deur": True, "gevonden": True, "gevonden_toevoegen": True, "iedereen": True, "alarmen": False}
+FACILITAIR = {"deur": False, "gevonden": False, "gevonden_toevoegen": True, "onveilig": True, "iedereen": True, "alarmen": False}
+INTERN = {"deur": True, "gevonden": True, "gevonden_toevoegen": True, "onveilig": True, "iedereen": True, "alarmen": False}
 
 WERKPLEKKEN = [
     {"id": "beveiliging", "naam": "Beveiliging",
@@ -41,13 +45,15 @@ WERKPLEKKEN = [
     {"id": "stroom", "naam": "Stroom", "rollen": ["Stroom"], "rechten": FACILITAIR},
     {"id": "kassa", "naam": "Kassa", "rollen": ["Kassa"], "rechten": FACILITAIR},
     {"id": "extern", "naam": "Extern", "rollen": ["Politie", "Handhaving", "Straatcoach"],
-     "rechten": {"deur": False, "gevonden": False, "gevonden_toevoegen": False, "iedereen": False, "alarmen": True}},
+     "rechten": {"deur": False, "gevonden": False, "gevonden_toevoegen": False, "onveilig": False, "iedereen": False,
+                 "alarmen": True}},
 ]
 
 ROLLEN = [r for w in WERKPLEKKEN for r in w["rollen"]]
 _PER_ROL = {r: w for w in WERKPLEKKEN for r in w["rollen"]}
 _PER_ID = {w["id"]: w for w in WERKPLEKKEN}
-GEEN_RECHTEN = {"deur": False, "gevonden": False, "gevonden_toevoegen": False, "iedereen": False, "alarmen": False}
+GEEN_RECHTEN = {"deur": False, "gevonden": False, "gevonden_toevoegen": False, "onveilig": False, "iedereen": False,
+                "alarmen": False}
 
 
 def van_rol(rol: str | None) -> dict | None:

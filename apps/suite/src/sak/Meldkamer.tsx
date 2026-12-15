@@ -436,6 +436,12 @@ export function Meldkamer() {
               <Icoon n="summarize" s={19} /><span>Rapport</span>
             </Link>
           )}
+          {projectId && (
+            <Link to={`/sak/onveilig?project=${projectId}`} data-link-onveilig
+              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+              <Icoon n="warning" s={19} /><span>Onveilige situaties</span>
+            </Link>
+          )}
           <Link to={'/sak/incidenten' + (isProject ? `?project=${keuze}` : '')}
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
             <Icoon n="folder_open" s={19} /><span>Incidenten</span>

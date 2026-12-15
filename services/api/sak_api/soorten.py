@@ -26,6 +26,37 @@ KANALEN = {
 ASSISTENTIE = {"sleutel": "assistentie", "naam": "Assistentie personeel", "icoon": "e911_emergency"}
 HANDMATIG = ("portofoon", "telefoon", "mondeling", "camerabeelden", "eigen waarneming", "anders")
 
+# Een onveilige situatie is altijd te melden, langs elke weg (Boaz 15-12-2026: "als iemand
+# een onveilige situatie doorstuurt, moet die ook op de lijst komen"). Heeft de opdrachtgever
+# er geen eigen categorie voor, dan geldt de knop van de meldpagina als soort.
+ONVEILIG = "Onveilige situatie"
+
+
+def onveilig(categorieen: list) -> dict:
+    """De soort waaronder een onveilige situatie bij deze opdrachtgever valt."""
+    for c in categorieen:
+        if c.get("type") == ONVEILIG:
+            return c
+    return {"sleutel": "p-" + ONVEILIG, "naam": ONVEILIG, "icoon": "warning", "type": ONVEILIG, "prioriteit": "P2"}
+
+
+def registreerbaar(categorieen: list) -> list:
+    """Wat de meldkamer kan registreren: de eigen categorieën, en altijd een onveilige situatie."""
+    o = onveilig(categorieen)
+    return categorieen if o in categorieen else [*categorieen, o]
+
+
+def type_van(categorieen: list, sleutel: str) -> tuple[str, str] | None:
+    """Het type in de meldkamer (en de standaardprioriteit) bij een soort; None als hij het niet zegt."""
+    c = next((c for c in categorieen if c["sleutel"] == sleutel), None)
+    if c:
+        return c["type"], c["prioriteit"]
+    if sleutel.startswith("p-") and sleutel[2:] in SOORTEN:
+        return SOORTEN[sleutel[2:]][1], SOORTEN[sleutel[2:]][2]
+    if sleutel == ASSISTENTIE["sleutel"]:
+        return "Assistentie", "P2"
+    return None
+
 
 def voor_publiek(categorieen: list, sub: str) -> str:
     for c in categorieen:
