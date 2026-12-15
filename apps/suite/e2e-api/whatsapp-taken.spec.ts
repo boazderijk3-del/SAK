@@ -257,3 +257,64 @@ with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgeme
   expect(await paneel.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   expect(fouten).toEqual([]);
 });
+
+// Boaz, 15-12-2026: een sjabloon om een gesprek te starten, en extern personeel aansturen.
+test('whatsapp · inzetverzoek aan extern met eigen knoppen, gesprek starten met het evenement', async ({ page }) => {
+  test.setTimeout(120_000);
+  bewaak(page);
+  const b = maakAccount('Boaz Beheer', 'beheerder');
+  await inloggen(page, b, '/sak/beheer');
+  await expect.poll(async () => (await (await page.request.get('/api/sak/whatsapp')).json()).aangesloten, { timeout: 25_000 }).toBe(true);
+  const pid = await sineRegno(page);
+  await page.request.put('/api/sak/whatsapp', { data: { project: pid } });
+  for (const n of ['sak_bericht', 'sak_taak', 'sak_gesprek', 'sak_inzet', 'sak_dienst', 'sak_info', 'sak_status']) sjablonen[n] = 'APPROVED';
+  await page.request.post('/api/sak/whatsapp/sjablonen/vernieuwen');
+  await page.reload();
+  const sj = page.locator('section[aria-label="WhatsApp"]').getByRole('group', { name: 'Sjablonen' });
+  for (const n of ['sak_gesprek', 'sak_inzet', 'sak_dienst']) await expect(sj.locator(`[data-sjabloon="${n}"]`)).toContainText('goedgekeurd');
+  await sj.scrollIntoViewIfNeeded();
+  if (process.env.SCHERMAFDRUK_MAP) await sj.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP}/beheer-sjablonen.png` });
+
+  const c = maakAccount('Sam Centralist', 'centralist');
+  const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
+  bewaak(mk);
+  await inloggen(mk, c, `/sak/meldkamer?project=${pid}`);
+  python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgemeld = now() where afgemeld is null")`);
+  const agent = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  expect((await mk.request.post('/api/sak/whatsapp/contacten', { data: { id: randomUUID(), project: pid, naam: 'Wijkagent Willem', telefoon: '+' + agent, groep: 'extern', toestemming: true } })).ok()).toBeTruthy();
+
+  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
+  await paneel.getByRole('tab', { name: 'Taken' }).click();
+  await paneel.getByRole('button', { name: 'Taak via WhatsApp' }).click();
+  await paneel.getByRole('radio', { name: 'Inzetverzoek' }).click();
+  await paneel.getByLabel('Taak', { exact: true }).fill('Persoon weigert te vertrekken');
+  await paneel.getByLabel('Plek').fill('Hoofdingang');
+  await paneel.getByRole('button', { name: /^Extern \(/ }).click();
+  await expect(paneel.getByRole('form', { name: 'Taak via WhatsApp' })).toContainText('Ik kom eraan, Afgehandeld en Kan niet');
+  await shot(mk, 'meldkamer-whatsapp-inzet');
+  await paneel.getByRole('button', { name: 'Verstuur naar 1' }).click();
+  const regel = paneel.locator('[data-taak]').filter({ hasText: 'Wijkagent Willem' }).first();
+  await expect(regel).toHaveAttribute('data-status', 'Verstuurd');
+  await expect.poll(() => ontvangen.filter(o => o.body.to === agent).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const tpl = ontvangen.filter(o => o.body.to === agent).at(-1)!.body.template;
+  expect(tpl.name).toBe('sak_inzet');
+  await webhook(mk, { contacts: [{ profile: { name: 'Willem' }, wa_id: agent }], messages: [{
+    from: agent, id: `wamid.${randomUUID()}`, type: 'button', button: { payload: tpl.components[1].parameters[0].payload, text: 'Ik kom eraan' } }] });
+  await expect(regel).toHaveAttribute('data-status', 'Opgepakt', { timeout: 15_000 });
+  await expect(regel).toContainText('Komt eraan');
+  await shot(mk, 'meldkamer-whatsapp-inzet-komt');
+
+  // Nieuw gesprek: het gesprek-sjabloon, met de naam van het evenement.
+  await paneel.getByRole('tab', { name: 'Nieuw' }).click();
+  const kees = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  await paneel.getByLabel('Telefoonnummer').fill('+' + kees);
+  await paneel.getByLabel('Eerste bericht').fill('Je jas ligt bij de garderobe.');
+  await paneel.getByRole('button', { name: 'Start gesprek' }).click();
+  await expect.poll(() => ontvangen.filter(o => o.body.to === kees).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const g = ontvangen.filter(o => o.body.to === kees)[0].body.template;
+  expect(g.name).toBe('sak_gesprek');
+  expect(g.components[0].parameters.map((p: any) => p.text)).toEqual(['Sine Regno', 'Je jas ligt bij de garderobe.']);
+  expect(fouten).toEqual([]);
+});

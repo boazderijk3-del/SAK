@@ -46,6 +46,8 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from . import werkplekken, whatsapp
@@ -148,11 +150,44 @@ def automatisch(con, gs, tekst: str, wat: str, door=None, antwoorden=(), ids=Non
 
 # ---------------------------------------------------------------- binnenkomen (vanuit whatsapp._binnen)
 
-KNOPPEN = [("op", "Ik pak het op"), ("klaar", "Klaar"), ("niet", "Lukt niet")]
+# Drie soorten, dezelfde drie stappen (Opgepakt, Afgerond, Lukt niet), andere knoppen.
+# Extern personeel (Boaz, 15-12-2026: "sjablonen voor het aansturen van extern
+# personeel"): een inzetverzoek (politie, handhaving, straatcoach, inhuur: kun je
+# komen?) en melden voor een dienst. De knoppen staan op volgorde: "1" terug = de eerste.
+SOORTEN = {
+    "taak": {"naam": "Taak", "sjabloon": "sak_taak",
+             "knoppen": [("op", "Ik pak het op"), ("klaar", "Klaar"), ("niet", "Lukt niet")],
+             "kop": "Taak van de meldkamer",
+             "antwoord": {"op": "Genoteerd: jij pakt \"{t}\" op. Tik op Klaar als het gedaan is.",
+                          "klaar": "Genoteerd: \"{t}\" is klaar. Dank je!",
+                          "niet": "Genoteerd: \"{t}\" lukt niet. De meldkamer kijkt ernaar."}},
+    "inzet": {"naam": "Inzetverzoek", "sjabloon": "sak_inzet",
+              "knoppen": [("op", "Ik kom eraan"), ("klaar", "Afgehandeld"), ("niet", "Kan niet")],
+              "kop": "Verzoek van de beveiliging",
+              "antwoord": {"op": "Genoteerd: je komt eraan voor \"{t}\". Tik op Afgehandeld als het klaar is.",
+                           "klaar": "Genoteerd: \"{t}\" is afgehandeld. Dank je!",
+                           "niet": "Genoteerd: je kunt niet komen voor \"{t}\". De meldkamer zoekt iemand anders."}},
+    "dienst": {"naam": "Melden voor dienst", "sjabloon": "sak_dienst",
+               "knoppen": [("klaar", "Ik ben er"), ("op", "Ik kom later"), ("niet", "Lukt niet")],
+               "kop": "Je wordt verwacht",
+               "antwoord": {"op": "Genoteerd: je komt later voor \"{t}\". Tik op Ik ben er als je er bent.",
+                            "klaar": "Genoteerd: je bent er. Welkom!",
+                            "niet": "Genoteerd: het lukt je niet voor \"{t}\". De meldkamer weet het."}},
+}
+KNOPPEN = SOORTEN["taak"]["knoppen"]
 STAND = {"op": "Opgepakt", "klaar": "Afgerond", "niet": "Lukt niet"}
-WOORDEN = {"1": "op", "ok": "op", "oké": "op", "oke": "op", "ik pak het op": "op", "oppakken": "op", "ik ga": "op",
-           "2": "klaar", "klaar": "klaar", "gedaan": "klaar", "afgerond": "klaar",
-           "3": "niet", "lukt niet": "niet", "kan niet": "niet", "nee": "niet"}
+WOORDEN = {"ok": "op", "oké": "op", "oke": "op", "ik pak het op": "op", "oppakken": "op", "ik ga": "op",
+           "klaar": "klaar", "gedaan": "klaar", "afgerond": "klaar",
+           "lukt niet": "niet", "kan niet": "niet", "nee": "niet"}
+
+
+def _woord(t: str, soort: str) -> str | None:
+    """Getypt antwoord: een cijfer (positie van de knop), de tekst van een knop, of een los woord."""
+    knoppen = SOORTEN[soort]["knoppen"]
+    if t.isdigit() and 1 <= int(t) <= len(knoppen):
+        return knoppen[int(t) - 1][0]
+    eigen = {n.lower(): k for k, n in knoppen}
+    return eigen.get(t) or WOORDEN.get(t)
 STOP = {"stop", "afmelden", "uitschrijven"}
 
 
@@ -191,11 +226,11 @@ def _taak_antwoord(con, gs, t: str, knop: str | None) -> None:
                                (uuid.UUID(tid), gs["id"])).fetchone()
         except ValueError:
             taak = None
-    elif t in WOORDEN:
-        wat = WOORDEN[t]
-        # Zonder knop: de laatste open taak in dit gesprek.
+    else:
+        # Zonder knop: de laatste open taak in dit gesprek, als het antwoord daarbij past.
         taak = con.execute("select * from sak.whatsapp_taak where gesprek_id = %s and status in ('Verstuurd', 'Opgepakt')"
                            " order by gemaakt desc limit 1 for update", (gs["id"],)).fetchone()
+        wat = _woord(t, taak["soort"]) if taak else None
     if taak is None or wat not in STAND:
         return
     nieuw = STAND[wat]
@@ -218,53 +253,62 @@ def _taak_antwoord(con, gs, t: str, knop: str | None) -> None:
                 _zet_status(con, taak["opdracht_id"], "Ontvangen" if wat == "op" else "Afgerond", g, "whatsapp")
         except HTTPException:
             pass
-    antwoord = {"op": f"Genoteerd: jij pakt \"{taak['titel']}\" op. Tik op Klaar als het gedaan is.",
-                "klaar": f"Genoteerd: \"{taak['titel']}\" is klaar. Dank je!",
-                "niet": f"Genoteerd: \"{taak['titel']}\" lukt niet. De meldkamer kijkt ernaar."}[wat]
+    antwoord = SOORTEN[taak["soort"]]["antwoord"][wat].replace("{t}", taak["titel"])
     automatisch(con, gs, antwoord, f"taak.{wat}")
 
 
 # ---------------------------------------------------------------- taken versturen
 
-def _taak_tekst(titel: str, locatie: str) -> str:
-    return f"Taak van de meldkamer: {titel}" + (f"\nPlek: {locatie}" if locatie else "")
+def _taak_tekst(titel: str, locatie: str, soort: str = "taak", evenement: str = "") -> str:
+    plek = {"dienst": "Meld je bij"}.get(soort, "Plek")
+    kop = SOORTEN[soort]["kop"] + (f" bij {evenement}" if evenement and soort != "taak" else "")
+    return f"{kop}: {titel}" + (f"\n{plek}: {locatie}" if locatie else "")
 
 
-def _taak_klaarzetten(con, gs, tid, titel: str, locatie: str) -> dict:
-    """Binnen 24 uur: met knoppen. Daarna: het taak-sjabloon (met dezelfde knoppen),
+def _evenement(con, project) -> str:
+    r = con.execute("select naam from ssot.project where id = %s", (project,)).fetchone()
+    return r["naam"] if r else ""
+
+
+def _taak_klaarzetten(con, gs, tid, titel: str, locatie: str, soort: str = "taak") -> dict:
+    """Binnen 24 uur: met knoppen. Daarna: het sjabloon van die soort (met dezelfde knoppen),
     en anders het gewone sjabloon met een genummerd lijstje (1, 2, 3 terug werkt ook)."""
     nu = con.execute("select now() as t").fetchone()["t"]
-    ids = [f"t:{tid}:{k}" for k, _ in KNOPPEN]
-    titels = [n for _, n in KNOPPEN]
+    s = SOORTEN[soort]
+    ids = [f"t:{tid}:{k}" for k, _ in s["knoppen"]]
+    titels = [n for _, n in s["knoppen"]]
+    evenement = _evenement(con, gs["project_id"]) if soort != "taak" else ""
     c = whatsapp.instelling()
     if (not whatsapp.venster(gs, nu, con)["open"] and c["aanbieder"] == "meta" and whatsapp.aangesloten()
-            and whatsapp.goedgekeurd(con, TAAK_SJABLOON)):
+            and whatsapp.goedgekeurd(con, s["sjabloon"])):
+        velden = [titel, locatie or "niet opgegeven"] if soort == "taak" else [evenement or "het evenement", titel, locatie or "niet opgegeven"]
         return {"messaging_product": "whatsapp", "recipient_type": "individual", "to": gs["telefoon"], "type": "template",
-                "template": {"name": TAAK_SJABLOON, "language": {"code": c["taal"]}, "components": [
-                    {"type": "body", "parameters": [{"type": "text", "text": whatsapp.sjabloon_tekst(titel)},
-                                                    {"type": "text", "text": whatsapp.sjabloon_tekst(locatie or "niet opgegeven")}]},
+                "template": {"name": s["sjabloon"], "language": {"code": c["taal"]}, "components": [
+                    {"type": "body", "parameters": [{"type": "text", "text": whatsapp.sjabloon_tekst(v)} for v in velden]},
                     *[{"type": "button", "sub_type": "quick_reply", "index": str(i),
-                       "parameters": [{"type": "payload", "payload": ids[i]}]} for i in range(len(KNOPPEN))]]}}
-    return whatsapp.klaarzetten(con, gs, _taak_tekst(titel, locatie), titels, ids)
+                       "parameters": [{"type": "payload", "payload": ids[i]}]} for i in range(len(ids))]]}}
+    return whatsapp.klaarzetten(con, gs, _taak_tekst(titel, locatie, soort, evenement), titels, ids)
 
 
-def stuur_taak(con, *, project, melding_id, contact: dict, titel: str, locatie: str, door, opdracht_id=None) -> dict:
+def stuur_taak(con, *, project, melding_id, contact: dict, titel: str, locatie: str, door, opdracht_id=None,
+               soort: str = "taak") -> dict:
     """Eén taak aan één contact. Zet hem klaar voor de postbode; mag WhatsApp
     het niet (buiten 24 uur, geen sjabloon), dan staat de taak er wel, met de reden."""
     gs = _gesprek_met(con, project, contact["telefoon"], contact["naam"], contact["id"], "personeel")
     tid = uuid.uuid4()
     con.execute("insert into sak.whatsapp_taak (id, project_id, melding_id, opdracht_id, contact_id, gesprek_id, titel,"
-                " locatie, tijden, door) values (%s, %s, %s, %s, %s, %s, %s, %s, jsonb_build_object('Verstuurd', now()), %s)",
-                (tid, project, melding_id, opdracht_id, contact["id"], gs["id"], titel, locatie, door))
+                " locatie, soort, tijden, door) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, jsonb_build_object('Verstuurd', now()), %s)",
+                (tid, project, melding_id, opdracht_id, contact["id"], gs["id"], titel, locatie, soort, door))
     payload, status, fout = None, "wacht", None
     try:
-        payload = _taak_klaarzetten(con, gs, tid, titel, locatie)
+        payload = _taak_klaarzetten(con, gs, tid, titel, locatie, soort)
     except HTTPException as e:
         status, fout = "mislukt", str((e.detail or {}).get("fout", e.detail))[:300]
     bid = uuid.uuid4()
+    tekst = _taak_tekst(titel, locatie, soort, _evenement(con, project) if soort != "taak" else "")
     con.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, door, tekst, snelknop, status, automatisch,"
                 " payload, fout) values (%s, %s, 'uit', %s, %s, 'taak', %s, %s, %s, %s)",
-                (bid, gs["id"], door, _taak_tekst(titel, locatie), status, None if door else "taak",
+                (bid, gs["id"], door, tekst, status, None if door else "taak",
                  json.dumps(payload) if payload else None, fout))
     con.execute("update sak.whatsapp_taak set bericht_id = %s where id = %s", (bid, tid))
     from .gesprek import _sein
@@ -305,6 +349,23 @@ SJABLONEN = [
      "components": [{"type": "BODY", "text": "Nieuwe taak van de meldkamer: {{1}}\nPlek: {{2}}\n\nTik hieronder wat je doet.",
                      "example": {"body_text": [["Toiletten hal 2 schoonmaken", "Hal 2, achter de bar"]]}},
                     {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": n} for _, n in KNOPPEN]}]},
+    # Boaz, 15-12-2026: "ik wil er een om een gesprek te starten". Met de naam van het
+    # evenement, zodat de ontvanger weet wie er appt.
+    {"name": whatsapp.GESPREK_SJABLOON, "category": "UTILITY",
+     "uitleg": "Een nieuw gesprek vanuit de meldkamer, met de naam van het evenement.",
+     "components": [{"type": "BODY", "text": "Hallo, hier de meldkamer van de beveiliging bij {{1}}.\n\n{{2}}\n\nJe kunt gewoon antwoorden op dit bericht.",
+                     "example": {"body_text": [["Sine Regno", "Je jas ligt bij de garderobe. Je kunt hem daar ophalen."]]}}]},
+    # Extern personeel aansturen (politie, handhaving, straatcoach, inhuur).
+    {"name": SOORTEN["inzet"]["sjabloon"], "category": "UTILITY",
+     "uitleg": "Extern personeel vragen om te komen, met de knoppen Ik kom eraan, Afgehandeld en Kan niet.",
+     "components": [{"type": "BODY", "text": "Verzoek van de beveiliging bij {{1}}: {{2}}\nPlek: {{3}}\n\nTik hieronder of je kunt komen.",
+                     "example": {"body_text": [["Sine Regno", "Persoon weigert te vertrekken, graag assistentie", "Hoofdingang"]]}},
+                    {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": n} for _, n in SOORTEN["inzet"]["knoppen"]]}]},
+    {"name": SOORTEN["dienst"]["sjabloon"], "category": "UTILITY",
+     "uitleg": "Extern of ingehuurd personeel laten melden voor een dienst, met de knoppen Ik ben er, Ik kom later en Lukt niet.",
+     "components": [{"type": "BODY", "text": "Je wordt verwacht bij {{1}}: {{2}}\nMeld je bij: {{3}}\n\nTik hieronder als je er bent.",
+                     "example": {"body_text": [["Sine Regno", "dienst vanaf 22:00", "de hoofdingang, vraag naar de teamleider"]]}},
+                    {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": n} for _, n in SOORTEN["dienst"]["knoppen"]]}]},
     # Meta weigert een sjabloon dat met een invulveld begint of eindigt: er staat altijd tekst omheen.
     {"name": whatsapp.INFO_SJABLOON, "category": "UTILITY",
      "uitleg": "Informatie doorgeven aan contacten en groepen (Informatie in de meldkamer).",
@@ -611,7 +672,8 @@ def starten(body: Starten, request: Request, g: dict = Depends(sak_gebruiker)):
         if gs["project_id"] != body.project:
             raise HTTPException(409, {"fout": "Met dit nummer loopt al een gesprek bij een ander evenement. Sluit dat eerst."})
         # Mag WhatsApp het? Zo niet: niets aanmaken (de transactie rolt terug).
-        whatsapp.klaarzetten(con, gs, tekst)
+        whatsapp.klaarzetten(con, gs, tekst, voorkeur=whatsapp.GESPREK_SJABLOON,
+                             params=[_evenement(con, body.project) or "het evenement", tekst])
         _audit(con, g["id"], "gesprek.gestart", _ip(request), gesprek=str(gs["id"]), contact=str(contact_id) if contact_id else None,
                melding=str(melding_id) if melding_id else None)
         if melding_id:
@@ -624,7 +686,7 @@ def starten(body: Starten, request: Request, g: dict = Depends(sak_gebruiker)):
 
 def _taak_uit(r) -> dict:
     return {"id": str(r["id"]), "meldingId": str(r["melding_id"]), "titel": r["titel"], "locatie": r["locatie"],
-            "status": r["status"], "tijden": r["tijden"], "gemaakt": r["gemaakt"].isoformat(),
+            "soort": r["soort"], "status": r["status"], "tijden": r["tijden"], "gemaakt": r["gemaakt"].isoformat(),
             "opdrachtId": str(r["opdracht_id"]) if r["opdracht_id"] else None,
             "wie": r["naam"], "groep": r["groep"], "groepNaam": groep_naam(r["groep"]), "gesprekId": str(r["gesprek_id"]),
             "bericht": r.get("bstatus"), "fout": r.get("bfout")}
@@ -662,6 +724,7 @@ class NieuweTaak(BaseModel):
     melding: uuid.UUID | None = None          # bij een bestaande melding
     contacten: list[uuid.UUID] = Field(default_factory=list, max_length=50)
     groepen: list[str] = Field(default_factory=list, max_length=12)
+    soort: Literal["taak", "inzet", "dienst"] = "taak"
 
 
 @router.post("/api/sak/whatsapp/taken")
@@ -713,7 +776,7 @@ def taak_uitzetten(body: NieuweTaak, request: Request, g: dict = Depends(sak_geb
         resultaat = []
         for c in wie:
             oid = None
-            if c["gebruiker_id"] in personeel:
+            if c["gebruiker_id"] in personeel and body.soort != "dienst":     # melden voor een dienst is geen opdracht
                 oid = uuid.uuid4()
                 con.execute("insert into sak.opdracht (id, melding_id, project_id, titel, toegewezen, tijden, uitgezet_door)"
                             " values (%s, %s, %s, %s, %s, jsonb_build_object('Uitgezet', now()), %s)",
@@ -721,8 +784,8 @@ def taak_uitzetten(body: NieuweTaak, request: Request, g: dict = Depends(sak_geb
                 from .opdrachten import _push
                 _push([c["gebruiker_id"]], "Nieuwe opdracht", titel, oid)
             resultaat.append(stuur_taak(con, project=body.project, melding_id=mid, contact=c, titel=titel,
-                                        locatie=locatie, door=g["id"], opdracht_id=oid))
-        _log(con, mid, g, "whatsapp_taak.uitgezet", titel=titel, aan=[c["naam"] for c in wie],
+                                        locatie=locatie, door=g["id"], opdracht_id=oid, soort=body.soort))
+        _log(con, mid, g, "whatsapp_taak.uitgezet", titel=titel, soort=SOORTEN[body.soort]["naam"], aan=[c["naam"] for c in wie],
              groepen=[groep_naam(x) for x in body.groepen], taken=[str(r["taak"]) for r in resultaat],
              mislukt=[r["naam"] for r in resultaat if r["status"] == "mislukt"])
         _audit(con, g["id"], "whatsapp.taak", _ip(request), melding=str(mid), aantal=len(wie))
