@@ -116,3 +116,47 @@ test('S4 · alleen een SAK-rol → geen Phylax-kaart en geen Phylax in de wissel
   // iets anders dan "jij mag er niet bij".
   await expect(page.getByText('Nog niet beschikbaar.')).toBeVisible();
 });
+
+// Voorpagina (Boaz, 15-12-2026): "/" zonder sessie toont wat SAK is, met de
+// naam die Meta naast de WhatsApp-weergavenaam legt, en twee wegen naar binnen.
+test('voorpagina · niet ingelogd op / → SAK-voorpagina met beide inlogwegen', async ({ page }) => {
+  const fouten: string[] = [];
+  page.on('pageerror', e => fouten.push(e.message));
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle('SAK Security Assistance Kit');
+  await expect(page.getByText('SAK · Security Assistance Kit')).toBeVisible();
+  // een kapot plaatje is ook "zichtbaar" (CLAUDE.md): het logo moet echt geladen zijn
+  await expect.poll(() => page.locator('.vp-merk img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole('heading', { name: 'Inloggen voor medewerkers' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Inloggen met e-mail' }).click();
+  await expect(page).toHaveURL(/\/inloggen$/);
+  await logIn(page);
+  // na het inloggen is "/" weer de programmakeuze
+  await expect(page.getByRole('heading', { name: 'Waar ga je aan werken?' })).toBeVisible();
+  expect(fouten).toEqual([]);
+});
+
+test('voorpagina · zonder onthouden dienst → dienstcode invullen', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Dienstcode invullen' }).click();
+  await expect(page).toHaveURL(/\/inchecken$/);
+});
+
+test('voorpagina · onthouden dienst → meteen naar naam en pincode van die dienst', async ({ page }) => {
+  await page.route('**/api/inchecken/ABC123', r => r.fulfill({ json: { project: 'Sine Regno', opdrachtgever: 'L.S.V. Minerva', open: true } }));
+  await page.addInitScript(() => localStorage.setItem('sak.dienstcode', 'ABC123'));
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Verder bij Sine Regno' }).click();
+  await expect(page).toHaveURL(/\/inchecken\/ABC123$/);
+  await expect(page.getByText('Je naam')).toBeVisible();
+});
+
+test('voorpagina · vervallen dienstcode wordt vergeten', async ({ page }) => {
+  await page.route('**/api/inchecken/OUD999', r => r.fulfill({ status: 404, json: { detail: { fout: 'Onbekende dienstcode.' } } }));
+  await page.addInitScript(() => { if (!sessionStorage.getItem('gezet')) { localStorage.setItem('sak.dienstcode', 'OUD999'); sessionStorage.setItem('gezet', '1'); } });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Dienstcode invullen' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('sak.dienstcode'))).toBeNull();
+});

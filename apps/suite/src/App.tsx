@@ -25,6 +25,7 @@ import { KlantRapport } from './sak/KlantRapport';
 import { Onveilig } from './sak/Onveilig';
 import { Website } from './sak/Website';
 import { Systeem } from './sak/Systeem';
+import { Voorpagina } from './schermen/Voorpagina';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
  *  en na het inloggen terug op DIE url. De bestemming gaat mee in de
@@ -42,6 +43,16 @@ function Beveiligd() {
 /** De suite-schermen delen de kop; de meldkamer heeft een eigen kop (spec). */
 function SuiteSchil() {
   return <div className="schil"><Kop /><Outlet /></div>;
+}
+
+/** "/" (Boaz, 15-12-2026): niet ingelogd → de voorpagina van SAK, met de weg
+ *  naar Inloggen en Inchecken; ingelogd → de programmakeuze, zoals altijd.
+ *  Andere beveiligde URL's sturen nog steeds naar Inloggen (S1). */
+function Begin() {
+  const { gebruiker, bezig } = useSessie();
+  if (bezig) return null;
+  if (!gebruiker) return <Voorpagina />;
+  return <div className="schil"><Kop /><Programmakeuze /></div>;
 }
 
 function AuthSchil() {
@@ -62,7 +73,6 @@ export function App() {
           <Route path="/wachtwoord-vergeten" element={<WachtwoordVergeten />} />
         </Route>
         <Route element={<Beveiligd />}>
-          <Route path="/" element={<Programmakeuze />} />
           <Route path="/account" element={<Account />} />
         </Route>
       </Route>
@@ -86,6 +96,7 @@ export function App() {
         <Route path="/klant" element={<Klant />} />
         <Route path="/klant/rapport" element={<KlantRapport />} />
       </Route>
+      <Route path="/" element={<Begin />} />
       {/* Openbaar: hier maakt iemand juist zijn account aan. */}
       <Route path="/inchecken" element={<Inchecken />} />
       <Route path="/inchecken/:code" element={<Inchecken />} />

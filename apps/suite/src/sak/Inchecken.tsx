@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ApiFout, inchecken } from './api';
 import { ijk, inDeApp } from './sensoren';
+import { onthoudDienstcode, onthoudenDienstcode } from './dienstcode';
 
 const veld: CSSProperties = {
   width: '100%', minWidth: 0, minHeight: 52, background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec',
@@ -20,7 +21,7 @@ const knop = (aan: boolean): CSSProperties => ({
 export function Inchecken() {
   const { code: uitUrl } = useParams();
   const naar = useNavigate();
-  const [code, setCode] = useState(uitUrl ?? '');
+  const [code, setCode] = useState(uitUrl ?? onthoudenDienstcode() ?? '');
   const [info, setInfo] = useState<{ project: string; opdrachtgever: string; open: boolean } | null>(null);
   const [codeFout, setCodeFout] = useState<string | null>(null);
   const [eerste, setEerste] = useState(true);
@@ -52,6 +53,7 @@ export function Inchecken() {
     setBezig(true);
     try {
       await (eerste ? inchecken.aanmelden(uitUrl, naam, pin) : inchecken.inloggen(uitUrl, naam, pin));
+      onthoudDienstcode(uitUrl);
       // In de Android-app is inchecken bij de ingang een ijkmoment voor de verdieping (sensoren.ts).
       if (inDeApp()) await ijk('inchecken');
       // Volledig herladen: de sessie is nieuw, en de app leest hem bij het starten.

@@ -52,11 +52,16 @@ webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
 
 `/api/gezond` raakt de database echt; Render gebruikt hem als gezondheidscheck.
 
-## Eigen domein: securityassistancekit.nl
+## Eigen domein: securityassistancekit.nl en .online
 
 Besloten 14-12-2026: de SAK-app (dienst `sak`) staat ook op
-`securityassistancekit.nl` (`domains` in `render.yaml`; `www` stuurt Render
-door naar het hoofddomein). Dit is ook de site die Meta naast de
+`securityassistancekit.nl`, en sinds 15-12-2026 ook op
+`securityassistancekit.online` (`domains` in `render.yaml`; `www` stuurt Render
+door naar het hoofddomein). Wie niet is ingelogd, ziet op `/` de voorpagina
+(`schermen/Voorpagina.tsx`): wat SAK is, en de weg naar Inloggen (e-mail,
+wachtwoord, authenticator) en naar Inchecken (naam en pincode; het toestel
+onthoudt de laatste dienstcode, `sak/dienstcode.ts`). Ingelogd blijft `/` de
+programmakeuze. Dit is ook de site die Meta naast de
 WhatsApp-weergavenaam "SAK Security Assistance Kit" legt.
 
 `sak-4oh2.onrender.com` blijft gewoon werken. De Android-app

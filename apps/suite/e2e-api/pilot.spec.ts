@@ -49,7 +49,7 @@ test('meekijker van de klant: dashboard zonder namen en het klantrapport', async
 
   // De meekijker logt in en komt meteen op Meekijken.
   const { p: klant } = await nieuwVenster(browser);
-  await klant.goto('/');
+  await klant.goto('/inloggen');
   await klant.getByLabel('E-mailadres').fill(email);
   await klant.getByLabel('Wachtwoord').fill(nieuw.wachtwoord);
   await klant.getByRole('button', { name: 'Inloggen' }).click();
