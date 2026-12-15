@@ -1,41 +1,105 @@
 /* Voorpagina (schermen/Voorpagina.tsx). Licht, eigen kleuren: het SAK-logo
    (marine #0E1020, oranje #F49C0A). Alles onder .vp, zodat de suite niets merkt. */
-html.voorpagina, html.voorpagina body { background: #fff; }
-.vp { --vp-marine: #0E1020; --vp-oranje: #F49C0A; --vp-tekst: #2a2f3a; --vp-lijn: #e3e6ec; --vp-zacht: #f5f6f8;
+html.voorpagina, html.voorpagina body { background: #fff; scroll-behavior: smooth; }
+.vp { --vp-marine: #0E1020; --vp-oranje: #F49C0A; --vp-tekst: #2a2f3a; --vp-lijn: #e3e6ec; --vp-zacht: #f5f6f8; --vp-grijs: #5a6170;
   min-height: 100vh; display: flex; flex-direction: column; background: #fff; color: var(--vp-tekst);
   font-family: Barlow, system-ui, sans-serif; font-size: 18px; line-height: 1.55; }
 .vp main { flex: 1; }
 .vp a { color: var(--vp-marine); }
-.vp-breed { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
-.vp-kop { border-bottom: 1px solid var(--vp-lijn); background: #fff; }
-.vp-kop-binnen { display: flex; align-items: center; gap: 16px; min-height: 68px; }
+.vp img { max-width: 100%; height: auto; }
+.vp-breed { width: 100%; max-width: 1160px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
+
+/* Kop */
+.vp-kop { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--vp-lijn); background: rgba(255,255,255,.96); backdrop-filter: blur(6px); }
+.vp-kop-binnen { display: flex; align-items: center; gap: 28px; min-height: 68px; }
 .vp-merk { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 700; font-size: 20px; color: var(--vp-marine); }
 .vp-merk img { display: block; flex: none; }
 .vp-merk-vol { font-weight: 500; margin-left: 4px; }
-.vp-held { background: linear-gradient(180deg, #fdf3e2, #fff); }
-.vp-held .vp-breed { padding-top: 72px; padding-bottom: 56px; }
-.vp-eyebrow { margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--vp-marine); }
-.vp h1 { margin: 0 0 16px; max-width: 760px; font-size: 44px; line-height: 1.12; color: var(--vp-marine); }
-.vp h2 { margin: 0 0 20px; font-size: 28px; color: var(--vp-marine); }
-.vp h3 { margin: 0 0 8px; font-size: 21px; color: var(--vp-marine); }
-.vp-lead { margin: 0; max-width: 680px; font-size: 20px; }
-.vp-blok { padding-top: 56px; padding-bottom: 56px; }
-.vp-twee { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-.vp-kaart { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border: 1px solid var(--vp-lijn); border-radius: 12px; }
-.vp-kaart p { margin: 0; }
-.vp-klein { font-size: 15px; color: #5a6170; }
-.vp-knop { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 24px; border-radius: 999px;
-  background: var(--vp-marine); color: #fff !important; font-weight: 700; text-decoration: none; }
+.vp-nav { display: flex; gap: 24px; }
+.vp-nav a { text-decoration: none; font-weight: 500; color: var(--vp-tekst); }
+.vp-nav a:hover { color: var(--vp-marine); text-decoration: underline; }
+
+/* Knoppen */
+.vp-knop { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 999px; border: 0;
+  background: var(--vp-marine); color: #fff !important; font: 700 18px Barlow, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 .vp-knop:hover { background: #262a44; }
-.vp-knop:focus-visible { outline: 3px solid var(--vp-oranje); outline-offset: 2px; }
-.vp-knop-klein { min-height: 44px; padding: 0 20px; font-size: 16px; }
+.vp-knop:focus-visible, .vp-sluit:focus-visible { outline: 3px solid var(--vp-oranje); outline-offset: 2px; }
+.vp-knop-klein { min-height: 44px; padding: 0 22px; font-size: 16px; }
+.vp-knop-rustig { background: #fff; color: var(--vp-marine) !important; box-shadow: inset 0 0 0 2px var(--vp-marine); }
+.vp-knop-rustig:hover { background: #f1f2f6; }
+
+/* Held */
+.vp-held { background: linear-gradient(180deg, #fdf3e2, #fff 85%); overflow: hidden; }
+.vp-held-binnen { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; padding-top: 64px; padding-bottom: 72px; }
+.vp-eyebrow { margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--vp-marine); }
+.vp h1 { margin: 0 0 16px; font-size: 46px; line-height: 1.1; color: var(--vp-marine); }
+.vp h2 { margin: 0 0 16px; font-size: 32px; line-height: 1.2; color: var(--vp-marine); }
+.vp h3 { margin: 0 0 6px; font-size: 21px; color: var(--vp-marine); }
+.vp-lead { margin: 0 0 28px; font-size: 20px; }
+.vp-held-beeld { position: relative; padding-bottom: 40px; }
+.vp-scherm { display: block; border-radius: 10px; border: 1px solid #d5d9e0; box-shadow: 0 18px 40px rgba(14,16,32,.16); background: #0a0c0e; }
+.vp-telefoon { border-radius: 22px; border: 6px solid #15171c; }
+.vp-held-telefoon { position: absolute; right: -12px; bottom: 0; width: 26%; }
+
+/* Stappen */
 .vp-zacht { background: var(--vp-zacht); }
-.vp-onderdelen { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px 32px; }
-.vp-onderdelen strong { display: block; color: var(--vp-marine); }
-.vp-voet { border-top: 1px solid var(--vp-lijn); padding: 24px 0; font-size: 15px; color: #5a6170; }
-@media (max-width: 720px) {
-  .vp-twee { grid-template-columns: 1fr; }
+.vp-blok { padding-top: 56px; padding-bottom: 56px; }
+.vp-stappen { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+.vp-stappen li { display: flex; flex-direction: column; gap: 4px; }
+.vp-stappen span { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--vp-oranje); color: var(--vp-marine); font-weight: 700; margin-bottom: 6px; }
+.vp-stappen strong { color: var(--vp-marine); font-size: 19px; }
+
+/* Onderdelen: tekst en beeld om en om */
+.vp-onderdeel { padding: 64px 0; border-bottom: 1px solid var(--vp-lijn); }
+.vp-onderdeel-binnen { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; }
+.vp-omgekeerd .vp-onderdeel-tekst { order: 2; }
+.vp-onderdeel-tekst p { margin: 0 0 14px; }
+.vp-onderdeel-tekst ul { margin: 0; padding-left: 20px; }
+.vp-onderdeel-tekst li { margin: 4px 0; }
+.vp-onderdeel-tekst li::marker { color: var(--vp-oranje); }
+.vp-onderdeel-beeld { display: flex; justify-content: center; align-items: flex-end; gap: 20px; }
+.vp-met-telefoon .vp-telefoon { width: 280px; flex: none; }
+.vp-met-telefoon .vp-scherm:not(.vp-telefoon) { flex: 1; min-width: 0; align-self: center; }
+.vp-met-extra { display: grid; grid-template-columns: minmax(0, 1fr) 200px; align-items: center; }
+.vp-met-extra .vp-telefoon { width: 200px; }
+
+/* Slot en voet */
+.vp-slot { background: var(--vp-marine); color: #e8eaf0; }
+.vp-slot h2 { color: #fff; }
+.vp-slot p { margin: 0 0 20px; }
+.vp-slot .vp-knop { background: var(--vp-oranje); color: var(--vp-marine) !important; }
+.vp-slot .vp-knop:hover { background: #ffb43a; }
+.vp-voet { border-top: 1px solid var(--vp-lijn); padding: 24px 0; font-size: 15px; color: var(--vp-grijs); }
+
+/* Inlogkeuze: pas na de klik op Inloggen */
+.vp-keuze { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 0; border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(14,16,32,.35); font-family: Barlow, system-ui, sans-serif; color: var(--vp-tekst); }
+.vp-keuze::backdrop { background: rgba(14,16,32,.55); }
+.vp-keuze-binnen { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.vp-keuze-top { display: flex; align-items: center; justify-content: space-between; }
+.vp-keuze-top h2 { margin: 0; font-size: 26px; color: var(--vp-marine); }
+.vp-sluit { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #f1f2f6; font-size: 26px; line-height: 1; cursor: pointer; color: var(--vp-marine); }
+.vp-keuze-optie { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 20px; border: 1px solid var(--vp-lijn); border-radius: 12px; }
+.vp-keuze-optie h3 { margin: 0; color: var(--vp-marine); font-size: 20px; }
+.vp-keuze-optie p { margin: 0; font-size: 17px; }
+.vp-klein { font-size: 15px !important; color: var(--vp-grijs); }
+
+@media (max-width: 900px) {
+  .vp-held-binnen, .vp-onderdeel-binnen { grid-template-columns: 1fr; gap: 32px; }
+  .vp-omgekeerd .vp-onderdeel-tekst { order: 0; }
+  .vp-stappen { grid-template-columns: 1fr 1fr; }
+  .vp-nav { display: none; }
+}
+@media (max-width: 600px) {
   .vp h1 { font-size: 32px; }
-  .vp-held .vp-breed { padding-top: 48px; padding-bottom: 40px; }
+  .vp h2 { font-size: 26px; }
+  .vp-held-binnen { padding-top: 40px; padding-bottom: 48px; }
+  .vp-onderdeel { padding: 44px 0; }
+  .vp-stappen { grid-template-columns: 1fr; }
   .vp-merk-vol { display: none; }
+  .vp-met-telefoon { flex-direction: column; align-items: center; }
+  .vp-met-telefoon .vp-telefoon { width: 240px; }
+  .vp-met-extra { display: flex; }
+  .vp-held-telefoon { width: 30%; right: 0; }
 }
