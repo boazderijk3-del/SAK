@@ -225,11 +225,12 @@ def test_whatsapp_na_24_uur_alleen_met_sjabloon_en_mislukken_is_zichtbaar(wa, mo
     r = mk.post(f"/api/sak/gesprekken/{gs['id']}/berichten", json={"id": bid, "tekst": "nog een"})
     b = next(x for x in r.json()["berichten"] if x["id"] == bid)
     assert b["status"] == "mislukt" and "Invalid token" in b["fout"]
-    # Sluiten; een nieuw bericht van hetzelfde nummer begint een nieuw gesprek.
+    # Sluiten; een nieuw bericht van hetzelfde nummer opent hetzelfde gesprek weer
+    # (geheugen, Boaz 15-12-2026; zie test_gesprek_geheugen.py).
     mk.post(f"/api/sak/gesprekken/{gs['id']}/sluiten")
     _webhook(app, _bericht(wa["nummer"], "nog een vraag"))
     nieuw = [g for g in mk.get("/api/sak/gesprekken").json()["gesprekken"] if g["telefoon"] == "…" + wa["nummer"][-4:]]
-    assert len(nieuw) == 1 and nieuw[0]["id"] != gs["id"]
+    assert len(nieuw) == 1 and nieuw[0]["id"] == gs["id"] and nieuw[0]["gesloten"] is None
 
 
 def test_whatsapp_informatie_bij_bestaande_melding_en_alleen_beheerder_koppelt(wa):
