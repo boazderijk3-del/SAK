@@ -66,3 +66,89 @@ def test_uitdraai_legt_vast_aan_wie_en_waarvoor_en_elke_situatie_weet_het(opzet)
     assert mk.post(f"/api/sak/onveilig/overdrachten/{oid}/ontvangen", json={}).status_code == 409
     # Personeel niet.
     assert opzet["jan"].get(f"/api/sak/onveilig/{pid}").status_code == 403
+
+
+FOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////8="
+
+
+def _publiek(sub, tekst, plek, bron):
+    from sak_api.main import app
+    mid = str(uuid.uuid4())
+    assert TestClient(app).post("/api/publiek/minerva/sine-regno/melding", headers={"x-forwarded-for": bron},
+                                json={"id": mid, "sub": sub, "plaats": "club", "locatie": plek, "wanneer": "nu",
+                                      "tekst": tekst, "contact": {"anon": True}}).status_code == 200
+    return mid
+
+
+def test_elke_weg_naar_de_meldkamer_komt_op_de_lijst(opzet):
+    """Boaz 15-12-2026: "als iemand een onveilige situatie doorstuurt, moet dat ook op de lijst komen"."""
+    pid, mk = _project(opzet), opzet["mk"]
+    k = uuid.uuid4().hex[:6]
+    # 1. Via de portofoon binnen, de meldkamer registreert: Minerva heeft geen eigen categorie
+    #    voor onveilig, en toch kan het (vroeger kon dat niet, dus kwam hij nooit op de lijst).
+    soorten = {c["sleutel"]: c for c in mk.get(f"/api/sak/dashboard/{pid}").json()["categorieen"]}
+    assert soorten["p-Onveilige situatie"]["type"] == "Onveilige situatie"
+    porto = str(uuid.uuid4())
+    assert mk.post("/api/sak/registraties", json={"id": porto, "project": pid, "categorie": "p-Onveilige situatie",
+                                                  "locatie": f"Kelder {k}", "tekst": "kabel over de trap", "kanaal": "portofoon"}).status_code == 200
+    # 2. Een bezoeker kiest "Iets anders"; de centralist ziet dat het een onveilige situatie is.
+    anders = _publiek("Iets anders", f"losse tegel {k}", f"Tuin {k}", f"10.7.{k[:2]}.1")
+    d = mk.post(f"/api/sak/meldingen/{anders}/soort", json={"categorie": "p-Onveilige situatie"}).json()
+    assert d["type"] == "Onveilige situatie"
+    log = [l for l in d["logboek"] if l["actie"] == "soort"][-1]["details"]
+    assert (log["type_van"], log["type_naar"]) == ("Overig", "Onveilige situatie")
+    # 3. Bij een melding van een andere soort gevoegd: blijft zelf op de lijst.
+    los = _publiek("Onveilige situatie", f"glas {k}", f"Bar {k}", f"10.7.{k[:2]}.2")
+    assert mk.post(f"/api/sak/meldingen/{los}/samenvoegen", json={"bij": opzet["mid"]}).status_code == 200
+    # 4. Twee keer dezelfde onveilige situatie samengevoegd: één keer op de lijst, met de tweede erbij geteld.
+    a = _publiek("Onveilige situatie", f"nooduitgang {k}", f"Trap {k}", f"10.7.{k[:2]}.3")
+    b = _publiek("Onveilige situatie", f"nooduitgang weer {k}", f"Trap {k}", f"10.7.{k[:2]}.4")
+    mk.post(f"/api/sak/meldingen/{b}/samenvoegen", json={"bij": a})
+
+    s = {x["id"]: x for x in mk.get(f"/api/sak/onveilig/{pid}").json()["situaties"]}
+    assert {porto, anders, los, a} <= set(s) and b not in s
+    assert s[porto]["gezienDoor"] == "Beveiliging (portofoon)"
+    assert s[anders]["gezienDoor"] == "Bezoeker (meldpagina)"
+    assert s[a]["vakerGemeld"] == 1 and s[a]["dezePlek"]["hier"] == 1
+    # De soort terugzetten haalt hem ook weer van de lijst.
+    mk.post(f"/api/sak/meldingen/{anders}/soort", json={"categorie": "p-Iets anders"})
+    assert anders not in {x["id"] for x in mk.get(f"/api/sak/onveilig/{pid}").json()["situaties"]}
+
+
+def test_personeel_meldt_een_onveilige_situatie_en_vinkt_hem_af(opzet, app_schoon):
+    from test_opdrachten import personeelslid
+    pid, mk, jan = _project(opzet), opzet["mk"], opzet["jan"]
+    schoonmaak, _ = personeelslid(app_schoon, "Ria Schoonmaak", "Schoonmaak", "Toiletten")
+    politie, _ = personeelslid(app_schoon, "Agent Bakker", "Politie", "")
+    k = uuid.uuid4().hex[:6]
+    mid = str(uuid.uuid4())
+    body = {"id": mid, "locatie": f"Trap {k}", "tekst": "kratten voor de nooduitgang", "fotos": [FOTO]}
+    assert jan.post("/api/mobiel/onveilig", json={**body, "locatie": " "}).status_code == 422
+    assert jan.post("/api/mobiel/onveilig", json={**body, "tekst": "", "fotos": []}).status_code == 422
+    r = jan.post("/api/mobiel/onveilig", json=body).json()
+    assert jan.post("/api/mobiel/onveilig", json=body).json()["nummer"] == r["nummer"]     # slecht bereik: één melding
+
+    # De meldkamer krijgt hem binnen als gewone melding, en hij staat op de lijst.
+    d = mk.get(f"/api/sak/meldingen/{mid}").json()
+    assert (d["type"], d["status"], d["prioriteit"], d["bron"]) == ("Onveilige situatie", "Nieuw", "P2", "medewerker")
+    s = next(x for x in mk.get(f"/api/sak/onveilig/{pid}").json()["situaties"] if x["id"] == mid)
+    assert s["gezienDoor"] == "Beveiliging (app)" and s["omschrijving"] == "kratten voor de nooduitgang"
+
+    # Op de telefoon: wie mag, ziet de open situaties (zonder melder of contact), met foto.
+    for wie in (jan, schoonmaak):
+        lijst = wie.get("/api/mobiel/onveilig").json()["situaties"]
+        mijn = next(x for x in lijst if x["id"] == mid)
+        assert mijn["omschrijving"] == "kratten voor de nooduitgang" and "contact" not in str(lijst)
+        assert wie.get(mijn["fotos"][0]).headers["content-type"] == "image/jpeg"
+    assert politie.get("/api/mobiel/onveilig").status_code == 403
+    assert politie.post("/api/mobiel/onveilig", json={**body, "id": str(uuid.uuid4())}).status_code == 403
+
+    # Afvinken: weg uit de open lijst, opgelost in de meldkamer, met wie het deed.
+    na = schoonmaak.post(f"/api/mobiel/onveilig/{mid}/opgelost", json={}).json()
+    assert mid not in {x["id"] for x in na["situaties"]}
+    assert schoonmaak.post(f"/api/mobiel/onveilig/{mid}/opgelost", json={}).status_code == 200   # twee keer tikken
+    assert jan.post(f"/api/mobiel/onveilig/{mid}/opgelost", json={}).status_code == 409          # al gedaan door Ria
+    d = mk.get(f"/api/sak/meldingen/{mid}").json()
+    assert d["status"] == "Opgelost" and d["opgelost"]["naam"] == "Ria Schoonmaak"
+    # Een andere melding afvinken via deze weg kan niet.
+    assert jan.post(f"/api/mobiel/onveilig/{opzet['mid']}/opgelost", json={}).status_code == 404

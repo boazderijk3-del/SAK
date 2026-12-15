@@ -160,7 +160,7 @@ def dashboard(pid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
                 "overig": sum(n for k, n in per.items() if k is not None and k not in {c["sleutel"] for c in cats}),
                 "samengevoegd": samengevoegd,
             },
-            "categorieen": p["categorieen"],
+            "categorieen": soorten.registreerbaar(p["categorieen"]),
             "plekken": p["plekken"] or [],
             "serverTijd": nu.isoformat(),
         }
@@ -180,7 +180,7 @@ class Registratie(BaseModel):
 
 def registreer(con, body: Registratie, g: dict) -> uuid.UUID:
     p = _project(con, body.project)
-    cat = next((c for c in p["categorieen"] if c["sleutel"] == body.categorie), None)
+    cat = next((c for c in soorten.registreerbaar(p["categorieen"]) if c["sleutel"] == body.categorie), None)
     if cat is None:
         raise HTTPException(422, {"fout": "Onbekende categorie voor deze opdrachtgever."})
     if body.kanaal and body.kanaal not in soorten.HANDMATIG:
