@@ -152,12 +152,18 @@ organisatie, schoonmaak of dat soort groepen en medewerkers"*. Code:
 
 WhatsApp laat je iemand die de laatste 24 uur niets stuurde alleen bereiken
 met een sjabloon dat Meta goedkeurde. Dat geldt dus voor elk nieuw gesprek en
-voor de meeste taken. SAK vraagt zijn eigen twee sjablonen aan:
+voor de meeste taken. SAK vraagt zijn eigen vier sjablonen aan:
 
-| naam | tekst | knoppen |
-|---|---|---|
-| `sak_bericht` | Bericht van de meldkamer: {{1}} … Je kunt hier gewoon antwoorden. | geen |
-| `sak_taak` | Nieuwe taak van de meldkamer: {{1}} / Plek: {{2}} … | Ik pak het op, Klaar, Lukt niet |
+| naam | tekst | knoppen | waarvoor |
+|---|---|---|---|
+| `sak_bericht` | Bericht van de meldkamer: {{1}} … Je kunt hier gewoon antwoorden. | geen | nieuw gesprek, elk ander bericht |
+| `sak_taak` | Nieuwe taak van de meldkamer: {{1}} / Plek: {{2}} … | Ik pak het op, Klaar, Lukt niet | taken |
+| `sak_info` | Informatie van de meldkamer: {{1}} … Vragen? Antwoord gewoon op dit bericht. | geen | Info (informatie doorgeven) |
+| `sak_status` | Update over je melding bij de beveiliging: {{1}} … Is er nog iets? Stuur gerust een bericht. | geen | statusupdates aan melders |
+
+Is `sak_info` of `sak_status` (nog) niet goedgekeurd, dan gaat het via
+`sak_bericht`. Meta weigert een sjabloon dat met een invulveld begint of
+eindigt; daarom staat er altijd tekst omheen.
 
 1. Op de Systeempagina bij Meta: **WhatsApp Business-account-id (WABA)**
    invullen (WhatsApp Manager → Accountoverzicht, of Business Settings →
@@ -170,6 +176,33 @@ voor de meeste taken. SAK vraagt zijn eigen twee sjablonen aan:
 Zonder goedgekeurd sjabloon weigert "Nieuw gesprek" met die uitleg, en staat
 een taak er wel, met "niet aangekomen" en de reden. Bij Twilio maak je het
 sjabloon zelf (Content SID); taken gaan daar als genummerd lijstje.
+
+### Op het feest: geen 112 (Boaz, 15-12-2026)
+
+Het nummer is alleen bemand als wij op het evenement zijn, dus wie het appt is
+op het feest. Daar loopt het via de beveiliging, niet via 112. Daarom:
+
+- **Ontvangstbevestiging**: zonder 112 ("Is het dringend? Zet erbij waar je
+  bent, dan komen we naar je toe."). Migratie 035 vervangt de oude
+  standaardtekst; een eigen tekst blijft staan.
+- **Niet bemand**: hangt het nummer aan geen evenement (Beheer → WhatsApp →
+  "geen"), dan leest niemand mee. Dan gaat er een antwoord mét 112 en het
+  algemene politienummer terug, hooguit één keer per 12 uur per nummer. Het
+  bericht zelf wordt niet bewaard (alleen een hash van het nummer, 12 uur).
+- **Vaste tekst "Buiten ons evenement"** in elk gesprek: met 112, alleen met
+  de hand, voor een melding van buiten.
+- 112 blijft op de publieke site, en op de meldpagina bij een melding op straat
+  (besluit 19).
+
+### Automatische antwoorden en Info
+
+- Beheer → WhatsApp → **Automatische antwoorden**: ontvangstbevestiging en
+  niet bemand (aan/uit en tekst), en de **statusupdates aan melders** per stap
+  (`{nr}` = meldingnummer; leeg of gelijk = de standaard). Die gelden ook voor
+  de chat op de meldpagina.
+- Meldkamer → Gesprekken → **Info**: één bericht aan personen en/of hele
+  groepen, zonder knoppen. Het komt in het gesprek met elke persoon, dus een
+  antwoord komt daar binnen. Per persoon zie je of het lukte.
 
 ## Klaar voor de volgende stap
 

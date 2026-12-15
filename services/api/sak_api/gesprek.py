@@ -47,6 +47,10 @@ SNEL = {
     "ingang": {"tekst": "Kun je naar de ingang komen? Daar staat iemand van de beveiliging voor je klaar.",
                "antwoorden": ["Ik kom eraan", "Dat lukt niet"]},
     "klaar": {"tekst": "Dank je. We hebben het afgehandeld. Is er nog iets, laat het weten."},
+    # Alleen met de hand: voor wie buiten het evenement zit (Boaz, 15-12-2026: 112 hoort
+    # bij meldingen van buiten, niet automatisch bij iedereen op het feest).
+    "buiten": {"tekst": "Dit is buiten ons evenement, daar kunnen wij niet heen. Bij direct gevaar: bel 112. "
+                        "Geen spoed? Bel de politie op 0900-8844."},
 }
 
 # Hoelang de melder na het afsluiten van de melding nog kan reageren.

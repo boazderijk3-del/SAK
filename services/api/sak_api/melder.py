@@ -28,6 +28,26 @@ TEKST = {
     "heropend": "We kijken opnieuw naar je melding {nr}.",
     "samengevoegd": "Je melding {nr} gaat over hetzelfde als een andere melding. We pakken ze samen op.",
 }
+# Waar elke tekst voor is (Beheer → WhatsApp → Automatische antwoorden).
+UITLEG = {
+    "vastgelegd": "Een WhatsApp-bericht is ingedeeld als melding",
+    "opgepakt": "De meldkamer pakt de melding op",
+    "onderweg": "Er is iemand naar de melding gestuurd",
+    "afgehandeld": "De melding is afgehandeld",
+    "afgewezen": "De melding is gesloten zonder actie",
+    "heropend": "De melding is heropend",
+    "samengevoegd": "De melding is bij een andere gevoegd",
+}
+
+
+def teksten(con) -> dict:
+    """De teksten zoals ze nu gaan: een eigen tekst uit Beheer, anders de standaard.
+    {nr} wordt het meldingnummer."""
+    r = con.execute("select status_teksten from sak.whatsapp where id = 1").fetchone()
+    eigen = (r or {}).get("status_teksten") or {}
+    return {k: (eigen.get(k) or "").strip() or v for k, v in TEKST.items()}
+
+
 # Logboek-actie -> wat de melder hoort.
 ACTIE = {
     "binnengekomen": "vastgelegd", "in_behandeling": "opgepakt", "opdracht.uitgezet": "onderweg",
@@ -90,13 +110,14 @@ def volg() -> int:
             if _hoeft_niet(con, r, wat):
                 continue
             gs = _gesprek(con, r["gesprek_id"], lock=True)
-            tekst = TEKST[wat].format(nr=f"M-{r['nummer']:04d}")
+            # replace, geen format: een eigen tekst met andere {} laat de volger niet vallen.
+            tekst = teksten(con)[wat].replace("{nr}", f"M-{r['nummer']:04d}")
             payload, status, fout = None, "verstuurd", None
             if gs["kanaal"] == "whatsapp":
                 if not whatsapp.aangesloten():
                     continue
                 try:
-                    payload, status = whatsapp.klaarzetten(con, gs, tekst), "wacht"
+                    payload, status = whatsapp.klaarzetten(con, gs, tekst, voorkeur=whatsapp.STATUS_SJABLOON), "wacht"
                 except HTTPException as e:    # buiten 24 uur en geen sjabloon: zichtbaar, niet stil
                     status, fout = "mislukt", str((e.detail or {}).get("fout", e.detail))[:300]
             bid = uuid.uuid4()

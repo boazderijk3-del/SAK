@@ -305,6 +305,15 @@ SJABLONEN = [
      "components": [{"type": "BODY", "text": "Nieuwe taak van de meldkamer: {{1}}\nPlek: {{2}}\n\nTik hieronder wat je doet.",
                      "example": {"body_text": [["Toiletten hal 2 schoonmaken", "Hal 2, achter de bar"]]}},
                     {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": n} for _, n in KNOPPEN]}]},
+    # Meta weigert een sjabloon dat met een invulveld begint of eindigt: er staat altijd tekst omheen.
+    {"name": whatsapp.INFO_SJABLOON, "category": "UTILITY",
+     "uitleg": "Informatie doorgeven aan contacten en groepen (Informatie in de meldkamer).",
+     "components": [{"type": "BODY", "text": "Informatie van de meldkamer:\n\n{{1}}\n\nVragen? Antwoord gewoon op dit bericht.",
+                     "example": {"body_text": [["De nooduitgang bij hal 2 is dicht. Stuur mensen via de hoofdingang."]]}}]},
+    {"name": whatsapp.STATUS_SJABLOON, "category": "UTILITY",
+     "uitleg": "Statusupdate aan een melder die de laatste 24 uur niets stuurde.",
+     "components": [{"type": "BODY", "text": "Update over je melding bij de beveiliging:\n\n{{1}}\n\nIs er nog iets? Stuur gerust een bericht.",
+                     "example": {"body_text": [["Je melding M-0012 is afgehandeld. Dank je wel voor het melden."]]}}]},
 ]
 
 
@@ -429,6 +438,52 @@ def bevestiging(body: Bevestiging, request: Request, g: dict = Depends(_beheerde
                     " bevestiging_tekst = excluded.bevestiging_tekst, door = excluded.door, gewijzigd = now()",
                     (body.aan, tekst, g["id"]))
         _audit(con, g["id"], "whatsapp.bevestiging", _ip(request), aan=body.aan)
+        return whatsapp.stand(con)
+
+
+class Onbemand(BaseModel):
+    aan: bool
+    tekst: str = Field(min_length=1, max_length=1000)
+
+
+@router.put("/api/sak/whatsapp/onbemand")
+def onbemand(body: Onbemand, request: Request, g: dict = Depends(_beheerder())):
+    """Het antwoord als het nummer aan geen evenement hangt (dan is er niemand)."""
+    tekst = body.tekst.strip()
+    if not tekst:
+        raise HTTPException(422, {"fout": "Schrijf de tekst voor als er niemand is."})
+    with pool().connection() as con:
+        con.execute("insert into sak.whatsapp (id, onbemand, onbemand_tekst, door) values (1, %s, %s, %s)"
+                    " on conflict (id) do update set onbemand = excluded.onbemand,"
+                    " onbemand_tekst = excluded.onbemand_tekst, door = excluded.door, gewijzigd = now()",
+                    (body.aan, tekst, g["id"]))
+        _audit(con, g["id"], "whatsapp.onbemand", _ip(request), aan=body.aan)
+        return whatsapp.stand(con)
+
+
+class StatusTeksten(BaseModel):
+    teksten: dict[str, str] = Field(max_length=20)
+
+
+@router.put("/api/sak/whatsapp/statusteksten")
+def statusteksten(body: StatusTeksten, request: Request, g: dict = Depends(_beheerder())):
+    """Eigen teksten voor de statusupdates aan melders. Leeg of gelijk aan de
+    standaard = de standaard (zo verandert een latere verbetering mee)."""
+    from . import melder
+    eigen = {}
+    for k, v in body.teksten.items():
+        if k not in melder.TEKST:
+            raise HTTPException(422, {"fout": f"Onbekende stap: {k}."})
+        v = v.strip()
+        if len(v) > 1000:
+            raise HTTPException(422, {"fout": "Een tekst mag hooguit 1000 tekens zijn."})
+        if v and v != melder.TEKST[k]:
+            eigen[k] = v
+    with pool().connection() as con:
+        con.execute("insert into sak.whatsapp (id, status_teksten, door) values (1, %s, %s)"
+                    " on conflict (id) do update set status_teksten = excluded.status_teksten, door = excluded.door,"
+                    " gewijzigd = now()", (json.dumps(eigen), g["id"]))
+        _audit(con, g["id"], "whatsapp.statusteksten", _ip(request), eigen=sorted(eigen))
         return whatsapp.stand(con)
 
 
@@ -692,6 +747,54 @@ def taak_intrekken(tid: uuid.UUID, request: Request, g: dict = Depends(sak_gebru
             automatisch(con, gs, f"Taak \"{t['titel']}\" is ingetrokken door de meldkamer. Je hoeft er niets meer mee.",
                         "taak.ingetrokken", door=g["id"])
         return {"taken": taken_bij(con, t["melding_id"])}
+
+
+# ---------------------------------------------------------------- informatie doorgeven (meldkamer)
+
+class Informatie(BaseModel):
+    id: uuid.UUID                             # opnieuw versturen = één keer
+    project: uuid.UUID
+    tekst: str = Field(min_length=1, max_length=1000)
+    contacten: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+    groepen: list[str] = Field(default_factory=list, max_length=12)
+
+
+@router.post("/api/sak/whatsapp/informatie")
+def informatie(body: Informatie, request: Request, g: dict = Depends(sak_gebruiker)):
+    """Informatie doorgeven (Boaz, 15-12-2026): één bericht aan personen en/of hele
+    groepen, zonder knoppen. Elk bericht komt in het gesprek met die persoon, dus
+    een antwoord komt daar binnen. Buiten 24 uur via het sjabloon sak_info."""
+    _mag_project(g, body.project)
+    tekst = body.tekst.strip()
+    if not tekst:
+        raise HTTPException(422, {"fout": "Schrijf eerst wat je wilt doorgeven."})
+    if not whatsapp.aangesloten():
+        raise HTTPException(503, {"fout": "WhatsApp is nog niet aangesloten. Zie Beheer → WhatsApp."})
+    from .gesprek import _sein
+    with pool().connection() as con:
+        wie = _ontvangers(con, body.project, list(body.contacten), list(body.groepen))
+        if not wie:
+            raise HTTPException(422, {"fout": "Kies wie het krijgt: personen of een groep met contacten."})
+        uit = []
+        for c in wie:
+            bid = uuid.uuid5(body.id, str(c["id"]))
+            al = con.execute("select status, fout from sak.gesprek_bericht where id = %s", (bid,)).fetchone()
+            if al is None:
+                gs = _gesprek_met(con, body.project, c["telefoon"], c["naam"], c["id"], "personeel")
+                payload, status, fout = None, "wacht", None
+                try:
+                    payload = whatsapp.klaarzetten(con, gs, tekst, voorkeur=whatsapp.INFO_SJABLOON)
+                except HTTPException as e:
+                    status, fout = "mislukt", str((e.detail or {}).get("fout", e.detail))[:300]
+                con.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, door, tekst, snelknop, status, payload, fout)"
+                            " values (%s, %s, 'uit', %s, %s, 'info', %s, %s, %s)",
+                            (bid, gs["id"], g["id"], tekst, status, json.dumps(payload) if payload else None, fout))
+                _sein(con, gs)
+                al = {"status": status, "fout": fout}
+            uit.append({"naam": c["naam"], "groepNaam": groep_naam(c["groep"]), "status": al["status"], "fout": al["fout"]})
+        _audit(con, g["id"], "whatsapp.informatie", _ip(request), project=str(body.project), aantal=len(wie),
+               groepen=list(body.groepen))
+        return {"ontvangers": uit, "mislukt": sum(1 for x in uit if x["status"] == "mislukt")}
 
 
 # ---------------------------------------------------------------- personeel: zelf aanzetten in de app

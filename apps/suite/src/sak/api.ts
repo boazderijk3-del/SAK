@@ -379,7 +379,11 @@ export type Snelknop = { sleutel: string; tekst: string; antwoorden?: string[] }
 export type WhatsappStand = {
   aangesloten: boolean; aanbieder?: 'meta' | 'twilio'; sjabloon: boolean; project: { id: string; naam: string } | null;
   bevestiging?: boolean; bevestigingTekst?: string;
+  onbemand?: boolean; onbemandTekst?: string;
+  statusTeksten?: Record<string, string>; statusStandaard?: Record<string, string>; statusUitleg?: Record<string, string>;
 };
+
+export type InformatieUit = { ontvangers: { naam: string; groepNaam: string; status: string; fout: string | null }[]; mislukt: number };
 export const gesprekApi = {
   lijst: (project: string | null) =>
     vraag<{ gesprekken: Gesprek[]; snel: Snelknop[]; whatsapp: WhatsappStand }>(`/api/sak/gesprekken${project ? `?project=${project}` : ''}`),
@@ -406,6 +410,12 @@ export const gesprekApi = {
   taakUitzetten: (body: { id: string; project: string; titel: string; locatie: string; melding?: string; contacten: string[]; groepen: string[] }) =>
     vraag<{ taken: WhatsappTaak[]; meldingId: string }>('/api/sak/whatsapp/taken', { method: 'POST', body: JSON.stringify(body) }),
   taakIntrekken: (id: string) => vraag<{ taken: WhatsappTaak[] }>(`/api/sak/whatsapp/taken/${id}/intrekken`, { method: 'POST' }),
+  onbemand: (aan: boolean, tekst: string) =>
+    vraag<WhatsappStand>('/api/sak/whatsapp/onbemand', { method: 'PUT', body: JSON.stringify({ aan, tekst }) }),
+  statusTeksten: (teksten: Record<string, string>) =>
+    vraag<WhatsappStand>('/api/sak/whatsapp/statusteksten', { method: 'PUT', body: JSON.stringify({ teksten }) }),
+  informatie: (body: { id: string; project: string; tekst: string; contacten: string[]; groepen: string[] }) =>
+    vraag<InformatieUit>('/api/sak/whatsapp/informatie', { method: 'POST', body: JSON.stringify(body) }),
   sjablonen: () => vraag<WhatsappSjablonen>('/api/sak/whatsapp/sjablonen'),
   sjablonenVernieuwen: () => vraag<WhatsappSjablonen>('/api/sak/whatsapp/sjablonen/vernieuwen', { method: 'POST' }),
   sjablonenAanvragen: () => vraag<WhatsappSjablonen>('/api/sak/whatsapp/sjablonen/aanvragen', { method: 'POST' }),
