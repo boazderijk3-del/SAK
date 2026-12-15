@@ -204,3 +204,116 @@ def test_verbinding_testen_met_de_ingevulde_sleutels(sys, monkeypatch):
         assert g[0]["actie"] == "systeem.getest" and g[0]["ok"] is True and g[0]["door"] == "Boaz Beheer"
     finally:
         srv.shutdown()
+
+
+# ---------------------------------------------------------------- AI-agent (Boaz 15-12-2026)
+
+class _NepAI(BaseHTTPRequestHandler):
+    """Een server in de OpenAI-vorm: geeft altijd hetzelfde voorstel en onthoudt wat er binnenkwam."""
+    gezien: list = []
+
+    def do_POST(self):
+        lijf = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        _NepAI.gezien.append({"pad": self.path, "lijf": lijf, "sleutel": self.headers.get("Authorization")})
+        props = lijf["response_format"]["json_schema"]["schema"]["properties"]
+        soort = "Onwel" if "Onwel" in props["soort"]["enum"] else props["soort"]["enum"][0]
+        plek = "Bar" if "Bar" in props["plek"]["enum"] else "onbekend"
+        antwoord = {"indeling": "melding", "soort": soort, "plek": plek, "plek_detail": "", "prioriteit": "P1",
+                    "samenvatting": "Flauwgevallen bij de bar", "ontbreekt": [], "vervolgvraag": "", "dubbel": "geen",
+                    "dubbel_reden": "", "citaten": {"soort": "flauwgevallen", "plek": "bij de bar", "prioriteit": ""}}
+        uit = json.dumps({"choices": [{"message": {"content": json.dumps(antwoord)}, "finish_reason": "stop"}],
+                          "usage": {"prompt_tokens": 900, "completion_tokens": 120}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(uit)))
+        self.end_headers()
+        self.wfile.write(uit)
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture
+def nep_ai():
+    s = HTTPServer(("127.0.0.1", 0), _NepAI)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    _NepAI.gezien = []
+    yield f"http://127.0.0.1:{s.server_port}/v1"
+    s.shutdown()
+
+
+def _zet(c, naam, waarde):
+    r = c.put(f"/api/sak/systeem/{naam}", json={"waarde": waarde})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_ai_agent_staat_op_de_systeempagina_met_een_sleutel_per_aanbieder(sys):
+    o = sys["c"].get("/api/sak/systeem").json()
+    ai = next(d for d in o["diensten"] if d["id"] == "ai")
+    assert ai["test"] and ai["compleet"] is False
+    namen = {v["naam"] for v in ai["velden"]}
+    assert {"AI_AANBIEDER", "AI_MODEL", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY",
+            "AI_EIGEN_SLEUTEL", "AI_EIGEN_ADRES"} <= namen
+    assert _veld(o, "AI_AANBIEDER")["keuzes"] == ["anthropic", "openai", "mistral", "google", "eigen"]
+    assert _veld(o, "MISTRAL_API_KEY")["geheim"] and not _veld(o, "AI_MODEL")["geheim"]
+    assert "EU" in ai["uitleg"]
+
+
+def test_ai_agent_testen_vraagt_een_voorstel_voor_een_oefenbericht(sys, nep_ai):
+    c = sys["c"]
+    r = c.post("/api/sak/systeem/test/ai").json()
+    assert r["ok"] is False and "aanbieder" in r["bericht"]
+    c.post("/api/sak/systeem/ontgrendel", json={"code": sys["totp"].now()})
+    assert c.put("/api/sak/systeem/AI_AANBIEDER", json={"waarde": "chatgpt"}).status_code == 422
+    assert c.put("/api/sak/systeem/AI_EIGEN_ADRES", json={"waarde": "ftp://x"}).status_code == 422
+    _zet(c, "AI_AANBIEDER", "eigen")
+    _zet(c, "AI_MODEL", "testmodel")
+    _zet(c, "AI_EIGEN_ADRES", nep_ai)
+    _zet(c, "AI_EIGEN_SLEUTEL", "geheim-van-de-eigen-server-1234")
+    r = c.post("/api/sak/systeem/test/ai").json()
+    assert r["ok"] is True, r
+    assert "testmodel" in r["bericht"] and "Iemand is onwel" in r["bericht"] and "Bar" in r["bericht"] and "P1" in r["bericht"]
+    g = _NepAI.gezien[-1]
+    assert g["pad"] == "/v1/chat/completions" and g["sleutel"] == "Bearer geheim-van-de-eigen-server-1234"
+    assert g["lijf"]["response_format"]["json_schema"]["strict"] is True
+    assert "OEFENING" in g["lijf"]["messages"][1]["content"]
+    assert next(d for d in c.get("/api/sak/systeem").json()["diensten"] if d["id"] == "ai")["compleet"] is True
+
+
+def test_stille_test_op_de_server_alleen_ontgrendeld_en_een_tegelijk(sys, nep_ai):
+    import time
+    from sak_api import ai_beheer
+    c = sys["c"]
+    assert c.post("/api/sak/systeem/ai/proef").status_code == 403          # eerst de code
+    c.post("/api/sak/systeem/ontgrendel", json={"code": sys["totp"].now()})
+    r = c.post("/api/sak/systeem/ai/proef")
+    assert r.status_code == 409 and "aanbieder" in r.json()["detail"]["fout"]
+    _zet(c, "AI_AANBIEDER", "eigen")
+    _zet(c, "AI_MODEL", "testmodel")
+    _zet(c, "AI_EIGEN_ADRES", nep_ai)
+    r = c.post("/api/sak/systeem/ai/proef")
+    assert r.status_code == 200 and r.json()["stand"] == "bezig" and r.json()["modellen_bezig"] == ["eigen: testmodel"]
+    for _ in range(200):
+        s = c.get("/api/sak/systeem/ai/proef").json()
+        if s["stand"] != "bezig":
+            break
+        time.sleep(0.05)
+    assert s["stand"] == "klaar", s
+    m = s["modellen"][0]
+    assert m["model"] == "eigen: testmodel" and m["berichten"] == 101 and m["geen_voorstel"] == 0
+    assert m["alles_goed"] < 101 and m["poort"] is False      # altijd hetzelfde antwoord: zakt, zoals het hoort
+    assert "Keuze volgens de regel" in s["verslag"] and s["keuze"] == "eigen: testmodel"
+    assert len(_NepAI.gezien) == 101
+    with psycopg.connect(os.environ["DATABASE_URL"]) as con:
+        acties = [r[0] for r in con.execute("select actie from audit.log where actie like 'systeem.ai_proef%%' order by id")]
+    assert acties[-2:] == ["systeem.ai_proef_gestart", "systeem.ai_proef"]
+    # Een tweede tegelijk kan niet.
+    ai_beheer._stand["stand"] = "bezig"
+    try:
+        assert c.post("/api/sak/systeem/ai/proef").status_code == 409
+    finally:
+        ai_beheer._stand["stand"] = "klaar"
+    # Niet-beheerders zien niets.
+    c2, _ = _inloggen(sys["app"], {"sak": "centralist"})
+    assert c2.get("/api/sak/systeem/ai/proef").status_code == 403

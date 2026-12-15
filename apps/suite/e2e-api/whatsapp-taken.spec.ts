@@ -86,7 +86,7 @@ test('whatsapp · sjablonen, contact, taak aan schoonmaak afvinken, gesprek star
 with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgemeld = now() where afgemeld is null")`);
 
   // Beheer: de SAK-sjablonen aanvragen bij Meta; Meta keurt goed; stand vernieuwen.
-  await page.reload();
+  await page.goto(`/sak/beheer?project=${pid}&tab=koppelingen`);
   const wa = page.getByRole('region', { name: 'WhatsApp' }).or(page.locator('section[aria-label="WhatsApp"]'));
   const sj = wa.getByRole('group', { name: 'Sjablonen' });
   await expect(sj.locator('[data-sjabloon="sak_taak"]')).toContainText('nog niet aangevraagd');
@@ -209,7 +209,7 @@ test('whatsapp · automatische antwoorden zonder 112, informatie aan een groep',
   await page.request.put('/api/sak/whatsapp', { data: { project: pid } });
   sjablonen.sak_bericht = 'APPROVED'; sjablonen.sak_taak = 'APPROVED'; sjablonen.sak_info = 'APPROVED'; sjablonen.sak_status = 'APPROVED';
   await page.request.post('/api/sak/whatsapp/sjablonen/vernieuwen');
-  await page.reload();
+  await page.goto(`/sak/beheer?project=${pid}&tab=koppelingen`);
 
   const wa = page.locator('section[aria-label="WhatsApp"]');
   const auto = wa.getByRole('group', { name: 'Automatische antwoorden' });
@@ -269,7 +269,7 @@ test('whatsapp · inzetverzoek aan extern met eigen knoppen, gesprek starten met
   await page.request.put('/api/sak/whatsapp', { data: { project: pid } });
   for (const n of ['sak_bericht', 'sak_taak', 'sak_gesprek', 'sak_inzet', 'sak_dienst', 'sak_info', 'sak_status']) sjablonen[n] = 'APPROVED';
   await page.request.post('/api/sak/whatsapp/sjablonen/vernieuwen');
-  await page.reload();
+  await page.goto(`/sak/beheer?project=${pid}&tab=koppelingen`);
   const sj = page.locator('section[aria-label="WhatsApp"]').getByRole('group', { name: 'Sjablonen' });
   for (const n of ['sak_gesprek', 'sak_inzet', 'sak_dienst']) await expect(sj.locator(`[data-sjabloon="${n}"]`)).toContainText('goedgekeurd');
   await sj.scrollIntoViewIfNeeded();

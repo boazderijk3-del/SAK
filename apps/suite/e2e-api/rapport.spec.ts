@@ -23,7 +23,7 @@ test('gegevens aanpassen, groepen samenvoegen, overdragen en het rapport', async
 
   // ---- evenementgegevens
   // Invoeren in Beheer, het dashboard toont het alleen.
-  await page.goto(`/sak/beheer?project=${pid}`);
+  await page.goto(`/sak/beheer?project=${pid}&tab=evenement`);
   const inv = page.getByRole('region', { name: 'Evenementgegevens' });
   await inv.getByLabel('Datum').fill('2027-02-11');
   await inv.getByLabel('Tot en met').fill('2027-02-14');

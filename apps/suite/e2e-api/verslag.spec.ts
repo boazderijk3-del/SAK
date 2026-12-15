@@ -37,7 +37,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   // ---- dienst openen (een eventueel open dienst van een eerdere run eerst dicht)
   const st = await (await page.request.get(`/api/sak/beheer/${pid}/diensten`)).json();
   if (st.open) await page.request.post(`/api/sak/diensten/${st.open.id}/sluiten`, { data: { openLaten: true, reden: 'vorige test' } });
-  await page.goto(`/sak/beheer?project=${pid}`);
+  await page.goto(`/sak/beheer?project=${pid}&tab=diensten`);
   const diensten = page.getByRole('region', { name: 'Diensten' });
   await diensten.getByLabel('Naam van de dienst').fill(`Vrijdagavond ${k}`);
   await diensten.getByRole('button', { name: 'Dienst openen' }).click();
@@ -134,7 +134,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   expect(reg.opgehaald.door).toContain('Bas Bar');
 
   // ---- dienst sluiten: het rapport ligt vast
-  await page.goto(`/sak/beheer?project=${pid}`);
+  await page.goto(`/sak/beheer?project=${pid}&tab=diensten`);
   await diensten.getByRole('button', { name: 'Dienst sluiten' }).click();
   // Einde dienst (audit punt 5): eerst langslopen; wat open blijft, met een reden.
   const langs = diensten.getByRole('region', { name: 'Langslopen' });
