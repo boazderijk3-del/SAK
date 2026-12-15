@@ -66,6 +66,7 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | ik haalde een "overbodige" namespace uit een SVG met sed | `xmlns:c2pa` weggehaald uit het lichte SAK-schild, maar verderop in het bestand staat `<c2pa:manifest>`: ongeldige XML, dus een kapot plaatje op de voorpagina. Gezien op de schermafdruk. Nu het origineel ongewijzigd, en de voorpagina-test controleert `naturalWidth` van het logo |
 | ik nam aan dat alleen `goto('/')` op de oude doorsturing van "/" naar Inloggen leunde | ik zocht letterlijk naar `goto('/')`; de e2e-helper `inloggen(page, a, '/')` doet hetzelfde via een parameter. Na de voorpagina (PR 38) faalden tien e2e-specs tegen de echte API, die ik niet had gedraaid (geen Postgres hier). Een andere draad zag het. Nu gaat de helper bij '/' naar /inloggen; bij een gedragswijziging zoek ik ook naar helpers die de route als argument krijgen, en draai ik de e2e tegen de API |
 | ik nam aan dat alle tests al de nieuwe Afsluiten-knop gebruikten | PR 20 kwam tegelijk met de werkstroom binnen en zocht nog `Afsluiten: opgelost`; na beide merges was `shift-gesprek.spec` rood, en `Melding gedaan` viel weg achter "Hele tijdlijn". Gemeld door een andere draad. Na een merge van main: de e2e opnieuw draaien, niet alleen de eigen specs |
+| ik nam aan dat de stille test altijd drie modellen vergelijkt | met één model (eigen adres) zei de uitleg "duidelijk vaker dan elk goedkoper model": een vergelijking die nooit gemaakt was. Gezien op de schermafdruk van Systeem. Nu zegt de uitleg "enige model" of "ook het goedkoopste"; `test_tekentoets_en_keuze…` |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -115,6 +116,7 @@ docs/opslag.md         waar bestanden heen gaan, en de val met het bewaarslot
 docs/native.md         waarom native, en wat er zonder Apple-account kan
 docs/beslissingen.md   wat besloten is en wat bewust OPEN staat
 apps/website           publieke website (missie, meldkaart, contact), zie docs/website.md
+apps/suite/src/handboek  handboek (markdown) + rondleiding op de telefoon; verandert een scherm, werk dan de tekst bij
 ```
 
 Staat een beslissing op **OPEN**, bouw dan niets dat die keuze vastlegt — zet

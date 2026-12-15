@@ -51,7 +51,7 @@ const BRON: Record<Bron, { tekst: string; kleur: string }> = {
   onleesbaar: { tekst: 'Niet te lezen', kleur: ROOD },
 };
 const ACTIE: Record<string, string> = {
-  'systeem.sleutel_gezet': 'vulde in', 'systeem.sleutel_gewist': 'wiste', 'systeem.getest': 'testte',
+  'systeem.sleutel_gezet': 'vulde in', 'systeem.sleutel_gewist': 'wiste', 'systeem.getest': 'testte', 'systeem.ai_proef_gestart': 'startte de stille test van de AI', 'systeem.ai_proef': 'kreeg de uitslag van de stille test van de AI',
   'systeem.ontgrendeld': 'ontgrendelde wijzigen', 'systeem.code_fout': 'gaf een foute code',
 };
 const t = (iso: string) => new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -249,9 +249,12 @@ export function Systeem() {
                       <button style={knop()} disabled={tr === 'bezig'} onClick={() => doeTest(d)}>{ms('network_check', 16)} Test de verbinding</button>
                       {tr === 'bezig' && <span style={klein}>Vragen aan {d.naam.split(' ')[0]}…</span>}
                       {tr && tr !== 'bezig' && <span role="status" data-test={tr.ok ? 'ok' : 'fout'} style={{ fontSize: 13, color: tr.ok ? GROEN : ROOD }}>{tr.bericht}</span>}
-                      {!tr && <span style={klein}>Vraagt {d.naam.split(' ')[0]} of de sleutels kloppen. Verstuurt niets.</span>}
+                      {!tr && <span style={klein}>{d.id === 'ai'
+                        ? 'Vraagt het model één voorstel voor een vast oefenbericht. Verstuurt niets naar een melder.'
+                        : `Vraagt ${d.naam.split(' ')[0]} of de sleutels kloppen. Verstuurt niets.`}</span>}
                     </div>
                   )}
+                  {d.id === 'ai' && <AiProef open={open} opDicht={() => setTot(0)} />}
                 </section>
               );
             })}
@@ -286,6 +289,79 @@ export function Systeem() {
             </section>
           </aside>
         </main>
+      )}
+    </div>
+  );
+}
+
+
+// ---------------------------------------------------------------- stille test AI
+
+type ProefModel = {
+  model: string; berichten: number; meldingen: number; alles_goed: number; kern_goed: number; p1_gemist: number;
+  geen_voorstel: number; kosten_dollar: number; seconden_mediaan: number; poort: boolean;
+};
+type Proef = {
+  stand: 'leeg' | 'bezig' | 'klaar' | 'fout'; klaar?: number; totaal?: number; bezig_met?: string; fout?: string;
+  modellen?: ProefModel[]; keuze?: string; uitleg?: string; verslag?: string; eind?: number;
+};
+
+// De stille test draait op de server (de sleutel blijft daar). Kost een paar cent
+// tot een paar dollar bij de aanbieder, dus alleen ontgrendeld. Geen score: tellingen.
+function AiProef({ open, opDicht }: { open: boolean; opDicht: () => void }) {
+  const [p, setP] = useState<Proef | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [volledig, setVolledig] = useState(false);
+  const laad = useCallback(() => vraag<Proef>('/api/sak/systeem/ai/proef').then(x => { setP(x); setFout(null); })
+    .catch((e: ApiFout) => setFout(e.message)), []);
+  useEffect(() => { laad(); }, [laad]);
+  useEffect(() => {
+    if (p?.stand !== 'bezig') return;
+    const k = setInterval(laad, 2000);
+    return () => clearInterval(k);
+  }, [p?.stand, laad]);
+  async function start() {
+    setFout(null);
+    try { setP(await vraag<Proef>('/api/sak/systeem/ai/proef', { method: 'POST' })); }
+    catch (x) { if ((x as { ontgrendel?: boolean }).ontgrendel) opDicht(); setFout((x as ApiFout).message); }
+  }
+  const cel: CSSProperties = { padding: '4px 8px', borderBottom: '1px solid #232a31', textAlign: 'left', fontSize: 13, whiteSpace: 'nowrap' };
+  return (
+    <div data-ai-proef style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid #232a31', paddingTop: 9, minWidth: 0 }}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button style={knop()} disabled={!open || p?.stand === 'bezig'} onClick={start}>{ms('science', 16)} Stille test draaien</button>
+        <span style={klein}>
+          {open ? '101 oefenberichten op Claude Haiku, Sonnet en Opus (met een Anthropic-sleutel), plus het gekozen model als dat bij een andere aanbieder staat. Kost centen tot een paar dollar; er gaat niets naar een melder.'
+            : 'Ontgrendel eerst met de code uit je authenticator-app: de test kost geld bij de aanbieder.'}
+        </span>
+      </div>
+      {fout && <span role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</span>}
+      {p?.stand === 'leeg' && <span style={klein}>Nog geen stille test gedraaid sinds de laatste herstart van de server.</span>}
+      {p?.stand === 'bezig' && <span role="status" style={{ fontSize: 13, color: GOUD }}>Bezig: {p.klaar ?? 0} van {p.totaal} voorstellen{p.bezig_met ? ` (${p.bezig_met})` : ''}…</span>}
+      {p?.stand === 'fout' && <span role="alert" style={{ fontSize: 13, color: ROOD }}>De test is gestopt: {p.fout}</span>}
+      {p?.stand === 'klaar' && p.modellen && (
+        <>
+          <div style={{ overflowX: 'auto', minWidth: 0 }}>
+            <table style={{ borderCollapse: 'collapse', minWidth: '100%' }}>
+              <thead><tr>{['Model', 'Alles goed', 'Soort + plek goed', 'P1 gemist', 'Geen voorstel', 'Kosten', 'Poort'].map(h => <th key={h} style={{ ...cel, color: '#8a949e', fontWeight: 600 }}>{h}</th>)}</tr></thead>
+              <tbody>{p.modellen.map(m => (
+                <tr key={m.model} data-model={m.model}>
+                  <td style={{ ...cel, fontFamily: "'JetBrains Mono', monospace" }}>{m.model}</td>
+                  <td style={cel}>{m.alles_goed} / {m.berichten}</td>
+                  <td style={cel}>{m.kern_goed} / {m.meldingen}</td>
+                  <td style={{ ...cel, color: m.p1_gemist ? ROOD : undefined }}>{m.p1_gemist}</td>
+                  <td style={{ ...cel, color: m.geen_voorstel ? GOUD : undefined }}>{m.geen_voorstel}</td>
+                  <td style={cel}>${m.kosten_dollar.toFixed(2)}</td>
+                  <td style={{ ...cel, color: m.poort ? GROEN : GOUD }}>{m.poort ? 'gehaald' : 'niet gehaald'}</td>
+                </tr>))}
+              </tbody>
+            </table>
+          </div>
+          <span style={{ fontSize: 13 }}><b>Keuze volgens de regel:</b> {p.keuze}. <span style={klein}>{p.uitleg}</span></span>
+          <span style={klein}>Poort: soort en plek goed in 9 van de 10 meldingen, en geen P1 gemist. Een duurder model wint alleen bij minstens 5 per 100 meer goed én een tekentoets onder 0,05.</span>
+          <button style={{ ...knop(), alignSelf: 'flex-start' }} onClick={() => setVolledig(v => !v)}>{volledig ? 'Verberg' : 'Toon'} het volledige verslag</button>
+          {volledig && <pre style={{ margin: 0, maxHeight: 420, overflow: 'auto', fontSize: 12, background: '#0a0c0e', border: '1px solid #232a31', padding: 10, whiteSpace: 'pre-wrap' }}>{p.verslag}</pre>}
+        </>
       )}
     </div>
   );

@@ -1,4 +1,0 @@
--r requirements.txt
-# Alleen voor de stille test van het AI-voorstel (sak_api/ai_proef.py).
-# De live server installeert dit niet; dat gebeurt pas als het voorstel live gaat.
-anthropic==2.20.0

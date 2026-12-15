@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, sineRegno } from './helpers';
+import { beheerTab, inloggen, maakAccount, sineRegno } from './helpers';
 
 // Roepnamen (Boaz, 15-12-2026): Beheer wijst ze toe, de beveiliger ziet de zijne bovenaan de app.
 
@@ -12,6 +12,7 @@ test('roepnaam toewijzen in Beheer en zien op de telefoon', async ({ page, brows
   await expect(page).toHaveURL(/\/sak\/beheer/);
   const sr = await sineRegno(page);
   await page.goto(`/sak/beheer?project=${sr}`);
+  await beheerTab(page, 'Aanmelden en accounts');
   const inchecken = page.getByRole('region', { name: 'Inchecken' });
   if (await inchecken.getByRole('button', { name: 'Dienstcode maken' }).isVisible()) await inchecken.getByRole('button', { name: 'Dienstcode maken' }).click();
   if (await inchecken.getByRole('button', { name: 'Aanmelden open' }).isVisible()) await inchecken.getByRole('button', { name: 'Aanmelden open' }).click();
@@ -28,6 +29,7 @@ test('roepnaam toewijzen in Beheer en zien op de telefoon', async ({ page, brows
   await tel.getByRole('button', { name: 'Aanmelden' }).click();
   await expect(tel.getByText(`Je bent aangemeld, ${naam}`)).toBeVisible();
 
+  await beheerTab(page, 'Personeel');
   const rij = page.locator(`tr[data-persoon="${naam}"]`);
   await expect(rij).toBeVisible({ timeout: 15_000 });
   await rij.getByLabel(`Rol van ${naam}`).selectOption('Beveiliger');

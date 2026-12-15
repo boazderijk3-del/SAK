@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, beheerTab } from './helpers';
 
 // Pilotwensen (Boaz 13-12-2026): standaardtaken klaarzetten en herhalen, de
 // hoofd beveiliging en de teamleider als meldkamer, afgehandelde meldingen met
@@ -107,8 +107,9 @@ with db.pool().connection() as con:
 
   // Beheer: personeel, geen evenementgegevens.
   const pid = await sineRegno(tel);
-  await tel.goto(`/sak/beheer?project=${pid}`);
+  await tel.goto(`/sak/beheer?project=${pid}&tab=indeling`);
   await expect(tel.getByRole('region', { name: 'Teamleider als meldkamer' })).toBeVisible({ timeout: 10_000 });
+  await expect(tel.getByRole('tab', { name: 'Evenement' })).toHaveCount(0);
   await expect(tel.getByText('Opdrachten', { exact: true })).toHaveCount(0);
   expect(fouten).toEqual([]);
 });
@@ -131,11 +132,12 @@ test('teamleider wordt meldkamer als Beheer het aanzet', async ({ browser, page 
   await expect(tel.locator('[data-snelkoppelingen]')).toBeVisible();
   await expect(tel.locator('[data-snel="meldkamer"]')).toHaveCount(0);
 
-  await page.goto(`/sak/beheer?project=${pid}`);
+  await page.goto(`/sak/beheer?project=${pid}&tab=indeling`);
   const veld = page.getByRole('region', { name: 'Teamleider als meldkamer' });
   await veld.getByRole('button', { name: 'Teamleiders mogen meldkamer zijn' }).click();
   await expect(veld.locator('[data-veldmeldkamer="aan"]')).toBeVisible();
   await shot(page, 'beheer-teamleider-meldkamer');
+  await beheerTab(page, 'Personeel');
   // De telefoon kolom toont het puntje (uit, zonder pushabonnement).
   await expect(page.locator('[data-meldingen]').first()).toBeVisible();
 

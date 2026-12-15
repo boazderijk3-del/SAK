@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, sineRegno } from './helpers';
+import { beheerTab, inloggen, maakAccount, sineRegno } from './helpers';
 
 // Beheer (besloten met Boaz, 08-12-2026): iemand scant de QR, kiest naam en
 // pincode, wacht op een rol; beheer geeft rol en positie; intrekken werkt direct.
@@ -14,6 +14,7 @@ test('inchecken met dienstcode, rol en positie geven, en direct intrekken', asyn
   await page.goto(`/sak/beheer?project=${sr}`);
   await expect(page.getByRole('region', { name: 'Personeel' })).toBeVisible();
 
+  await beheerTab(page, 'Aanmelden en accounts');
   const inchecken = page.getByRole('region', { name: 'Inchecken' });
   if (await inchecken.getByRole('button', { name: 'Dienstcode maken' }).isVisible()) {
     await inchecken.getByRole('button', { name: 'Dienstcode maken' }).click();
@@ -28,6 +29,7 @@ test('inchecken met dienstcode, rol en positie geven, en direct intrekken', asyn
   await expect.poll(() => inchecken.getByRole('img', { name: /QR-code/ }).evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(100);
 
   // Een plek om iemand neer te zetten.
+  await beheerTab(page, 'Groepen en posities');
   const posities = page.getByRole('region', { name: 'Posities' });
   const post = 'Achterdeur ' + randomUUID().slice(0, 4);
   await posities.getByLabel('Nieuwe positie').fill(post);
@@ -50,10 +52,14 @@ test('inchecken met dienstcode, rol en positie geven, en direct intrekken', asyn
   if (process.env.SCHERMAFDRUK_MAP) await tel.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/inchecken-wacht.png' });
 
   // Beheer ziet hem binnen 10 s, als "Wacht op rol".
+  await beheerTab(page, 'Aanmelden en accounts');
+  await expect(page.getByRole('region', { name: 'Scanlog' })).toContainText(naam, { timeout: 15_000 });
+  await beheerTab(page, 'Personeel');
+  // Wie op een rol wacht, telt mee op het tabblad Personeel (goud: hier moet een mens naar kijken).
+  await expect(page.getByRole('tab', { name: /^Personeel \d+$/ })).toBeVisible();
   const rij = page.locator(`tr[data-persoon="${naam}"]`);
   await expect(rij).toBeVisible({ timeout: 15_000 });
   await expect(rij).toContainText('Wacht op rol');
-  await expect(page.getByRole('region', { name: 'Scanlog' })).toContainText(naam);
   await rij.getByLabel(`Rol van ${naam}`).selectOption('Evenementen Beveiliger');
   await expect(rij).toContainText('Actief');
   await rij.getByLabel(`Positie van ${naam}`).selectOption({ label: post });
