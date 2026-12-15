@@ -7,7 +7,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Vingerafdruk, type VA } from './Vingerafdruk';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiFout, type MeldingDetail, type Bericht } from './api';
+import { ApiFout, type MeldingDetail, type Bericht, type GesprekBericht } from './api';
 
 type Log = { tijd: string; actie: string; door: string | null; details: Record<string, unknown> };
 type RMelding = MeldingDetail & { categorie: string | null; medisch: boolean; overdracht: Log | null; notities: Log[] };
@@ -36,7 +36,17 @@ type R = {
   sanitair: { id: string; nummer: string; tijd: string; tekst: string; status: string; door: string | null }[];
   tellingen: { tijd: string; teller?: string; in: number; uit: number; binnen: number; door: string | null }[];
   tijdlijn: { tijd: string; wie: string | null; wat: string; details: Record<string, unknown> }[];
+  /** WhatsApp en de chat met melders via de meldpagina (15-12-2026). Ouder vastgelegd dienstrapport: ontbreekt. */
+  gesprekken?: RGesprek[];
 };
+type RGesprek = {
+  id: string; kanaal: 'web' | 'whatsapp'; soort: string | null; meldingId: string | null; melding: string | null;
+  naam: string | null; personeel: boolean; telefoon: string | null; gemaakt: string; gesloten: string | null; geslotenDoor: string | null;
+  bewaard: string | null; verwijderd: string | null; verwijderdDoor: string | null; geanonimiseerd: string | null; berichten: GesprekBericht[];
+};
+const SOORT_GESPREK: Record<string, string> = { melding: 'melding', informatie: 'informatie bij een melding', bericht: 'los bericht', personeel: 'eigen team' };
+const metWie = (g: RGesprek) => g.kanaal === 'web' ? `Melder${g.melding ? ' ' + g.melding : ''} (meldpagina)`
+  : [g.naam ?? 'WhatsApp', g.telefoon].filter(Boolean).join(' ') + (g.personeel ? ' (eigen team)' : '');
 
 export const t = (iso: string | null | undefined) => iso
   ? new Date(iso).toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '–';
@@ -121,6 +131,7 @@ export function Rapport() {
         <Link to={`/sak/onveilig?project=${r.project.id}`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Onveilige situaties</Link>
         <Link to={`/sak/klantrapport?project=${r.project.id}`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Klantrapport</Link>
         <a href={`/api/sak/rapport/${r.project.id}/berichten.csv`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Chat exporteren (CSV)</a>
+        <a href={`/api/sak/rapport/${r.project.id}/gesprekken.csv`} style={{ border: '1px solid #1b2430', padding: '6px 12px', color: '#1b2430', textDecoration: 'none', fontSize: 14 }}>Gesprekken exporteren (CSV)</a>
         <button onClick={() => window.print()} style={{ border: 0, background: '#1b2430', color: '#fff', padding: '7px 14px', cursor: 'pointer', fontSize: 14 }}>Afdrukken of PDF</button>
       </div>
 
@@ -164,6 +175,8 @@ export function Rapport() {
             ['Materiaal uitgegeven', r.materiaal.uitgiftes.length],
             ['Materiaal kapot gemeld', r.materiaal.defecten.length],
             ['Berichten', r.berichten.length],
+            ...(r.gesprekken ? [['Gesprekken via WhatsApp', r.gesprekken.filter(g => g.kanaal === 'whatsapp').length],
+              ['Gesprekken met melders via de meldpagina', r.gesprekken.filter(g => g.kanaal === 'web').length]] : []),
           ]} />
         </Sectie>
 
@@ -218,6 +231,12 @@ export function Rapport() {
                     {v.personen.map((p, i) => <div key={i}>{p.rol}{p.naam ? `: ${p.naam}` : ''}{p.omschrijving ? ` · ${p.omschrijving}` : ''}</div>)}
                     {v.vervolg && <div style={{ color: GOUD }}>Vervolg nodig: {v.vervolgTekst}</div>}
                     {v.fotoIds.length > 0 && <div style={{ color: '#5b646d' }}>{v.fotoIds.length} foto('s) hierboven</div>}
+                  </div>
+                ))}
+                {(r.gesprekken ?? []).filter(g => g.meldingId === m.id).map(g => (
+                  <div key={g.id} style={{ fontSize: 13, marginTop: 6 }}>
+                    <strong>{g.kanaal === 'whatsapp' ? 'WhatsApp' : 'Chat met de melder'}: </strong>
+                    <a href={`#gesprek-${g.id}`} style={{ color: '#1b2430' }}>{g.berichten.length} bericht{g.berichten.length === 1 ? '' : 'en'} met {metWie(g)}, zie Gesprekken</a>
                   </div>
                 ))}
                 <div style={{ fontSize: 13, marginTop: 6 }}>
@@ -283,7 +302,34 @@ export function Rapport() {
             rijen={r.berichten.map(b => [t(b.tijd), b.vanMeldkamer ? `${b.van} (meldkamer)` : b.van, b.aanNaam, b.prioriteit ?? '', b.tekst])} />
         </Sectie>
 
-        <Sectie n={9} titel="Volledige tijdlijn" id="tijdlijn">
+        {r.gesprekken && (
+          <Sectie n={9} titel="Gesprekken: WhatsApp en meldpagina" id="gesprekken">
+            {!r.gesprekken.length && <Leeg tekst="Geen gesprekken via WhatsApp of de meldpagina." />}
+            {r.gesprekken.map(g => (
+              <div key={g.id} id={`gesprek-${g.id}`} data-rapport-gesprek={g.id} className="blok" style={{ border: '1px solid #c5ccd5', borderLeft: `4px solid ${g.kanaal === 'whatsapp' ? '#1f9d55' : '#5b646d'}`, padding: '10px 12px', marginBottom: 12 }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 15 }}>{g.kanaal === 'whatsapp' ? 'WhatsApp' : 'Meldpagina'} · {metWie(g)}</strong>
+                  <span style={{ fontSize: 12 }}>{g.melding ? `bij ${g.melding}` : SOORT_GESPREK[g.soort ?? ''] ?? 'niet ingedeeld'}</span>
+                  <span style={{ flex: 1 }} />
+                  <span style={{ fontSize: 12, color: '#5b646d' }}>begonnen {t(g.gemaakt)}</span>
+                </div>
+                <div style={{ fontSize: 12, color: '#5b646d', margin: '2px 0 6px' }}>
+                  {g.gesloten ? `Gesloten ${t(g.gesloten)}${g.geslotenDoor ? ` door ${g.geslotenDoor}` : ''}` : 'Nog open'}
+                  {g.bewaard ? ' · bewaard' : ''}
+                  {g.verwijderd ? ` · uit de meldkamer verwijderd ${t(g.verwijderd)}${g.verwijderdDoor ? ` door ${g.verwijderdDoor}` : ''}` : ''}
+                  {g.geanonimiseerd ? ` · geanonimiseerd ${t(g.geanonimiseerd)}` : ''}
+                </div>
+                <Tabel kop={['Tijd', 'Van', 'Bericht', 'Status']} leeg=""
+                  rijen={g.berichten.map(b => [t(b.tijd),
+                    b.richting === 'in' ? metWie(g) : b.automatisch ? 'Automatisch' : `${b.door ?? 'Meldkamer'} (meldkamer)`,
+                    <span style={{ whiteSpace: 'pre-wrap' }}>{b.tekst}</span>,
+                    b.richting === 'in' ? 'ontvangen' : b.status === 'mislukt' ? <span style={{ color: '#c0362c' }}>niet aangekomen{b.fout ? `: ${b.fout}` : ''}</span> : b.status])} />
+              </div>
+            ))}
+          </Sectie>
+        )}
+
+        <Sectie n={r.gesprekken ? 10 : 9} titel="Volledige tijdlijn" id="tijdlijn">
           <Tabel kop={['Tijd', 'Wie', 'Wat', 'Details']} leeg="Nog niets gebeurd."
             rijen={r.tijdlijn.map(x => [t(x.tijd), x.wie ?? '–', x.wat.replace(/: ([a-z_.]+)$/, (_, a) => ': ' + (ACTIE[a] ?? a)), details(x.details)])} />
         </Sectie>

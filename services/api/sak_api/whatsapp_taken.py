@@ -105,6 +105,10 @@ def _gesprek_met(con, project, telefoon: str, naam: str, contact_id=None, soort=
     """Het open gesprek met dit nummer, of een nieuw. Eén open gesprek per nummer:
     zo komt een antwoord altijd op één plek binnen (whatsapp._binnen)."""
     gs = _open_gesprek(con, telefoon)
+    if gs is None:
+        # Een gesloten gesprek met dit nummer in dit evenement gaat weer open (geheugen).
+        from .gesprek import heropen_voor_nummer
+        gs = heropen_voor_nummer(con, telefoon, project)
     if gs is not None:
         zet = []
         if contact_id and not gs["contact_id"]:

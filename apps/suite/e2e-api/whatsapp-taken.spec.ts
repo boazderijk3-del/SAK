@@ -318,3 +318,70 @@ with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgeme
   expect(g.components[0].parameters.map((p: any) => p.text)).toEqual(['Sine Regno', 'Je jas ligt bij de garderobe.']);
   expect(fouten).toEqual([]);
 });
+
+// Boaz, 15-12-2026: "zolang een gesprek bewaard is of open staat, niet is verwijderd of het
+// evenement nog loopt moet het gesprek ook blijven bestaan. de whatsapp gesprekken moeten ook
+// in de rapportages komen."
+test('whatsapp · gesprek blijft na sluiten, gaat weer open, bewaren, en staat in het rapport', async ({ page }) => {
+  test.setTimeout(120_000);
+  bewaak(page);
+  const b = maakAccount('Boaz Beheer', 'beheerder');
+  await inloggen(page, b, '/sak/beheer');
+  await expect.poll(async () => (await (await page.request.get('/api/sak/whatsapp')).json()).aangesloten, { timeout: 25_000 }).toBe(true);
+  const pid = await sineRegno(page);
+  await page.request.put('/api/sak/whatsapp', { data: { project: pid } });
+
+  const nr = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  const k = randomUUID().slice(0, 6);
+  const bericht = (tekst: string) => ({ contacts: [{ profile: { name: 'Lotte' }, wa_id: nr }],
+    messages: [{ from: nr, id: `wamid.${randomUUID()}`, timestamp: '1', type: 'text', text: { body: tekst } }] });
+  await webhook(page, bericht(`Mijn jas is weg, zwart met bontkraag ${k}`));
+
+  const c = maakAccount('Sam Centralist', 'centralist');
+  const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
+  bewaak(mk);
+  await inloggen(mk, c, `/sak/meldkamer?project=${pid}`);
+  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
+  const rij = paneel.locator('[data-gesprek-rij]').filter({ hasText: '…' + nr.slice(-4) });
+  await rij.getByRole('button', { name: /Lotte/ }).click();
+  await rij.getByRole('button', { name: 'Los bericht' }).click();
+  await rij.getByRole('button', { name: 'Bewaren' }).click();
+  await expect(rij.getByRole('button', { name: 'Niet meer bewaren' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(rij.getByRole('img', { name: 'Bewaard' })).toBeVisible();
+  await rij.getByRole('button', { name: 'Gesprek sluiten' }).click();
+  await expect(rij.getByText('Schrijft deze persoon weer, dan gaat het vanzelf open.')).toBeVisible();
+  await shot(mk, 'meldkamer-gesprek-gesloten-bewaard');
+
+  // Dicht en uit de open lijst, maar niet weg: onder "Gesloten".
+  await paneel.getByRole('button', { name: 'Sluit gesprekken' }).click();
+  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  await expect(rij).toHaveCount(0);
+  await paneel.getByRole('button', { name: /^Gesloten \(/ }).click();
+  await expect(rij).toHaveAttribute('data-gesloten', '');
+
+  // Lotte appt opnieuw: hetzelfde gesprek gaat open, met het eerste bericht er nog in.
+  await webhook(page, bericht(`Is hij al gevonden? ${k}`));
+  await expect(rij).not.toHaveAttribute('data-gesloten', '', { timeout: 15_000 });
+  await rij.getByRole('button', { name: /Lotte/ }).click();
+  await expect(rij.getByText(`Mijn jas is weg, zwart met bontkraag ${k}`)).toBeVisible();
+  await expect(rij.getByText(`Is hij al gevonden? ${k}`)).toBeVisible();
+  await rij.getByLabel('Antwoord aan de melder').fill(`Ja, hij ligt bij de garderobe ${k}`);
+  await rij.getByRole('button', { name: 'Stuur' }).click();
+  await expect(rij.getByText(`Ja, hij ligt bij de garderobe ${k}`)).toBeVisible();
+  await shot(mk, 'meldkamer-gesprek-weer-open');
+  expect(await paneel.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+
+  // Het rapport: het gesprek woord voor woord, en in de tijdlijn.
+  await mk.goto(`/sak/rapport?project=${pid}`);
+  const sectie = mk.getByRole('region', { name: 'Gesprekken: WhatsApp en meldpagina' });
+  const blok = sectie.locator('[data-rapport-gesprek]').filter({ hasText: `bontkraag ${k}` });
+  await expect(blok).toContainText(`Is hij al gevonden? ${k}`);
+  await expect(blok).toContainText(`Ja, hij ligt bij de garderobe ${k}`);
+  await expect(blok).toContainText('bewaard');
+  await expect(blok).not.toContainText(nr);                     // alleen de laatste cijfers
+  await expect(mk.getByRole('region', { name: 'Volledige tijdlijn' })).toContainText(`WhatsApp: Is hij al gevonden? ${k}`);
+  await blok.scrollIntoViewIfNeeded();
+  if (process.env.SCHERMAFDRUK_MAP) await blok.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP}/rapport-gesprekken.png` });
+  expect(fouten).toEqual([]);
+});
