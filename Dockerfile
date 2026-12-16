@@ -23,6 +23,8 @@ COPY services/api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY services/api/sak_api sak_api
 COPY services/api/klanten klanten
+# De testset voor de stille test van de AI (ai_proef.TESTSET); de uitslagmap niet.
+COPY services/api/ai/testset.json ai/testset.json
 COPY --from=web /bron/apps/suite/dist /app/web
 COPY --from=web /bron/apps/sak-public/dist /app/publiek
 RUN useradd --system --no-create-home sak
