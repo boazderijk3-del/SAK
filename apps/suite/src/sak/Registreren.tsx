@@ -9,7 +9,7 @@ const ms = (n: string, s: number) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'" }}>{n}</span>;
 const invoer: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '7px 8px', fontSize: 14, minWidth: 0 };
 
-const KANALEN = [['portofoon', 'Portofoon'], ['telefoon', 'Telefoon'], ['mondeling', 'Mondeling'],
+export const KANALEN = [['portofoon', 'Portofoon'], ['telefoon', 'Telefoon'], ['mondeling', 'Mondeling'],
   ['eigen waarneming', 'Eigen waarneming'], ['camerabeelden', 'Camerabeelden'], ['anders', 'Anders']] as const;
 
 export function Registreren({ project, categorieen, plekken, klaar, sluit }: {
