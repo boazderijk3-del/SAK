@@ -56,27 +56,39 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await expect(kaart).toContainText(`Trap naar de kelder ${k}`);
   await tel.close();
 
-  // 2. De meldkamer registreert er een die via de portofoon binnenkwam.
+  // 2. De meldkamer opent de lijst vanuit de zijbalk: een lijst, geen uitdraai (Boaz 16-12-2026).
   await inloggen(page, maakAccount('Sam Centralist', 'centralist'), '/sak/meldkamer');
   await expect(page).toHaveURL(/\/sak\/meldkamer/);
   bewaak(page);
   const pid = await sineRegno(page);
-  const r = await page.request.post('/api/sak/registraties', { data: {
-    id: randomUUID(), project: pid, categorie: 'p-Onveilige situatie', locatie: `Nooduitgang ${k}`,
-    tekst: `kratten voor de deur ${k}`, kanaal: 'portofoon' } });
-  expect(r.ok(), await r.text()).toBe(true);
-
-  // 3. De lijst, vanuit de meldkamer te openen.
   await page.goto(`/sak/meldkamer?project=${pid}`);
   await page.locator('[data-link-onveilig]').click();
-  await expect(page).toHaveURL(/\/sak\/onveilig\?project=/);
+  await expect(page).toHaveURL(new RegExp(`/sak/onveilig\\?project=${pid}$`));
+  await expect(page.getByRole('form', { name: 'Uitdraai maken' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Rapport maken en overdragen' })).toBeVisible();
+
+  // 3. Er komt er een binnen via de portofoon: hier melden.
+  await page.getByRole('button', { name: '+ Onveilige situatie melden' }).click();
+  const meld = page.getByRole('form', { name: 'Onveilige situatie melden' });
+  await meld.getByLabel('Waar').fill(`Nooduitgang ${k}`);
+  await meld.getByLabel('Wat is er onveilig').fill(`kratten voor de deur ${k}`);
+  await expect(meld.getByLabel('Hoe kwam het binnen')).toHaveValue('portofoon');
+  await shot(page, 'onveilig-lijst-melden');
+  await meld.getByRole('button', { name: 'Melden' }).click();
+  await expect(page.getByRole('status')).toContainText(`Gemeld: Nooduitgang ${k}`);
+
+  // Beide staan erop (filter "Nog open"), en een klik toont de details.
   const glas = page.locator('[data-situatie]', { hasText: `Kapot glas op de trap ${k}` });
   const porto = page.locator('[data-situatie]', { hasText: `kratten voor de deur ${k}` });
-  await expect(glas).toContainText('Schoonmaak (app)');
-  await expect(glas).not.toContainText('[Onveilige situatie]');
   await expect(glas.locator('[data-status]')).toContainText('Open, nog niet opgepakt');
-  await expect(porto).toContainText('Beveiliging (portofoon)');
-  await expect(page.getByRole('button', { name: /Nog open/ })).toBeVisible();
+  await expect(porto).toBeVisible();
+  await glas.getByRole('button').first().click();
+  const details = glas.getByRole('region', { name: /Details/ });
+  await expect(details).toContainText('Schoonmaak (app)');
+  await expect(details).not.toContainText('[Onveilige situatie]');
+  await expect(details.getByRole('link', { name: /Openen in de meldkamer/ })).toHaveAttribute('href', /m=/);
+  await porto.getByRole('button').first().click();
+  await expect(porto.getByRole('region', { name: /Details/ })).toContainText('Beveiliging (portofoon)');
   await shot(page, 'onveilig-lijst', true);
 
   // 4. Jan vinkt de glasscherven af op zijn telefoon.
@@ -88,11 +100,14 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await expect(kaart2).toHaveCount(0);
   await tel2.close();
 
-  // 5. In de meldkamer: opgelost, en weg onder "Nog open".
+  // 5. In de lijst: weg onder "Nog open", opgelost onder "Alles".
   await page.reload();
-  await expect(glas.locator('[data-status]')).toContainText('Opgelost');
-  await page.getByRole('button', { name: /Nog open/ }).click();
   await expect(glas).toHaveCount(0);
   await expect(porto).toBeVisible();
+  await page.getByRole('button', { name: /^Alles/ }).click();
+  await expect(glas.locator('[data-status]')).toContainText('Opgelost');
+  // De uitdraai blijft een eigen stap.
+  await page.getByRole('link', { name: 'Rapport maken en overdragen' }).click();
+  await expect(page.getByRole('form', { name: 'Uitdraai maken' })).toBeVisible();
   expect(fouten).toEqual([]);
 });
