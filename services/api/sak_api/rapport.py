@@ -3,7 +3,9 @@
 "Letterlijk alles": wie hoe laat inlogde en incheckte, wie wanneer van positie
 wisselde, wie welk materiaal kreeg en inleverde, alle meldingen met wat ermee
 gebeurde, door wie en hoe, foto's, notities, EHBO, onveilige situaties met het
-moment van overdracht aan de organisatie, de telling, en de chat.
+moment van overdracht aan de organisatie, de telling, en de chat. En (Boaz,
+15-12-2026) de WhatsApp-gesprekken en de chat met melders via de meldpagina,
+woord voor woord, ook wat gesloten of uit de meldkamer verwijderd is.
 
 Alles komt uit de bestaande append-only bronnen (melding_log, audit.log,
 sak.incheck, sak.uitgifte, sak.bericht): het rapport leest, het verzint niets
@@ -136,6 +138,33 @@ def _berichten(con, pid) -> list[dict]:
     return [_uit(r) for r in con.execute(f"select {VELDEN} where b.project_id = %s order by b.tijd", (pid,)).fetchall()]
 
 
+def _gesprekken(con, pid) -> list[dict]:
+    """Elk gesprek van dit evenement met al zijn berichten. Ook gesloten en uit de
+    meldkamer verwijderde gesprekken: het rapport is het verslag, niet de werklijst.
+    Alleen de laatste cijfers van een nummer, zoals in de meldkamer."""
+    from .gesprek import _berichten
+    rijen = con.execute(
+        "select gs.*, m.nummer, c.naam as contact, gb.naam as gesloten_naam, vb.naam as verwijderd_naam"
+        " from sak.gesprek gs left join sak.melding m on m.id = gs.melding_id"
+        " left join sak.whatsapp_contact c on c.id = gs.contact_id"
+        " left join auth.gebruiker gb on gb.id = gs.gesloten_door left join auth.gebruiker vb on vb.id = gs.verwijderd_door"
+        " where gs.project_id = %s order by gs.gemaakt, gs.id", (pid,)).fetchall()
+    uit = []
+    for r in rijen:
+        berichten = [b for b in _berichten(con, r["id"])]
+        if not berichten:
+            continue        # een meldpagina-gesprek waarin niemand iets schreef
+        uit.append({"id": str(r["id"]), "kanaal": r["kanaal"], "soort": r["soort"],
+                    "meldingId": str(r["melding_id"]) if r["melding_id"] else None,
+                    "melding": f"M-{r['nummer']:04d}" if r["nummer"] else None,
+                    "naam": r["contact"] or r["naam"] or None, "personeel": r["contact"] is not None,
+                    "telefoon": ("…" + r["telefoon"][-4:]) if r["telefoon"] else None,
+                    "gemaakt": _iso(r["gemaakt"]), "gesloten": _iso(r["gesloten"]), "geslotenDoor": r["gesloten_naam"],
+                    "bewaard": _iso(r["bewaard"]), "verwijderd": _iso(r["verwijderd"]), "verwijderdDoor": r["verwijderd_naam"],
+                    "geanonimiseerd": _iso(r["geanonimiseerd"]), "berichten": berichten})
+    return uit
+
+
 def _sanitair(con, pid) -> list[dict]:
     rijen = con.execute(
         f"select {LIJST_VELDEN} from sak.melding m left join auth.gebruiker g on g.id = m.door"
@@ -154,7 +183,13 @@ def _tellingen(con, pid) -> list[dict]:
              "binnen": r["binnen"], "door": r["naam"]} for r in verloop(rijen)]
 
 
-def _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen) -> list[dict]:
+def _gesprek_naam(gs) -> str:
+    if gs["kanaal"] == "web":
+        return f"Melder {gs['melding']}" if gs["melding"] else "Melder (meldpagina)"
+    return " ".join(x for x in (gs["naam"] or "WhatsApp", gs["telefoon"]) if x)
+
+
+def _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen, gesprekken=()) -> list[dict]:
     """Alles op één tijdlijn: wie deed wat, hoe laat."""
     t = []
     for m in meldingen:
@@ -182,6 +217,16 @@ def _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen) -
             t.append({"tijd": u["ingenomen"], "wie": u["ingenomenDoor"], "wat": f"{u['soort']} {u['code']} ingenomen van {u['aan']} ({u['staatBijInname']})", "details": {}})
     for b in berichten:
         t.append({"tijd": b["tijd"], "wie": b["van"], "wat": f"Bericht aan {b['aanNaam']}: {b['tekst']}", "details": {}})
+    for gs in gesprekken:
+        kanaal = "WhatsApp" if gs["kanaal"] == "whatsapp" else "Meldpagina"
+        bij = f" ({gs['melding']})" if gs["melding"] else ""
+        for b in gs["berichten"]:
+            if b["richting"] == "in":
+                t.append({"tijd": b["tijd"], "wie": _gesprek_naam(gs), "wat": f"{kanaal}{bij}: {b['tekst']}", "details": {}})
+            else:
+                t.append({"tijd": b["tijd"], "wie": "Automatisch" if b["automatisch"] else (b["door"] or "Meldkamer"),
+                          "wat": f"{kanaal} aan {_gesprek_naam(gs)}{bij}: {b['tekst']}",
+                          "details": {"status": b["status"]} if b["status"] == "mislukt" else {}})
     for s in sanitair:
         t.append({"tijd": s["tijd"], "wie": s["door"], "wat": f"Sanitair: {s['tekst']} ({s['status']})", "details": {}})
     for x in tellingen:
@@ -200,10 +245,11 @@ def bouw(con, pid, g, van=None, tot=None, dienst=None) -> dict:
     berichten = _berichten(con, pid)
     sanitair = _sanitair(con, pid)
     tellingen = _tellingen(con, pid)
+    gesprekken = _gesprekken(con, pid)
     nu = con.execute("select now() as t").fetchone()["t"]
     if van is not None:
-        meldingen, personeel, materiaal, berichten, sanitair, tellingen = _venster(
-            van.isoformat(), (tot or nu).isoformat(), meldingen, personeel, materiaal, berichten, sanitair, tellingen)
+        meldingen, personeel, materiaal, berichten, sanitair, tellingen, gesprekken = _venster(
+            van.isoformat(), (tot or nu).isoformat(), meldingen, personeel, materiaal, berichten, sanitair, tellingen, gesprekken)
     return {
         "project": {"id": str(p["id"]), "naam": p["naam"], "opdrachtgever": p["onaam"], "info": p["info"],
                     "beveiliging": (bev or {}).get("b")},
@@ -215,11 +261,12 @@ def bouw(con, pid, g, van=None, tot=None, dienst=None) -> dict:
         "berichten": berichten,
         "sanitair": sanitair,
         "tellingen": tellingen,
-        "tijdlijn": _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen),
+        "gesprekken": gesprekken,
+        "tijdlijn": _tijdlijn(meldingen, personeel, materiaal, berichten, sanitair, tellingen, gesprekken),
     }
 
 
-def _venster(van: str, tot: str, meldingen, personeel, materiaal, berichten, sanitair, tellingen):
+def _venster(van: str, tot: str, meldingen, personeel, materiaal, berichten, sanitair, tellingen, gesprekken=()):
     """Alleen wat binnen de dienst gebeurde. Tijden zijn ISO met dezelfde
     tijdzone (uit Postgres), dus tekstvergelijking klopt niet altijd: we
     vergelijken als datetime."""
@@ -243,8 +290,11 @@ def _venster(van: str, tot: str, meldingen, personeel, materiaal, berichten, san
            and (u["ingenomen"] is None or datetime.fromisoformat(u["ingenomen"]) >= a)]
     materiaal = {**materiaal, "uitgiftes": uit,
                  **({"defecten": [d for d in materiaal["defecten"] if binnen(d.get("tijd"))]} if "defecten" in materiaal else {})}
+    # Een gesprek met berichten in de dienst: alleen die berichten.
+    gesprekken = [{**gs, "berichten": [b for b in gs["berichten"] if binnen(b["tijd"])]} for gs in gesprekken]
     return (meldingen, personeel, materiaal, [x for x in berichten if binnen(x["tijd"])],
-            [x for x in sanitair if binnen(x["tijd"])], [x for x in tellingen if binnen(x["tijd"])])
+            [x for x in sanitair if binnen(x["tijd"])], [x for x in tellingen if binnen(x["tijd"])],
+            [gs for gs in gesprekken if gs["berichten"]])
 
 
 @router.get("/api/sak/rapport/{pid}")
@@ -270,6 +320,26 @@ def berichten_csv(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebrui
     naam = f"chat-{p['naam'].lower().replace(' ', '-')}.csv"
     # BOM: Excel opent het dan als UTF-8 (é, ë).
     return Response("﻿" + uit.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{naam}"'})
+
+
+@router.get("/api/sak/rapport/{pid}/gesprekken.csv")
+def gesprekken_csv(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
+    """De WhatsApp-gesprekken en de chat met melders als bestand, één regel per bericht."""
+    with pool().connection() as con:
+        p = _project(con, pid)
+        rijen = _gesprekken(con, pid)
+        _audit(con, g["id"], "rapport.gesprekken_export", _ip(request), project=str(pid))
+    uit = io.StringIO()
+    w = csv.writer(uit, delimiter=";")
+    w.writerow(["tijd", "kanaal", "gesprek met", "melding", "richting", "door", "status", "tekst"])
+    for gs in rijen:
+        for b in gs["berichten"]:
+            w.writerow([b["tijd"], gs["kanaal"], _gesprek_naam(gs), gs["melding"] or "", "binnen" if b["richting"] == "in" else "uit",
+                        "" if b["richting"] == "in" else ("automatisch" if b["automatisch"] else (b["door"] or "meldkamer")),
+                        b["status"], b["tekst"]])
+    naam = f"gesprekken-{p['naam'].lower().replace(' ', '-')}.csv"
+    return Response("\ufeff" + uit.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{naam}"'})
 
 

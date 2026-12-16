@@ -56,7 +56,13 @@ def laad(pad: Path = TESTSET) -> dict:
 
 
 def context(ts: dict, item: dict) -> tm.Context:
-    return tm.Context(soorten=ts["soorten"], plekken=ts["plekken"], open_meldingen=item.get("open_meldingen", []))
+    """Met de werkinstructie en voorbeelden van een project als die in ts staan
+    (ai_leren.testset). Een testbericht dat zelf een voorbeeld is, krijgt zichzelf
+    niet als voorbeeld mee: anders meet je alleen of het model kan overschrijven."""
+    eigen = item.get("voorbeeld_id")
+    return tm.Context(soorten=ts["soorten"], plekken=ts["plekken"], open_meldingen=item.get("open_meldingen", []),
+                      instructie=ts.get("instructie", ""),
+                      voorbeelden=[v for v in ts.get("voorbeelden", []) if not eigen or v.get("id") != eigen])
 
 
 def beoordeel(item: dict, v: tm.Voorstel | None) -> dict:
@@ -173,7 +179,8 @@ def verslag(ts: dict, uitslag: dict[str, list[dict]]) -> str:
     keuze, uitleg = kies(alles)
     n = len(ts["items"])
     rg = [f"# Uitslag stille test AI-voorstel ({datetime.now():%d-%m-%Y %H:%M})", "",
-          f"{n} berichten, waarvan {next(iter(sam.values()))['meldingen']} met een voorval. Geen echte persoonsgegevens.", "",
+          f"{n} berichten, waarvan {next(iter(sam.values()))['meldingen']} met een voorval. "
+          + (ts.get("herkomst") or "Geen echte persoonsgegevens."), "",
           f"**Keuze volgens de regel:** {keuze}. {uitleg}", "",
           "| model | alles goed | kern goed (soort + plek) | P1 gemist | geen voorstel | gecorrigeerd door SAK | kosten testset | seconden (mediaan) | poort |",
           "|---|---|---|---|---|---|---|---|---|"]

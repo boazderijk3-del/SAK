@@ -367,6 +367,10 @@ export type Gesprek = {
   /** Iemand van het eigen team (contact voor taken via WhatsApp). */
   contact?: { id: string; naam: string; groep: string; groepNaam: string; afgemeld: boolean } | null;
   taken?: WhatsappTaak[];
+  /** Geheugen (15-12-2026): vastgezet, uit de meldkamer gehaald, laatst weer geopend. */
+  bewaard?: string | null; verwijderd?: string | null; heropend?: string | null;
+  /** Eerdere gesprekken met hetzelfde nummer die nog bestaan (bv. bewaard bij een vorig evenement). */
+  eerder?: { id: string; evenement: string; gemaakt: string; bewaard: boolean; berichten: GesprekBericht[] }[];
 };
 export type WhatsappTaakStatus = 'Verstuurd' | 'Opgepakt' | 'Afgerond' | 'Lukt niet' | 'Ingetrokken';
 export type WhatsappTaakSoort = 'taak' | 'inzet' | 'dienst';
@@ -402,6 +406,9 @@ export const gesprekApi = {
   indelen: (id: string, body: { soort: 'melding' | 'informatie' | 'bericht'; melding?: string; type?: string; prioriteit?: Prio; locatie?: string }) =>
     vraag<Gesprek & { melding?: MeldingDetail }>(`/api/sak/gesprekken/${id}/indelen`, { method: 'POST', body: JSON.stringify(body) }),
   sluiten: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/sluiten`, { method: 'POST' }),
+  heropenen: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/heropenen`, { method: 'POST' }),
+  bewaren: (id: string, aan: boolean) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/bewaren`, { method: 'POST', body: JSON.stringify({ aan }) }),
+  verwijderen: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/verwijderen`, { method: 'POST' }),
   whatsapp: () => vraag<WhatsappStand>('/api/sak/whatsapp'),
   koppel: (project: string | null) => vraag<WhatsappStand>('/api/sak/whatsapp', { method: 'PUT', body: JSON.stringify({ project }) }),
   starten: (body: { id: string; project: string; tekst: string; contact?: string; melding?: string; telefoon?: string; naam?: string }) =>

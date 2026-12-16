@@ -13,8 +13,10 @@ Niets hiervan maakt een melding of raakt de meldkamer.
 """
 import threading
 import time
+import uuid
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
+from pydantic import BaseModel
 
 from . import ai_proef as proef
 from . import taalmodel as tm
@@ -104,8 +106,13 @@ def lees(g: dict = Depends(_beheerder())):
         return dict(_stand)
 
 
+class Start(BaseModel):
+    project: uuid.UUID | None = None     # met de werkinstructie en voorbeelden van dit project (ai_leren.py)
+
+
 @router.post("/api/sak/systeem/ai/proef")
-def start(request: Request, sak_sessie: str | None = Cookie(default=None), g: dict = Depends(_beheerder())):
+def start(request: Request, body: Start | None = None, sak_sessie: str | None = Cookie(default=None),
+          g: dict = Depends(_beheerder())):
     from .sleutels import _moet_ontgrendeld
     _moet_ontgrendeld(sak_sessie)
     try:
@@ -116,14 +123,23 @@ def start(request: Request, sak_sessie: str | None = Cookie(default=None), g: di
         raise HTTPException(409, {"fout": "Vul eerst de sleutel van Anthropic in, of kies een andere aanbieder met model "
                                           "en sleutel."})
     ts = proef.laad()
+    telling = None
+    if body and body.project:
+        from . import ai_leren
+        with pool().connection() as con:
+            if not con.execute("select 1 from ssot.project where id = %s", (body.project,)).fetchone():
+                raise HTTPException(404, {"fout": "Dat project bestaat niet."})
+            ts, telling = ai_leren.testset(con, body.project, ts)
     with _slot:
         if _stand.get("stand") == "bezig":
             raise HTTPException(409, {"fout": "Er loopt al een stille test."})
         _stand.clear()
         _stand.update(stand="bezig", klaar=0, totaal=len(modellen) * len(ts["items"]), begin=time.time(),
-                      modellen_bezig=[m for m, _ in modellen])
+                      modellen_bezig=[m for m, _ in modellen], project=str(body.project) if telling else None,
+                      leren=telling)
     with pool().connection() as con:
-        _audit(con, g["id"], "systeem.ai_proef_gestart", _ip(request), modellen=[m for m, _ in modellen])
+        _audit(con, g["id"], "systeem.ai_proef_gestart", _ip(request), modellen=[m for m, _ in modellen],
+               **({"project": str(body.project), **telling} if telling else {}))
     threading.Thread(target=_draai, args=(modellen, ts, g["id"], _ip(request)), daemon=True).start()
     with _slot:
         return dict(_stand)

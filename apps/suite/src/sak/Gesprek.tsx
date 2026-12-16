@@ -57,6 +57,21 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
           {(g.taken ?? []).slice(-3).map(t => <TaakRegel key={t.id} t={t} metWie={false} />)}
         </div>
       )}
+      {(g.eerder ?? []).length > 0 && (
+        <details data-eerder style={{ fontSize: 12, color: '#8a949e' }}>
+          <summary style={{ cursor: 'pointer' }}>Eerdere gesprekken met dit nummer ({g.eerder!.length})</summary>
+          {g.eerder!.map(e => (
+            <div key={e.id} style={{ borderLeft: '2px solid #2c343c', padding: '4px 0 4px 8px', margin: '4px 0' }}>
+              <div style={{ fontSize: 11, letterSpacing: '.06em', textTransform: 'uppercase' }}>{e.evenement} · {tijd(e.gemaakt)}{e.bewaard ? ' · bewaard' : ''}</div>
+              {e.berichten.map(b => (
+                <div key={b.id} style={{ color: b.richting === 'in' ? '#c3cad1' : '#8a949e', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                  {b.richting === 'in' ? '› ' : '‹ '}{b.tekst} <span style={{ fontSize: 10 }}>{tijd(b.tijd)}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </details>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: compact ? 260 : 340, overflowY: 'auto', padding: 2 }}>
         {(g.berichten ?? []).length === 0 && (
           <div style={{ fontSize: 12, color: '#8a949e' }}>
@@ -82,7 +97,10 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
         })}
         <div ref={onder} />
       </div>
-      {dicht ? <div style={{ fontSize: 12, color: '#8a949e' }}>Dit gesprek is gesloten.</div> : <>
+      {dicht ? <div style={{ fontSize: 12, color: '#8a949e' }}>
+        {g.verwijderd ? 'Dit gesprek is uit de meldkamer verwijderd. In het rapport staat het nog.'
+          : `Dit gesprek is gesloten.${g.kanaal === 'whatsapp' ? ' Schrijft deze persoon weer, dan gaat het vanzelf open.' : ''}`}
+      </div> : <>
         {buiten && (
           <div style={{ fontSize: 12, color: GOUD, lineHeight: 1.4 }}>
             {g.laatstIn ? 'Laatste bericht van deze persoon is meer dan 24 uur oud.' : 'Deze persoon heeft nog niet geantwoord.'} WhatsApp staat dan alleen een goedgekeurd sjabloon toe
@@ -147,6 +165,8 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
   const [indeel, setIndeel] = useState<{ type: string; prioriteit: Prio; locatie: string; melding: string } | null>(null);
   const [bezig, setBezig] = useState(false);
   const [modus, setModus] = useState<'gesprekken' | 'nieuw' | 'info' | 'taken' | 'contacten'>('gesprekken');
+  const [toonGesloten, setToonGesloten] = useState(false);
+  const [weg, setWeg] = useState<string | null>(null);   // verwijderen: eerst bevestigen (geen browserdialoog)
   const laad = () => gesprekApi.lijst(project).then(x => { setD(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
   useEffect(() => { void laad(); }, [project, ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open) gesprekApi.een(open.id).then(setOpen).catch(() => {}); }, [ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -188,23 +208,26 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
         )}
         {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
         {d === null && !fout && <div style={{ fontSize: 13, color: '#8a949e' }}>Laden…</div>}
-        {d && d.gesprekken.length === 0 && (
+        {d && d.gesprekken.filter(g => !g.gesloten).length === 0 && (
           <div style={{ fontSize: 13, color: '#8a949e', padding: '10px 0' }}>Geen open gesprekken. Als een melder of iemand via WhatsApp schrijft, staat het hier.</div>
         )}
-        {d?.gesprekken.map(g => {
+        {d && (() => {
+          const gesloten = d.gesprekken.filter(g => g.gesloten);
+          const rij = (g: Gesprek) => {
           const kies_ = () => { if (g.meldingId) kies(g.meldingId); else { setOpen(g); setIndeel(null); } };
           const aan = open?.id === g.id;
           return (
-            <div key={g.id} data-gesprek-rij={g.id} style={{ border: `1px solid ${g.soort === null ? GOUD : aan ? '#3a434c' : '#232a31'}`, background: aan ? '#12161a' : 'transparent' }}>
+            <div key={g.id} data-gesprek-rij={g.id} data-gesloten={g.gesloten ? '' : undefined} style={{ border: `1px solid ${g.soort === null && !g.gesloten ? GOUD : aan ? '#3a434c' : '#232a31'}`, background: aan ? '#12161a' : 'transparent', opacity: g.gesloten && !aan ? 0.75 : 1 }}>
               <button onClick={kies_} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 9px', border: 0, background: 'transparent', color: '#e6e9ec', cursor: 'pointer', textAlign: 'left' }}>
                 <Icoon n={g.contact ? 'badge' : g.kanaal === 'whatsapp' ? 'chat' : 'language'} s={17} st={{ color: g.kanaal === 'whatsapp' ? WA : '#8a949e' }} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
                   {kanaalNaam(g)}
-                  <span style={{ display: 'block', fontSize: 11, color: g.soort === null ? GOUD : '#8a949e' }}>
+                  <span style={{ display: 'block', fontSize: 11, color: g.soort === null && !g.gesloten ? GOUD : '#8a949e' }}>
                     {g.soort === null ? 'Nog niet ingedeeld' : g.soort === 'bericht' ? 'Los bericht' : g.soort === 'informatie' ? 'Informatie bij een melding' : g.soort === 'personeel' ? 'Eigen team' : 'Bij een melding'}
-                    {g.laatst ? ` · ${tijd(g.laatst)}` : ''}
+                    {g.laatst ? ` · ${tijd(g.laatst)}` : ''}{g.gesloten ? ' · gesloten' : ''}
                   </span>
                 </span>
+                {g.bewaard && <span role="img" title="Bewaard: blijft staan, ook na het evenement" aria-label="Bewaard"><Icoon n="push_pin" s={15} st={{ color: '#c3cad1' }} /></span>}
                 {g.ongelezen > 0 && <span style={{ minWidth: 20, padding: '1px 5px', background: GOUD, color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{g.ongelezen}</span>}
               </button>
               {aan && open && (
@@ -250,15 +273,47 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
                       <button style={{ ...klein, alignSelf: 'flex-start' }} onClick={() => setIndeel(null)}>Annuleer</button>
                     </div>
                   ))}
-                  {!open.gesloten && open.soort !== 'melding' && (
-                    <button style={{ ...klein, alignSelf: 'flex-start' }} disabled={bezig}
-                      onClick={() => doe(async () => { await gesprekApi.sluiten(open.id); setOpen(null); await laad(); })}>Gesprek sluiten</button>
-                  )}
+                  <div role="group" aria-label="Gesprek bewaren of sluiten" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    <button style={{ ...klein, display: 'flex', gap: 4, alignItems: 'center' }} disabled={bezig} aria-pressed={!!open.bewaard}
+                      title="Een bewaard gesprek blijft staan, ook als het gesloten is en het evenement voorbij"
+                      onClick={() => doe(async () => { setOpen(await gesprekApi.bewaren(open.id, !open.bewaard)); await laad(); })}>
+                      <Icoon n="push_pin" s={14} />{open.bewaard ? 'Niet meer bewaren' : 'Bewaren'}
+                    </button>
+                    {!open.gesloten && open.soort !== 'melding' && (
+                      <button style={klein} disabled={bezig}
+                        onClick={() => doe(async () => { setOpen(await gesprekApi.sluiten(open.id)); await laad(); })}>Gesprek sluiten</button>
+                    )}
+                    {open.gesloten && (
+                      <button style={klein} disabled={bezig}
+                        onClick={() => doe(async () => { setOpen(await gesprekApi.heropenen(open.id)); await laad(); })}>Weer openen</button>
+                    )}
+                    {!open.meldingId && (weg === open.id ? (
+                      <>
+                        <button style={{ ...klein, borderColor: ROOD, color: ROOD }} disabled={bezig}
+                          onClick={() => doe(async () => { await gesprekApi.verwijderen(open.id); setWeg(null); setOpen(null); await laad(); })}>Ja, uit de meldkamer halen</button>
+                        <button style={klein} onClick={() => setWeg(null)}>Nee</button>
+                      </>
+                    ) : (
+                      <button style={klein} disabled={bezig} title="Weg uit de meldkamer. In het rapport blijft het staan." onClick={() => setWeg(open.id)}>Verwijderen</button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
           );
-        })}
+          };
+          return <>
+            {d.gesprekken.filter(g => !g.gesloten).map(rij)}
+            {gesloten.length > 0 && (
+              <button onClick={() => setToonGesloten(!toonGesloten)} aria-expanded={toonGesloten}
+                style={{ ...klein, border: 0, padding: '6px 0', display: 'flex', gap: 4, alignItems: 'center', color: '#8a949e', textAlign: 'left' }}>
+                <Icoon n={toonGesloten ? 'expand_less' : 'expand_more'} s={16} />
+                Gesloten ({gesloten.length}) · blijven staan zolang het evenement loopt, of als ze bewaard zijn
+              </button>
+            )}
+            {toonGesloten && gesloten.map(rij)}
+          </>;
+        })()}
       </div>}
     </aside>
   );

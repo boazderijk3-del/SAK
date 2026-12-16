@@ -216,6 +216,34 @@ woorden van die soort; de meldkamer ziet "Komt eraan", "Is er" enz. "1", "2", "3
 terug is de eerste, tweede, derde knop. Melden voor een dienst wordt geen opdracht
 in de SAK-app.
 
+### Geheugen: gesprekken blijven bestaan (Boaz, 15-12-2026)
+
+*"Zolang een gesprek bewaard is of open staat, niet is verwijderd of het
+evenement nog loopt moet het gesprek ook blijven bestaan. De WhatsApp-gesprekken
+moeten ook in de rapportages komen."* Code: `BESTAAT` in `gesprek.py`, migratie 037.
+
+- **Sluiten** haalt een gesprek niet meer weg. Het staat onder **Gesloten** in
+  Gesprekken, zolang het evenement loopt (Beheer → Opdrachten: Actief).
+  Schrijft hetzelfde nummer weer, dan gaat **datzelfde gesprek** open, met alles
+  wat er al in stond. Met de hand: **Weer openen**.
+- **Bewaren** (punaise): het gesprek blijft staan, ook als het gesloten is en
+  het evenement voorbij. Appt die persoon bij een volgend evenement, dan begint
+  daar een nieuw gesprek met de bewaarde erboven ("Eerdere gesprekken met dit
+  nummer"). De bewaartermijn blijft gelden: na de termijn wist anonimiseren
+  nummer, naam en persoonsgegevens, ook van een bewaard gesprek.
+- **Verwijderen**: weg uit de meldkamer; een nieuw bericht begint een nieuw
+  gesprek. De berichten blijven bestaan (append-only) en staan in het rapport,
+  gemarkeerd "uit de meldkamer verwijderd". Een gesprek bij een melding hoort
+  bij die melding en is niet te verwijderen.
+- **Rapport**: het beveiligersrapport en het dienstrapport hebben een sectie
+  "Gesprekken: WhatsApp en meldpagina", woord voor woord met tijd, wie, en of
+  het aankwam; elk bericht staat ook in de tijdlijn, en bij de melding staat een
+  verwijzing. Knop **Gesprekken exporteren (CSV)**. Een nummer alleen met de
+  laatste vier cijfers. Het klantrapport krijgt geen gesprekken.
+- **Bewaarplicht** (besluit 18): het dienstrapport legt bij het sluiten de
+  gesprekken woord voor woord vast, en dat blijft zo. Alleen de live weergave
+  (meldkamer en het lopende beveiligersrapport) volgt de bewaartermijn.
+
 ## Klaar voor de volgende stap
 
 De AI-stap (aparte draad): berichten lezen en een vooraf ingevulde melding

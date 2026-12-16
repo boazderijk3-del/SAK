@@ -18,6 +18,11 @@ Wat de melder ziet: alleen "Beveiliging", nooit de naam van wie typt.
 Wat de klant ziet: niets (klant.py leest dit niet).
 Bewaren: zoals de melding zelf (anonimiseren.py): na de termijn gaan tekst,
 nummer en naam eraf.
+
+Geheugen (Boaz, 15-12-2026): een gesprek blijft bestaan zolang het open of
+bewaard is, of het evenement nog loopt, en niemand het verwijderde (BESTAAT).
+Sluiten haalt het dus niet weg: het staat onder "Gesloten" en schrijft hetzelfde
+nummer opnieuw, dan gaat dát gesprek weer open, met alles wat er al in stond.
 """
 import hashlib
 import json
@@ -52,6 +57,12 @@ SNEL = {
     "buiten": {"tekst": "Dit is buiten ons evenement, daar kunnen wij niet heen. Bij direct gevaar: bel 112. "
                         "Geen spoed? Bel de politie op 0900-8844."},
 }
+
+# Een gesprek bestaat (staat in de meldkamer en neemt nieuwe berichten aan) zolang
+# het niet verwijderd of geanonimiseerd is, en open is, bewaard, of het evenement
+# nog loopt (ssot.project.status 'Actief'). `gs` = sak.gesprek.
+BESTAAT = ("gs.geanonimiseerd is null and gs.verwijderd is null and (gs.gesloten is null or gs.bewaard is not null"
+           " or exists (select 1 from ssot.project pr where pr.id = gs.project_id and pr.status = 'Actief'))")
 
 # Hoelang de melder na het afsluiten van de melding nog kan reageren.
 NA_AFSLUITEN = timedelta(hours=12)
@@ -111,6 +122,9 @@ def _uit(con, gs, met_berichten=True) -> dict:
          "soort": gs["soort"], "naam": gs["naam"], "gemaakt": gs["gemaakt"].isoformat(),
          "laatstIn": gs["laatst_in"].isoformat() if gs["laatst_in"] else None,
          "gesloten": gs["gesloten"].isoformat() if gs["gesloten"] else None, "ongelezen": ongelezen,
+         "bewaard": gs["bewaard"].isoformat() if gs.get("bewaard") else None,
+         "verwijderd": gs["verwijderd"].isoformat() if gs.get("verwijderd") else None,
+         "heropend": gs["heropend"].isoformat() if gs.get("heropend") else None,
          # Alleen de laatste cijfers: het hele nummer hoort niet op elk scherm.
          "telefoon": ("…" + gs["telefoon"][-4:]) if gs["telefoon"] else None}
     if gs["kanaal"] == "whatsapp":
@@ -120,10 +134,45 @@ def _uit(con, gs, met_berichten=True) -> dict:
         d["contact"] = contact_kort(con, gs["contact_id"])
     if met_berichten:
         d["berichten"] = _berichten(con, gs["id"])
+        if gs["telefoon"]:
+            d["eerder"] = eerder(con, gs)
         if gs.get("contact_id"):
             from .whatsapp_taken import taken_in_gesprek
             d["taken"] = taken_in_gesprek(con, gs["id"])
     return d
+
+
+def eerder(con, gs) -> list[dict]:
+    """Eerdere gesprekken met hetzelfde nummer die nog bestaan (bv. bewaard bij
+    een vorig evenement): het geheugen van de meldkamer over deze persoon."""
+    rijen = con.execute(
+        "select gs.*, pr.naam as evenement from sak.gesprek gs join ssot.project pr on pr.id = gs.project_id"
+        f" where gs.telefoon = %s and gs.kanaal = %s and gs.id <> %s and gs.gemaakt < %s and {BESTAAT}"
+        " order by gs.gemaakt desc limit 3", (gs["telefoon"], gs["kanaal"], gs["id"], gs["gemaakt"])).fetchall()
+    return [{"id": str(r["id"]), "evenement": r["evenement"], "gemaakt": r["gemaakt"].isoformat(),
+             "bewaard": r["bewaard"] is not None, "berichten": _berichten(con, r["id"])} for r in rijen]
+
+
+def heropen_voor_nummer(con, telefoon: str, project):
+    """Geen open gesprek met dit nummer: het laatste gesloten gesprek in dit
+    evenement dat nog bestaat, gaat weer open. Geen = None (dan een nieuw gesprek)."""
+    gs = con.execute(f"select gs.* from sak.gesprek gs where gs.kanaal = 'whatsapp' and gs.telefoon = %s"
+                     f" and gs.project_id = %s and {BESTAAT} order by gs.gemaakt desc limit 1 for update",
+                     (telefoon, project)).fetchone()
+    if gs is None:
+        return None
+    if gs["gesloten"] is not None:
+        _heropen(con, gs, None)
+    return _gesprek(con, gs["id"])
+
+
+def _heropen(con, gs, g) -> None:
+    con.execute("update sak.gesprek set gesloten = null, gesloten_door = null, heropend = now() where id = %s", (gs["id"],))
+    con.execute("insert into audit.log (gebruiker_id, actie, details) values (%s, 'gesprek.heropend', %s)",
+                (g["id"] if g else None, json.dumps({"gesprek": str(gs["id"]), "door": "meldkamer" if g else "nieuw bericht"})))
+    if gs["melding_id"]:
+        con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, 'gesprek.heropend', %s)",
+                    (gs["melding_id"], g["id"] if g else None, json.dumps({"gesprek": str(gs["id"]), "kanaal": gs["kanaal"]})))
 
 
 def bij_melding(con, mid) -> list[dict]:
@@ -225,15 +274,16 @@ def _gesprek(con, gid, lock=False):
 
 @router.get("/api/sak/gesprekken")
 def gesprekken(project: uuid.UUID | None = None, g: dict = Depends(sak_gebruiker)):
-    """Open gesprekken. Bovenaan wat nog ingedeeld moet worden (WhatsApp zonder melding)."""
+    """Elk gesprek dat nog bestaat (BESTAAT). Bovenaan wat open is en nog ingedeeld
+    moet worden (WhatsApp zonder melding); gesloten gesprekken onderaan."""
     from . import whatsapp
     with pool().connection() as con:
         rijen = con.execute(
             "select gs.*, (select max(tijd) from sak.gesprek_bericht b where b.gesprek_id = gs.id) as laatst"
-            " from sak.gesprek gs where gs.gesloten is null and gs.geanonimiseerd is null"
+            f" from sak.gesprek gs where {BESTAAT}"
             " and (%s::uuid is null or gs.project_id = %s)"
             " and (gs.kanaal = 'whatsapp' or exists (select 1 from sak.gesprek_bericht b where b.gesprek_id = gs.id))"
-            " order by gs.soort is not null, laatst desc nulls last limit 200", (project, project)).fetchall()
+            " order by gs.gesloten is not null, gs.soort is not null, laatst desc nulls last limit 500", (project, project)).fetchall()
         return {"gesprekken": [_uit(con, r, met_berichten=False) | {"laatst": r["laatst"].isoformat() if r["laatst"] else None}
                                for r in rijen],
                 "snel": [{"sleutel": k, **v} for k, v in SNEL.items()],
@@ -361,6 +411,67 @@ def sluiten(gid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
         if gs["gesloten"] is None:
             con.execute("update sak.gesprek set gesloten = now(), gesloten_door = %s where id = %s", (g["id"], gid))
             _audit(con, g["id"], "gesprek.gesloten", _ip(request), gesprek=str(gid))
+        gs = _gesprek(con, gid)
+        _sein(con, gs)
+        return _uit(con, gs)
+
+
+@router.post("/api/sak/gesprekken/{gid}/heropenen")
+def heropenen(gid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+    """Een gesloten gesprek weer open zetten, om terug te schrijven."""
+    with pool().connection() as con:
+        gs = _gesprek(con, gid, lock=True)
+        if gs["geanonimiseerd"] or gs["verwijderd"]:
+            raise HTTPException(409, {"fout": "Dit gesprek is verwijderd."})
+        if gs["kanaal"] == "whatsapp" and gs["gesloten"] is not None and con.execute(
+                "select 1 from sak.gesprek where kanaal = 'whatsapp' and telefoon = %s and gesloten is null"
+                " and geanonimiseerd is null and id <> %s", (gs["telefoon"], gid)).fetchone():
+            raise HTTPException(409, {"fout": "Met dit nummer staat al een ander gesprek open. Schrijf daar."})
+        if gs["gesloten"] is not None:
+            _heropen(con, gs, g)
+        gs = _gesprek(con, gid)
+        _sein(con, gs)
+        return _uit(con, gs)
+
+
+class Bewaren(BaseModel):
+    aan: bool = True
+
+
+@router.post("/api/sak/gesprekken/{gid}/bewaren")
+def bewaren(gid: uuid.UUID, body: Bewaren, request: Request, g: dict = Depends(sak_gebruiker)):
+    """Vastzetten: het gesprek blijft in de meldkamer, ook als het gesloten is en
+    het evenement voorbij. De bewaartermijn (anonimiseren) blijft gelden."""
+    with pool().connection() as con:
+        gs = _gesprek(con, gid, lock=True)
+        if gs["geanonimiseerd"] or gs["verwijderd"]:
+            raise HTTPException(409, {"fout": "Dit gesprek is verwijderd."})
+        if body.aan and gs["bewaard"] is None:
+            con.execute("update sak.gesprek set bewaard = now(), bewaard_door = %s where id = %s", (g["id"], gid))
+        elif not body.aan and gs["bewaard"] is not None:
+            con.execute("update sak.gesprek set bewaard = null, bewaard_door = null where id = %s", (gid,))
+        else:
+            return _uit(con, gs)
+        _audit(con, g["id"], "gesprek.bewaard" if body.aan else "gesprek.niet_bewaard", _ip(request), gesprek=str(gid))
+        gs = _gesprek(con, gid)
+        _sein(con, gs)
+        return _uit(con, gs)
+
+
+@router.post("/api/sak/gesprekken/{gid}/verwijderen")
+def verwijderen(gid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruiker)):
+    """Weg uit de meldkamer. De berichten blijven staan voor het rapport en de
+    bewaartermijn (append-only); een nieuw bericht van dit nummer begint een nieuw
+    gesprek. Een gesprek bij een melding hoort bij die melding en blijft."""
+    with pool().connection() as con:
+        gs = _gesprek(con, gid, lock=True)
+        if gs["melding_id"]:
+            raise HTTPException(409, {"fout": "Dit gesprek hoort bij een melding en blijft daarbij staan."})
+        if gs["verwijderd"] is None:
+            con.execute("update sak.gesprek set verwijderd = now(), verwijderd_door = %s, bewaard = null, bewaard_door = null,"
+                        " gesloten = coalesce(gesloten, now()), gesloten_door = coalesce(gesloten_door, %s) where id = %s",
+                        (g["id"], g["id"], gid))
+            _audit(con, g["id"], "gesprek.verwijderd", _ip(request), gesprek=str(gid))
         gs = _gesprek(con, gid)
         _sein(con, gs)
         return _uit(con, gs)

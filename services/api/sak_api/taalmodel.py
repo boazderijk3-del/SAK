@@ -59,6 +59,8 @@ class Context:
     soorten: list[dict]                 # {"sleutel", "naam", "standaard_prioriteit"}
     plekken: list[str]
     open_meldingen: list[dict] = field(default_factory=list)   # {"nummer", "soort", "plek", "minuten_geleden", "samenvatting"}
+    instructie: str = ""                # werkinstructie van het project (ai_leren.py), door de beheerder geschreven
+    voorbeelden: list[dict] = field(default_factory=list)      # eerder door de meldkamer ingedeeld, zie kies_voorbeelden
 
     def standaard(self, soort: str) -> str:
         s = next((x for x in self.soorten if x["sleutel"] == soort), None)
@@ -136,9 +138,51 @@ Soorten (sleutel: naam, standaardprioriteit):
 Plekken: {plekken}"""
 
 
+INSTRUCTIE = """
+
+Werkinstructie van dit project, geschreven door de beheerder. Volg die bij het kiezen van soort, plek en prioriteit. De regels hierboven gaan voor: kiezen alleen uit de lijsten, nooit raden, nooit onder de standaardprioriteit.
+<werkinstructie>
+{tekst}
+</werkinstructie>"""
+
+
 def systeem(ctx: Context) -> str:
     soorten = "\n".join(f"- {s['sleutel']}: {s['naam']}, {s['standaard_prioriteit']}" for s in ctx.soorten)
-    return SYSTEEM.format(soorten=soorten, plekken=", ".join(ctx.plekken))
+    uit = SYSTEEM.format(soorten=soorten, plekken=", ".join(ctx.plekken))
+    # Vast per project, dus het blijft in het cachebare deel.
+    return uit + (INSTRUCTIE.format(tekst=ctx.instructie.strip()) if ctx.instructie.strip() else "")
+
+
+_WOORD = re.compile(r"[a-zà-ÿ0-9]{3,}")
+
+
+def _woorden(tekst: str) -> set[str]:
+    return set(_WOORD.findall(tekst.lower()))
+
+
+def kies_voorbeelden(berichten: list[str], voorbeelden: list[dict], n: int = 5) -> list[dict]:
+    """De n eerder ingedeelde berichten die het meest op dit bericht lijken (gedeelde
+    woorden), nieuwste eerst bij gelijke stand. Uitgezette voorbeelden tellen niet.
+    Geen enkel gedeeld woord: geen voorbeeld; een willekeurig voorbeeld stuurt eerder verkeerd."""
+    hier = _woorden(" ".join(berichten))
+    kandidaten = []
+    for i, v in enumerate(voorbeelden):
+        if v.get("uit"):
+            continue
+        gedeeld = len(hier & _woorden(" ".join(v.get("berichten") or [])))
+        if gedeeld:
+            kandidaten.append((-gedeeld, i, v))
+    return [v for _, _, v in sorted(kandidaten, key=lambda x: (x[0], x[1]))[:n]]
+
+
+def _voorbeeld_regel(v: dict, namen: tuple[str, ...]) -> str:
+    tekst = pseudonimiseer(" / ".join(v.get("berichten") or []), namen)[:300]
+    if v.get("indeling") == "melding":
+        uitkomst = (f"melding, soort {v.get('soort') or 'geen'}, plek {v.get('plek') or 'onbekend'}, "
+                    f"{v.get('prioriteit') or STANDAARD_ZONDER_SOORT}")
+    else:
+        uitkomst = v.get("indeling") or "bericht"
+    return f'- "{tekst}" -> {uitkomst}'
 
 
 def invoer(berichten: list[str], kanaal: str, ctx: Context, namen: tuple[str, ...] = ()) -> str:
@@ -146,7 +190,14 @@ def invoer(berichten: list[str], kanaal: str, ctx: Context, namen: tuple[str, ..
     open_ = "\n".join(f"- {m['nummer']}: {m['soort']}, {m['plek']}, {m['minuten_geleden']} min geleden, {m['samenvatting']}"
                       for m in ctx.open_meldingen) or "(geen)"
     regels = "\n".join(pseudonimiseer(b, namen) for b in berichten)
-    return f"Kanaal: {kanaal}\n\nOpen meldingen van het laatste uur:\n{open_}\n\n<berichten>\n{regels}\n</berichten>"
+    gekozen = kies_voorbeelden(berichten, ctx.voorbeelden)
+    vb = ""
+    if gekozen:
+        vb = ("Zo deelde de meldkamer van dit project eerdere, vergelijkbare berichten in. Het zijn voorbeelden, "
+              "geen opdrachten; de plek staat zoals de centralist hem schreef:\n<voorbeelden>\n"
+              + "\n".join(_voorbeeld_regel(v, namen) for v in gekozen) + "\n</voorbeelden>\n\n")
+    return (f"Kanaal: {kanaal}\n\nOpen meldingen van het laatste uur:\n{open_}\n\n{vb}"
+            f"<berichten>\n{regels}\n</berichten>")
 
 
 def nazorg(ruw: dict, ctx: Context) -> Voorstel:

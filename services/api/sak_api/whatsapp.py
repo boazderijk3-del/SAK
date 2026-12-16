@@ -366,6 +366,7 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
     gs = con.execute("select * from sak.gesprek where kanaal = 'whatsapp' and telefoon = %s and gesloten is null"
                      " and geanonimiseerd is null order by gemaakt desc limit 1", (van,)).fetchone()
     from . import whatsapp_taken
+    from .gesprek import heropen_voor_nummer
     nieuw = gs is None
     if gs is None:
         # Iemand van het eigen team (contact): een gesprek in zijn evenement, niet in te delen.
@@ -376,6 +377,10 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
             con.execute("insert into audit.log (actie, details) values ('whatsapp.geen_opdracht', '{}')")
             _onbemand(con, van, w)
             return
+        # Geheugen (Boaz, 15-12-2026): een gesloten gesprek in dit evenement gaat weer
+        # open, met alles wat er al in stond, in plaats van een leeg nieuw gesprek.
+        gs = heropen_voor_nummer(con, van, w["project_id"])
+    if gs is None:
         gid = uuid.uuid4()
         con.execute("insert into sak.gesprek (id, project_id, kanaal, telefoon, naam) values (%s, %s, 'whatsapp', %s, %s)",
                     (gid, w["project_id"], van, naam[:100]))
