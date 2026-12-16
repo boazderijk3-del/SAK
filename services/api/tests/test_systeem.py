@@ -294,17 +294,22 @@ def test_stille_test_op_de_server_alleen_ontgrendeld_en_een_tegelijk(sys, nep_ai
     _zet(c, "AI_EIGEN_ADRES", nep_ai)
     r = c.post("/api/sak/systeem/ai/proef")
     assert r.status_code == 200 and r.json()["stand"] == "bezig" and r.json()["modellen_bezig"] == ["eigen: testmodel"]
-    for _ in range(200):
+    for _ in range(600):
         s = c.get("/api/sak/systeem/ai/proef").json()
         if s["stand"] != "bezig":
             break
         time.sleep(0.05)
     assert s["stand"] == "klaar", s
+    from sak_api import ai_proef
+    items = ai_proef.laad()["items"]
+    n_toets = sum(1 for i in items if i.get("deel", "toets") == "toets")
     m = s["modellen"][0]
-    assert m["model"] == "eigen: testmodel" and m["berichten"] == 101 and m["geen_voorstel"] == 0
-    assert m["alles_goed"] < 101 and m["poort"] is False      # altijd hetzelfde antwoord: zakt, zoals het hoort
+    # Poort en keuze tellen alleen het toetsdeel; het model krijgt wel alles.
+    assert m["model"] == "eigen: testmodel" and m["berichten"] == n_toets and m["geen_voorstel"] == 0
+    assert m["alles_goed"] < n_toets and m["poort"] is False
+    assert "Per stijl" in s["verslag"] and "straattaal" in s["verslag"] and "Oefen tegen toets" in s["verslag"]      # altijd hetzelfde antwoord: zakt, zoals het hoort
     assert "Keuze volgens de regel" in s["verslag"] and s["keuze"] == "eigen: testmodel"
-    assert len(_NepAI.gezien) == 101
+    assert len(_NepAI.gezien) == len(items)
     with psycopg.connect(os.environ["DATABASE_URL"]) as con:
         acties = [r[0] for r in con.execute("select actie from audit.log where actie like 'systeem.ai_proef%%' order by id")]
     assert acties[-2:] == ["systeem.ai_proef_gestart", "systeem.ai_proef"]

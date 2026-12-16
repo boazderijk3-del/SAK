@@ -457,7 +457,7 @@ function AiProef({ open, opDicht, project, opGewijzigd }: { open: boolean; opDic
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button style={knop()} disabled={!open || p?.stand === 'bezig'} onClick={start}>{ms('science', 16)} Stille test draaien</button>
         <span style={klein}>
-          {open ? '101 oefenberichten op Claude Haiku, Sonnet en Opus (met een Anthropic-sleutel), plus het gekozen model als dat bij een andere aanbieder staat. Kost centen tot een paar dollar; er gaat niets naar een melder.'
+          {open ? 'De verzonnen testset (256 berichten in allerlei stijlen) op Claude Haiku, Sonnet en Opus (met een Anthropic-sleutel), plus het gekozen model als dat bij een andere aanbieder staat. Kost centen tot een paar dollar; er gaat niets naar een melder.'
             : 'Ontgrendel eerst met de code uit je authenticator-app: de test kost geld bij de aanbieder.'}
         </span>
       </div>
@@ -490,7 +490,7 @@ function AiProef({ open, opDicht, project, opGewijzigd }: { open: boolean; opDic
           </div>
           {p.leren && <span style={klein}>Met de werkinstructie{p.leren.instructie ? '' : ' (leeg)'} en {p.leren.voorbeelden} voorbeelden van het project; {p.leren.extra_testberichten} daarvan telden ook als testbericht.</span>}
           <span style={{ fontSize: 13 }}><b>Keuze volgens de regel:</b> {p.keuze}. <span style={klein}>{p.uitleg}</span></span>
-          <span style={klein}>Poort: soort en plek goed in 9 van de 10 meldingen, en geen P1 gemist. Een duurder model wint alleen bij minstens 5 per 100 meer goed én een tekentoets onder 0,05.</span>
+          <span style={klein}>De tabel telt alleen het toetsdeel; het oefendeel is om de werkinstructie op te schrijven. Per stijl staat in het volledige verslag. Poort: soort en plek goed in 9 van de 10 meldingen, en geen P1 gemist. Een duurder model wint alleen bij minstens 5 per 100 meer goed én een tekentoets onder 0,05.</span>
           <button style={{ ...knop(), alignSelf: 'flex-start' }} onClick={() => setVolledig(v => !v)}>{volledig ? 'Verberg' : 'Toon'} het volledige verslag</button>
           {volledig && <pre style={{ margin: 0, maxHeight: 420, overflow: 'auto', fontSize: 12, background: '#0a0c0e', border: '1px solid #232a31', padding: 10, whiteSpace: 'pre-wrap' }}>{p.verslag}</pre>}
         </>

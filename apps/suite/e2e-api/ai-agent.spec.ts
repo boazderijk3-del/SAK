@@ -61,11 +61,12 @@ test('systeem · AI-agent aansluiten via een eigen adres, testen en de stille te
   await ai.getByRole('button', { name: 'Stille test draaien' }).click();
   const rij = ai.locator('[data-model="eigen: testmodel"]');
   await expect(rij).toBeVisible({ timeout: 30_000 });
-  await expect(rij).toContainText('/ 101');
+  await expect(rij).toContainText('/ 200')   // het toetsdeel;
   await expect(rij).toContainText('niet gehaald');     // altijd hetzelfde antwoord zakt, zoals het hoort
   await expect(ai).toContainText('Keuze volgens de regel: eigen: testmodel');
   await ai.getByRole('button', { name: 'Toon het volledige verslag' }).click();
   await expect(ai.locator('pre')).toContainText('Fout per bericht');
+  await expect(ai.locator('pre')).toContainText('Per stijl');
   await expect(page.getByRole('region', { name: 'Logboek' })).toContainText('kreeg de uitslag van de stille test van de AI');
   await ai.screenshot({ path: 'test-results/systeem-ai.png' });
 
@@ -130,7 +131,7 @@ with pool().connection() as c:
 
   await ai.getByRole('checkbox', { name: /Met de werkinstructie en voorbeelden van Leerclub/ }).check();
   await ai.getByRole('button', { name: 'Stille test draaien' }).click();
-  await expect(ai.locator('[data-model="eigen: testmodel"]')).toContainText('/ 102', { timeout: 30_000 });
+  await expect(ai.locator('[data-model="eigen: testmodel"]')).toContainText('/ 201', { timeout: 30_000 });
   await expect(ai).toContainText('en 1 voorbeelden van het project; 1 daarvan telden ook als testbericht');
   await expect(page.getByRole('region', { name: 'Logboek' })).toContainText('wijzigde de werkinstructie van de AI');
   await leren.screenshot({ path: 'test-results/systeem-ai-leren.png' });

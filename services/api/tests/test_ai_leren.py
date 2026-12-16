@@ -154,13 +154,15 @@ def test_stille_test_met_instructie_en_voorbeelden_van_het_project(leren, nep_ai
     assert r.status_code == 200, r.text
     # ehbo+Bar en het bericht passen in de lijsten van de testset; p-drugs niet: wel voorbeeld, geen testbericht.
     assert r.json()["leren"] == {"voorbeelden": 3, "extra_testberichten": 2, "instructie": True}
-    for _ in range(300):
+    for _ in range(600):
         s = c.get("/api/sak/systeem/ai/proef").json()
         if s["stand"] != "bezig":
             break
         time.sleep(0.05)
     assert s["stand"] == "klaar", s
-    assert s["modellen"][0]["berichten"] == 103 and "echte berichten" in s["verslag"]
+    from sak_api import ai_proef
+    n_toets = sum(1 for i in ai_proef.laad()["items"] if i.get("deel", "toets") == "toets")
+    assert s["modellen"][0]["berichten"] == n_toets + 2 and "echte berichten" in s["verslag"]
     systemen = {g["lijf"]["messages"][0]["content"] for g in _NepAI.gezien}
     assert len(systemen) == 1 and "Flauwvallen is altijd P1." in systemen.pop()
     # Het testbericht van een voorbeeld krijgt zichzelf niet mee; een gelijkend bericht wel.

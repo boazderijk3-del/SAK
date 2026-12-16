@@ -87,6 +87,21 @@ def test_storing_is_geen_voorstel_en_telt_als_fout_met_p1_gemist():
     assert not b["alles"] and b["p1_gemist"]
 
 
+def test_elke_stijl_heeft_een_oefen_en_een_toetsdeel_en_alleen_de_toets_telt():
+    from collections import defaultdict
+    delen = defaultdict(set)
+    for it in TS["items"]:
+        assert it.get("stijl") and it.get("deel") in ("oefen", "toets"), it["id"]
+        delen[it["stijl"]].add(it["deel"])
+    nieuw = [st for st, d in delen.items() if "oefen" in d]
+    assert len(nieuw) >= 8 and all(delen[st] == {"oefen", "toets"} for st in nieuw)
+    regels = [{"id": it["id"], "beoordeling": {"alles": True, "p1_gemist": False}} for it in TS["items"]]
+    getoetst = proef.toets(TS, {"m": regels})["m"]
+    assert len(getoetst) == sum(1 for it in TS["items"] if it["deel"] == "toets") < len(TS["items"])
+    tabel = "\n".join(proef.per_groep(TS, {"m": regels}, "stijl"))
+    assert "| dronken typen en autocorrect | 25 | 25/25 |" in tabel
+
+
 def test_een_perfect_model_haalt_de_poort_en_kost_bijna_niets():
     goed = {}
     for it in TS["items"]:
