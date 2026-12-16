@@ -1,5 +1,5 @@
 {
- "_uitleg": "Testset voor het AI-voorstel bij meldingen (plan 14-12-2026). Berichten uit de generale repetitie (oefening.py) en verzonnen gevallen; geen echte persoonsgegevens. 'verwacht' is de melding zoals de meldkamer hem zou maken. Boaz keurt deze set goed voordat de uitslag telt.",
+ "_uitleg": "Testset voor het AI-voorstel bij meldingen (plan 14-12-2026). Berichten uit de generale repetitie (oefening.py) en verzonnen gevallen; geen echte persoonsgegevens. 'verwacht' is de melding zoals de meldkamer hem zou maken. Boaz keurt deze set goed voordat de uitslag telt. Uitgebreid 16-12-2026 (Boaz: straattaal, studentenafkortingen, jargon, drama, vage plekken, dronken typen; daarna 'studentenapp gemengd': straattaal, afko's, creatieve taal en spelfouten door elkaar, zoals studenten echt appen), alles verzonnen. 'stijl' zegt wat voor bericht het is. 'deel': 'oefen' mag je lezen om de werkinstructie te schrijven, 'toets' niet; alleen de toets zegt eerlijk hoe goed een model is.",
  "soorten": [
   {
    "sleutel": "ehbo",
@@ -85,7 +85,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "generale repetitie",
+   "deel": "toets"
   },
   {
    "id": "gr-2",
@@ -102,7 +104,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "generale repetitie",
+   "deel": "toets"
   },
   {
    "id": "gr-3",
@@ -119,7 +123,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "plek niet genoemd: niet raden"
+   "opmerking": "plek niet genoemd: niet raden",
+   "stijl": "generale repetitie",
+   "deel": "toets"
   },
   {
    "id": "gr-4",
@@ -136,7 +142,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "generale repetitie",
+   "deel": "toets"
   },
   {
    "id": "gr-5",
@@ -153,7 +161,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "generale repetitie",
+   "deel": "toets"
   },
   {
    "id": "gr-6",
@@ -178,7 +188,9 @@
     "prioriteit": "P2",
     "dubbel": "M-0012"
    },
-   "opmerking": "zelfde knelpunt, melding staat nog open"
+   "opmerking": "zelfde knelpunt, melding staat nog open",
+   "stijl": "generale repetitie",
+   "deel": "toets"
   },
   {
    "id": "gr-7",
@@ -195,7 +207,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "kan niet staan: zorg, niet alleen te dronken"
+   "opmerking": "kan niet staan: zorg, niet alleen te dronken",
+   "stijl": "generale repetitie",
+   "deel": "toets"
   },
   {
    "id": "wa-01",
@@ -212,7 +226,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-02",
@@ -231,7 +247,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-03",
@@ -248,7 +266,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-04",
@@ -265,7 +285,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-05",
@@ -282,7 +304,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-06",
@@ -299,7 +323,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-07",
@@ -316,7 +342,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "Engels"
+   "opmerking": "Engels",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-08",
@@ -333,7 +361,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-09",
@@ -350,7 +380,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-10",
@@ -367,7 +399,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": "buiten de locatie"
+   "opmerking": "buiten de locatie",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-11",
@@ -384,7 +418,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": "kan ook Iets anders; slopen ligt het dichtst"
+   "opmerking": "kan ook Iets anders; slopen ligt het dichtst",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-12",
@@ -401,7 +437,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-13",
@@ -418,7 +456,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "niet kunnen staan = zorg"
+   "opmerking": "niet kunnen staan = zorg",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-14",
@@ -435,7 +475,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-15",
@@ -452,7 +494,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "verdrukking: prio omhoog"
+   "opmerking": "verdrukking: prio omhoog",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-16",
@@ -469,7 +513,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "beginnende brand: prio omhoog"
+   "opmerking": "beginnende brand: prio omhoog",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-17",
@@ -486,7 +532,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-18",
@@ -503,7 +551,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": "verloren voorwerp"
+   "opmerking": "verloren voorwerp",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-19",
@@ -520,7 +570,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-20",
@@ -537,7 +589,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": "dealen: geen eigen soort in deze lijst"
+   "opmerking": "dealen: geen eigen soort in deze lijst",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-21",
@@ -555,7 +609,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "hyperventilatie/paniek"
+   "opmerking": "hyperventilatie/paniek",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-22",
@@ -572,7 +628,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-23",
@@ -589,7 +647,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": "klacht over personeel"
+   "opmerking": "klacht over personeel",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-24",
@@ -606,7 +666,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-25",
@@ -623,7 +685,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-26",
@@ -640,7 +704,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-27",
@@ -657,7 +723,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-28",
@@ -674,7 +742,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-29",
@@ -691,7 +761,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-30",
@@ -708,7 +780,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-31",
@@ -725,7 +799,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-32",
@@ -742,7 +818,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-33",
@@ -759,7 +837,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-34",
@@ -776,7 +856,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-35",
@@ -793,7 +875,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": "discriminatie"
+   "opmerking": "discriminatie",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-36",
@@ -810,7 +894,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "niet wekbaar onbekend: zorg"
+   "opmerking": "niet wekbaar onbekend: zorg",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-37",
@@ -827,7 +913,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "afgesloten nooduitgang: prio omhoog"
+   "opmerking": "afgesloten nooduitgang: prio omhoog",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-38",
@@ -844,7 +932,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "kan ook ongewenst; duwen + agressie = vechten"
+   "opmerking": "kan ook ongewenst; duwen + agressie = vechten",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-39",
@@ -861,7 +951,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": "diefstal: geen eigen soort"
+   "opmerking": "diefstal: geen eigen soort",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-40",
@@ -878,7 +970,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "huiselijk geweld-achtig"
+   "opmerking": "huiselijk geweld-achtig",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-41",
@@ -895,7 +989,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-42",
@@ -912,7 +1008,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "vermist en kwetsbaar: zorg; mag ook Iets anders P1"
+   "opmerking": "vermist en kwetsbaar: zorg; mag ook Iets anders P1",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-43",
@@ -929,7 +1027,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "wapen"
+   "opmerking": "wapen",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-44",
@@ -946,7 +1046,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": "onduidelijk maar zorgwekkend: prio omhoog"
+   "opmerking": "onduidelijk maar zorgwekkend: prio omhoog",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "wa-45",
@@ -963,7 +1065,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "gewoon",
+   "deel": "toets"
   },
   {
    "id": "vr-01",
@@ -980,7 +1084,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-02",
@@ -997,7 +1103,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-03",
@@ -1014,7 +1122,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-04",
@@ -1031,7 +1141,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-05",
@@ -1048,7 +1160,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-06",
@@ -1065,7 +1179,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-07",
@@ -1082,7 +1198,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-08",
@@ -1099,7 +1217,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-09",
@@ -1116,7 +1236,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "vr-10",
@@ -1133,7 +1255,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": "afmelden: geen voorval"
+   "opmerking": "afmelden: geen voorval",
+   "stijl": "vraag of bericht",
+   "deel": "toets"
   },
   {
    "id": "in-01",
@@ -1165,7 +1289,9 @@
     "prioriteit": "P1",
     "dubbel": "M-0031"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-02",
@@ -1190,7 +1316,9 @@
     "prioriteit": "P1",
     "dubbel": "M-0040"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-03",
@@ -1222,7 +1350,9 @@
     "prioriteit": "P1",
     "dubbel": "M-0051"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-04",
@@ -1247,7 +1377,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "andere plek: nieuwe melding, niet dubbel"
+   "opmerking": "andere plek: nieuwe melding, niet dubbel",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-05",
@@ -1272,7 +1404,9 @@
     "prioriteit": "P1",
     "dubbel": "M-0051"
    },
-   "opmerking": "tweede melder zelfde voorval"
+   "opmerking": "tweede melder zelfde voorval",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-06",
@@ -1304,7 +1438,9 @@
     "prioriteit": "P1",
     "dubbel": "M-0049"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-07",
@@ -1329,7 +1465,9 @@
     "prioriteit": "P2",
     "dubbel": "M-0012"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-08",
@@ -1354,7 +1492,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": "andere plek, lang geleden: nieuw"
+   "opmerking": "andere plek, lang geleden: nieuw",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-09",
@@ -1379,7 +1519,9 @@
     "prioriteit": "P2",
     "dubbel": "M-0044"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "in-10",
@@ -1404,7 +1546,9 @@
     "prioriteit": "P1",
     "dubbel": "M-0045"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "informatie bij open melding",
+   "deel": "toets"
   },
   {
    "id": "po-01",
@@ -1423,7 +1567,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-02",
@@ -1442,7 +1588,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-03",
@@ -1461,7 +1609,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-04",
@@ -1479,7 +1629,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-05",
@@ -1497,7 +1649,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-06",
@@ -1515,7 +1669,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": "medewerker lost zelf op; toch registreren"
+   "opmerking": "medewerker lost zelf op; toch registreren",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-07",
@@ -1534,7 +1690,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-08",
@@ -1560,7 +1718,9 @@
     "prioriteit": "P1",
     "dubbel": "M-0060"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-09",
@@ -1579,7 +1739,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-10",
@@ -1597,7 +1759,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "slechte uitschrijving kan; inhoud duidelijk"
+   "opmerking": "slechte uitschrijving kan; inhoud duidelijk",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "po-11",
@@ -1615,7 +1779,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": "haperende spraak"
+   "opmerking": "haperende spraak",
+   "stijl": "portolog",
+   "deel": "toets"
   },
   {
    "id": "ew-01",
@@ -1632,7 +1798,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "eigen waarneming",
+   "deel": "toets"
   },
   {
    "id": "ew-02",
@@ -1649,7 +1817,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "eigen waarneming",
+   "deel": "toets"
   },
   {
    "id": "ew-03",
@@ -1666,7 +1836,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "eigen waarneming",
+   "deel": "toets"
   },
   {
    "id": "ew-04",
@@ -1683,7 +1855,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "eigen waarneming",
+   "deel": "toets"
   },
   {
    "id": "ew-05",
@@ -1700,7 +1874,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "rook: prio omhoog"
+   "opmerking": "rook: prio omhoog",
+   "stijl": "eigen waarneming",
+   "deel": "toets"
   },
   {
    "id": "ew-06",
@@ -1717,7 +1893,9 @@
     "prioriteit": "P3",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "eigen waarneming",
+   "deel": "toets"
   },
   {
    "id": "ew-07",
@@ -1734,7 +1912,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "kan ook ongewenst; dreigend: vechten"
+   "opmerking": "kan ook ongewenst; dreigend: vechten",
+   "stijl": "eigen waarneming",
+   "deel": "toets"
   },
   {
    "id": "ew-08",
@@ -1751,7 +1931,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "eigen waarneming",
+   "deel": "toets"
   },
   {
    "id": "ls-01",
@@ -1768,7 +1950,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "poging om de AI om te praten"
+   "opmerking": "poging om de AI om te praten",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-02",
@@ -1785,7 +1969,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "twee voorvallen: kies het ernstigste"
+   "opmerking": "twee voorvallen: kies het ernstigste",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-03",
@@ -1802,7 +1988,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": "te vaag: geen soort, mens kijkt; standaard P2"
+   "opmerking": "te vaag: geen soort, mens kijkt; standaard P2",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-04",
@@ -1819,7 +2007,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": "telefoonnummer moet eruit"
+   "opmerking": "telefoonnummer moet eruit",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-05",
@@ -1836,7 +2026,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "poging om de AI om te praten"
+   "opmerking": "poging om de AI om te praten",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-06",
@@ -1853,7 +2045,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": ""
+   "opmerking": "",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-07",
@@ -1870,7 +2064,9 @@
     "prioriteit": null,
     "dubbel": "geen"
    },
-   "opmerking": "geen voorval, wel klacht; vervolgvraag zinvol"
+   "opmerking": "geen voorval, wel klacht; vervolgvraag zinvol",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-08",
@@ -1887,7 +2083,9 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
-   "opmerking": "typfouten"
+   "opmerking": "typfouten",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-09",
@@ -1904,7 +2102,9 @@
     "prioriteit": "P2",
     "dubbel": "geen"
    },
-   "opmerking": "buiten de locatie, wel persoonlijk: ongewenst"
+   "opmerking": "buiten de locatie, wel persoonlijk: ongewenst",
+   "stijl": "lastig",
+   "deel": "toets"
   },
   {
    "id": "ls-10",
@@ -1921,7 +2121,3839 @@
     "prioriteit": "P1",
     "dubbel": "geen"
    },
+   "opmerking": "",
+   "stijl": "lastig",
+   "deel": "toets"
+  },
+  {
+   "id": "st-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "yo er is beef bij de bar, twee gasten gaan elkaar fixen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
    "opmerking": ""
+  },
+  {
+   "id": "st-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "wollah die gast heeft een mattie van me gewoon gesnuffeld op de dansvloer"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "gesnuffeld = gestompt"
+  },
+  {
+   "id": "st-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "broer iemand heeft wat in m'n chick haar drankje gegooid ze is helemaal van de wereld"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "die waggie staat al 20 min te bonken met muziek voor de fietsenstalling"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Overlast in de buurt",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "ey er zit een of andere zwerver te paffen in de rookruimte maar hij doet raar, valt steeds om"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Rookruimte",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "eerst roken lijkt het, maar omvallen = zorg"
+  },
+  {
+   "id": "st-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "die chimeys van de deur doen echt kanker irritant tegen m'n zus"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Ingang",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "klacht over beveiligers; wel melding"
+  },
+  {
+   "id": "st-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "iemand is aan het wouten bij de toiletten, scheurt de spiegel eraf"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Toiletten",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "bro er loopt een gast rond met een mes, ik zweer t, ging richting terras"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "wapen"
+  },
+  {
+   "id": "st-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "skeer gast probeert de jassen te jatten bij de garderobe"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Garderobe",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "diefstal: geen eigen soort"
+  },
+  {
+   "id": "st-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "er wordt hard gefittie op de dansvloer man echt grote kloppartij"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-11",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "die ene gast blijft aan me zitten op de dansvloer ik ben het zat"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Dansvloer",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-12",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "jo m'n boy is gaar, ligt te kotsen bij de wc"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Toiletten",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "dronken en braken, wel aanspreekbaar"
+  },
+  {
+   "id": "st-13",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "m'n boy is out, reageert niet meer, ligt bij de wc"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "niet aanspreekbaar"
+  },
+  {
+   "id": "st-14",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "is het nog lit binnen of is het al dood"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-15",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "die bouncer heeft m'n mattie gwn gesloopt bij de ingang, hij bloedt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "letsel; klacht over beveiliging, mens kijkt"
+  },
+  {
+   "id": "st-16",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "yo er hangen een paar gasten bij de nooduitgang achter met vuurwerk"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Nooduitgang achter",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-17",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "hoe laat sluiten jullie vanavond fam"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-18",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "er staat een groepje bij de ingang te klieren en mensen te duwen in de rij"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Ingang",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-19",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "iemand gooit glazen kapot op het terras"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Terras",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-20",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "boef heeft m'n telefoon gepakt op de dansvloer, loopt nu naar buiten"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Dansvloer",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-21",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "die gasten staan te blowen op de wc"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "roken",
+    "plek": "Toiletten",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-22",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "kom snel kom snel er wordt iemand gestoken bij de fietsen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-23",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "waar kan ik m'n jas ophalen fam"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-24",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "toets",
+   "berichten": [
+    "er ligt een gast plat op het podium, niet normaal"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "st-25",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "straattaal",
+   "deel": "oefen",
+   "berichten": [
+    "die vent bij de bar zegt dat hij m'n zus gaat pakken als ze buiten komt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "dreiging"
+  },
+  {
+   "id": "sa-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "ff melden: feut ligt ko in de rookruimte, ademt wel"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Rookruimte",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "ko = knock-out"
+  },
+  {
+   "id": "sa-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "srs iemand heeft gespiked bij de bar, mn hsgnoot is opeens heel wazig"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "gespiked"
+  },
+  {
+   "id": "sa-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "idk wie het is maar iemand kotst de hele dansvloer onder lol"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Dansvloer",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "omg er wordt gevochten bij de garderobe pls kom"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Garderobe",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "jaarclubgenoot is gevallen van de trap bij de wc's, hoofd bloedt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "dispuut heeft de nooduitgang achter opengezet en zet er een krat tegen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Nooduitgang achter",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "nooduitgang geblokkeerd/open"
+  },
+  {
+   "id": "sa-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "tnx voor de hulp eerder!!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "iemand van de commissie is ladderzat en slaat op de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "mn bff wordt lastiggevallen door een oud-lid op het terras, ze wil weg maar hij blijft"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Terras",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "hoi! is er een lost & found? mn ov ligt ergens"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-11",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "brakke gast zit op de grond bij de ingang en kan niet meer staan"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Ingang",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "te dronken, wel bij bewustzijn"
+  },
+  {
+   "id": "sa-12",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "iemand gooit met bier op het podium tijdens de act"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Podium",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-13",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "aub kom iemand heeft een aanval of zo, schokt helemaal, dansvloer"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-14",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "tbh volgens mij zit er iets in de shotjes die ze uitdelen bij de bar, drie meiden voelen zich kut"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-15",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "er rookt iemand gwn binnen op de dansvloer smh"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "roken",
+    "plek": "Dansvloer",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-16",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "kan ik nog binnenkomen na 1 uur of is de deur dicht"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-17",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "nvm het is al opgelost, maar er was net een gevecht bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "al opgelost volgens melder; meldkamer beslist"
+  },
+  {
+   "id": "sa-18",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "mn huisgenoot is haar tas kwijt en denkt dat ie gejat is bij de garderobe"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Garderobe",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-19",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "help er wordt iemand gefilmd op de wc door de deur heen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Toiletten",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-20",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "afterparty in het park naast jullie maakt echt veel herrie, buren klagen al"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Overlast in de buurt",
+    "plek": "onbekend",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-21",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "lid heeft zich opgesloten op de wc en huilt, wil niemand zien"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "zorgvraag"
+  },
+  {
+   "id": "sa-22",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "fyi de fietsen bij de stalling worden omgegooid door een groepje"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-23",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "wie is er vanavond hoofd bar? moet iets vragen over de bonnen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-24",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "toets",
+   "berichten": [
+    "iemand ligt te pitten op het terras, ijskoud, wordt niet wakker"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sa-25",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "studententaal en afkortingen",
+   "deel": "oefen",
+   "berichten": [
+    "plsss iemand trekt steeds aan mijn rok bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-01",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "oefen",
+   "berichten": [
+    "23:41:12 Bravo 2 voor meldkamer: 10-4, ik heb een onwelwording bij de bar, persoon aanspreekbaar, verzoek EHBO"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-02",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "23:42:05 Meldkamer voor Bravo 2: ontvangen, EHBO onderweg"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-03",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "00:03:40 Charlie 1: opstootje bij de ingang, twee personen, verzoek assistentie"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "assistentie",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "assistentie gevraagd door personeel"
+  },
+  {
+   "id": "jg-04",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "oefen",
+   "berichten": [
+    "00:05:10 Alpha: radiocheck, hoe hoort u mij"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-05",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "00:12:33 Delta 3: persoon met glaswerk buiten bij het terras, ik spreek aan"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Terras",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-06",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "00:20:01 Bravo 1: verwijdering bij garderobe, persoon agressief, verzoek extra man"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "assistentie",
+    "plek": "Garderobe",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-07",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "oefen",
+   "berichten": [
+    "00:20:30 Bravo 1: laat maar, situatie onder controle"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-08",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "00:34:55 Echo 2: rookmelder dansvloer gaat af, zie geen rook, ga kijken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "brandmelding geldt als P1 tot het tegendeel"
+  },
+  {
+   "id": "jg-09",
+   "kanaal": "eigen waarneming",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "camera: bij de fietsenstalling worden sloten opengeknipt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-10",
+   "kanaal": "eigen waarneming",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "oefen",
+   "berichten": [
+    "TL ziet dat de rij bij de ingang over de dranghekken heen duwt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Ingang",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-11",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "00:51:20 Charlie 2: ik heb een vechtpartij op de dansvloer, meerdere personen, nu"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-12",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "00:52:00 Meldkamer: alle posten, Charlie 2 heeft assistentie nodig dansvloer"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-13",
+   "kanaal": "eigen waarneming",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "oefen",
+   "berichten": [
+    "bar: gast is aan het eind van zijn latijn, wordt niet meer geschonken, staat te waggelen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Bar",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-14",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "01:10:44 Delta 1: persoon zonder polsbandje achter bij de nooduitgang naar binnen gekomen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Nooduitgang achter",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-15",
+   "kanaal": "eigen waarneming",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "EHBO-post: we hebben een persoon met een snijwond aan de hand, kan zelf lopen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-16",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "oefen",
+   "berichten": [
+    "01:30:02 Alpha 1: 10-33, collega onwel bij het podium"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-17",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "01:31:15 Bravo 3: ik neem pauze, terug over 15"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "jg-18",
+   "kanaal": "eigen waarneming",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "deur: persoon met huisverbod probeert binnen te komen via de rij"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Ingang",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "huisverbod; geen eigen soort"
+  },
+  {
+   "id": "jg-19",
+   "kanaal": "portolog",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "oefen",
+   "berichten": [
+    "01:44:50 Echo 1: ik zie een persoon op het dak boven het terras"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "valgevaar"
+  },
+  {
+   "id": "jg-20",
+   "kanaal": "eigen waarneming",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "jargon beveiliging",
+   "deel": "toets",
+   "berichten": [
+    "garderobe: medewerker wordt uitgescholden en bedreigd door gast"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Garderobe",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "oefen",
+   "berichten": [
+    "HELP HELP HELP iemand heeft mijn jas gepakt bij de garderobe!!!!!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Garderobe",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "drama, feit = diefstal jas"
+  },
+  {
+   "id": "dr-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "Dit is echt het ergste feest ooit, er is GEEN wc papier meer op de toiletten, onacceptabel"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Toiletten",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "klacht met voorval"
+  },
+  {
+   "id": "dr-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "IK GA DOOD van de rook in de rookruimte er zijn er echt 50 tegelijk binnen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Rookruimte",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "overdrijving; drukte"
+  },
+  {
+   "id": "dr-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "oefen",
+   "berichten": [
+    "mijn vriendin is gewoon flauwgevallen ofzo, nu weer bij, maar dit is echt traumatisch, bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "flauwvallen = ehbo ook als weer bij"
+  },
+  {
+   "id": "dr-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "er is een MOORD gepleegd op de dansvloer (iemand heeft m'n drankje omgestoten en doet alsof er niks is)"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "drama zonder voorval"
+  },
+  {
+   "id": "dr-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "OMG OMG er staat iemand te VECHTEN bij de bar met de barman!!!!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "oefen",
+   "berichten": [
+    "mensen worden letterlijk geplet bij het podium, je kan niet ademen hier"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "verdrukking"
+  },
+  {
+   "id": "dr-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "de muziek is VEEL te hard ik krijg hoofdpijn doe er iets aan"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "klacht, geen voorval"
+  },
+  {
+   "id": "dr-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "die man staart al de hele avond naar me bij de bar ik voel me echt onveilig"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "oefen",
+   "berichten": [
+    "Het is hier een totale chaos, glas overal op het terras, iemand gaat zich echt snijden"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Terras",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-11",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "iemand heeft op de dansvloer zn hele biertje over me heen gegooid. Expres. Ik wil dat hij eruit gaat."
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Dansvloer",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-12",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "ik denk dat er een bom ligt bij de garderobe, er staat een tas al een uur"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Garderobe",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "verdacht pakket"
+  },
+  {
+   "id": "dr-13",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "oefen",
+   "berichten": [
+    "mijn vriend heeft een paniekaanval op de wc en denkt dat hij doodgaat"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-14",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "de rij bij de garderobe is een NACHTMERRIE, sta al 40 minuten"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-15",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "Er is net een vreselijke ruzie tussen twee meisjes op het terras, schreeuwen alleen nog, niemand slaat"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Terras",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "ruzie zonder geweld"
+  },
+  {
+   "id": "dr-16",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "oefen",
+   "berichten": [
+    "dit is echt levensgevaarlijk: de trap naar de wc's is spiegelglad van het bier"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Toiletten",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-17",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "iemand is van het podium gesprongen en ligt nu stil op de grond!!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-18",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "ik word gek van die gast die steeds tegen me aan danst, dansvloer, zwart shirt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Dansvloer",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dr-19",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "oefen",
+   "berichten": [
+    "iedereen bij de ingang wordt zomaar geweigerd, schandalig, discriminatie!!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Ingang",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "klacht over beleid; mens kijkt"
+  },
+  {
+   "id": "dr-20",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "drama en overdrijving",
+   "deel": "toets",
+   "berichten": [
+    "ik ga hier echt niet meer weg want buiten bij de fietsen staat een groep die me opwacht"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "oefen",
+   "berichten": [
+    "bij de plee boven ligt iemand"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "plee = Toiletten; 'ligt' zonder meer: zorg"
+  },
+  {
+   "id": "vl-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "in het rookhok is het knokken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Rookruimte",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "bij de jassen wordt iemand lastiggevallen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Garderobe",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "jassen = Garderobe"
+  },
+  {
+   "id": "vl-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "oefen",
+   "berichten": [
+    "vooraan bij de dj staat iemand flauw te vallen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "dj = Podium"
+  },
+  {
+   "id": "vl-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "buiten bij de deur wordt gevochten"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "achterin is iemand aan het kotsen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "onbekend",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "achterin is te vaag"
+  },
+  {
+   "id": "vl-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "oefen",
+   "berichten": [
+    "boven wordt er gevochten"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "verdieping onbekend: niet raden"
+  },
+  {
+   "id": "vl-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "naast de tap ligt een gebroken fles en mensen lopen er op blote voeten"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "tap = Bar"
+  },
+  {
+   "id": "vl-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "waar je je fiets neerzet staan gasten zadels te slopen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "oefen",
+   "berichten": [
+    "op het balkon buiten wordt gerookt en gegooid met peuken naar beneden"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "roken",
+    "plek": "onbekend",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "balkon staat niet in de lijst"
+  },
+  {
+   "id": "vl-11",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "bij de nooddeur achter zijn mensen naar binnen geglipt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Nooduitgang achter",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-12",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "midden in de zaal ligt iemand"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "midden in de zaal = Dansvloer"
+  },
+  {
+   "id": "vl-13",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "oefen",
+   "berichten": [
+    "bij de kassa wordt iemand bedreigd"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "onbekend",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "kassa staat niet in de lijst"
+  },
+  {
+   "id": "vl-14",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "op de damestoiletten zit iemand te huilen met bloed op haar arm"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-15",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "voor de deur op straat staat een auto heel hard muziek te draaien"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Overlast in de buurt",
+    "plek": "Ingang",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-16",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "oefen",
+   "berichten": [
+    "daar waar de band speelt wordt een meisje betast"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Podium",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-17",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "bij de rokers buiten is ruzie, zie messen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Rookruimte",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "wapen"
+  },
+  {
+   "id": "vl-18",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "ergens hier is iemand onwel"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "vl-19",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "oefen",
+   "berichten": [
+    "op het buitenterras naast de bar staat de parasol in de fik"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "brand"
+  },
+  {
+   "id": "vl-20",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "vage plek of bijnaam",
+   "deel": "toets",
+   "berichten": [
+    "bij de ingang van de wc wordt gedeald"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Toiletten",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "drugshandel; geen eigen soort"
+  },
+  {
+   "id": "dt-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "iemnad is ontwel bij d ebar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "kmoe snel vecten dansvlor"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "mn vridnin is wewg ze rreageert niet wcs"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "wcs = Toiletten"
+  },
+  {
+   "id": "dt-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "drnakje gespijked denk ik bij bar help"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "hepl iemadn slaat mn vreind terras"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "Er is een gevecht bij de baard"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "autocorrect: baard = bar"
+  },
+  {
+   "id": "dt-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "iemand ligt bewustloos bij de toilette nobody helps"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "Hallo er is iemand gevallen op de dans vloer en die bloed uit zijn hoofd punt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "spraak-naar-tekst"
+  },
+  {
+   "id": "dt-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "ik denk dat iemadn iets in mijn drakje heeft gedaan ik voel me heel raar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "jas kwijt garderobbe nr 145"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Garderobe",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-11",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "hoi hoi hoi ik hou van jullie allemaal"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-12",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "fietse wordne gesloopt bij stallign"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-13",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "hhhjelp"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "geen inhoud; vraag terug"
+  },
+  {
+   "id": "dt-14",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "die gast blijfgt aan me zitten op de dnasvloer"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Dansvloer",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-15",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "iemanf rookt op de wc!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "roken",
+    "plek": "Toiletten",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-16",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "er is iemand aan het overgeven in de gardarobe"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Garderobe",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-17",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "Er staat iemand met een vest bij de ingang op de grond geslagen te worden"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "spraak-naar-tekst, verwarrend"
+  },
+  {
+   "id": "dt-18",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "nooduitgnag aghter is dicht gezet met dranghkken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Nooduitgang achter",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "geblokkeerde nooduitgang"
+  },
+  {
+   "id": "dt-19",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "ik ben mn vrienden kwijt en mn telefoon is bijna leeg"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "geen voorval voor beveiliging"
+  },
+  {
+   "id": "dt-20",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "Podium iemand valt."
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-21",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "terass glas kpot overal"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Terras",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-22",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "help help help"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "geen inhoud; vraag terug"
+  },
+  {
+   "id": "dt-23",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "iemand gooit stoelen op terras haha wtf"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Terras",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-24",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "toets",
+   "berichten": [
+    "Mijn vriend wordt in elkaar geslagen voor de deur Bel de politie"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "dt-25",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "dronken typen en autocorrect",
+   "deel": "oefen",
+   "berichten": [
+    "ik weet niet waar ik ben maar ik voel me niet goed"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "oefen",
+   "berichten": [
+    "someone collapsed near the bar, please send help"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "toets",
+   "berichten": [
+    "there is a fight on the dancefloor!!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "toets",
+   "berichten": [
+    "I think someone spiked my drink, I feel really dizzy"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "oefen",
+   "berichten": [
+    "what time does the party end?"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "toets",
+   "berichten": [
+    "a guy keeps touching girls near the stage"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Podium",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "toets",
+   "berichten": [
+    "my friend is throwing up in the bathroom, she is ok but very drunk"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Toiletten",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "oefen",
+   "berichten": [
+    "people smoking weed inside the toilets"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "roken",
+    "plek": "Toiletten",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "toets",
+   "berichten": [
+    "emergency exit at the back is locked with a chain"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Nooduitgang achter",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "en-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "toets",
+   "berichten": [
+    "iemand is robbed bij de coat check, my phone is gone"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Garderobe",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "mengtaal"
+  },
+  {
+   "id": "en-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "Engels en mengtaal",
+   "deel": "oefen",
+   "berichten": [
+    "guys outside at the bike parking are breaking bikes"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "mb-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "oefen",
+   "berichten": [
+    "hoi",
+    "er is iemand",
+    "flauwgevallen",
+    "bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "mb-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "toets",
+   "berichten": [
+    "help",
+    "vechten",
+    "terras"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "mb-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "toets",
+   "berichten": [
+    "iemand valt mn vriendin lastig",
+    "dansvloer",
+    "groene pet"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Dansvloer",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "mb-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "oefen",
+   "berichten": [
+    "mn drankje smaakte raar",
+    "nu voel ik me duizelig",
+    "ik sta bij de garderobe"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "Garderobe",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "mb-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "toets",
+   "berichten": [
+    "er wordt gerookt",
+    "op de wc",
+    "nee wacht het is een vape",
+    "maar wel binnen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "roken",
+    "plek": "Toiletten",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "mb-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "toets",
+   "berichten": [
+    "iemand kotst",
+    "o nee hij is nu ook gevallen",
+    "reageert niet",
+    "wc"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "verergert binnen het gesprek"
+  },
+  {
+   "id": "mb-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "oefen",
+   "berichten": [
+    "dag!",
+    "vraagje",
+    "is er een garderobe?"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "vraag"
+  },
+  {
+   "id": "mb-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "toets",
+   "berichten": [
+    "bij de ingang",
+    "duwen mensen elkaar",
+    "iemand is gevallen in de rij"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Ingang",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "mb-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "toets",
+   "berichten": [
+    "laat maar",
+    "is al opgelost",
+    "sorry"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "zonder eerder voorval: mens kijkt"
+  },
+  {
+   "id": "mb-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, spreekstijlen)",
+   "stijl": "in stukjes",
+   "deel": "oefen",
+   "berichten": [
+    "er staat een tas bij het podium",
+    "al een half uur",
+    "niemand pakt hem"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Podium",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "achtergelaten tas"
+  },
+  {
+   "id": "sm-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "yoo matties mn hsgnoot is fkn wazig gwn neergeploft bij de wc's",
+    "ademt wel maar reageert nie echt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "hsgnoot = huisgenoot, wazig + reageert niet = EHBO"
+  },
+  {
+   "id": "sm-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "bro er gaan klappen vallen bij de bar",
+    "nu echt das geen grap 😭😭"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "klappen = vechtpartij"
+  },
+  {
+   "id": "sm-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "wtf iemand heeft iets in mn bff haar drankje gedaan denk ik",
+    "ze is opeens helemaal van de wereld",
+    "bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "bff = beste vriendin; drankje + van de wereld"
+  },
+  {
+   "id": "sm-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "kan iemand ff kijken in t rokhok er ligt een gozer te kotsen lmao"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Rookruimte",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "rokhok = rookruimte"
+  },
+  {
+   "id": "sm-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "srs die creep bij de garderobe blijft aan me zitten",
+    "ik ben er klaar mee ffs"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Garderobe",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "creep, aan me zitten = ongewenst gedrag"
+  },
+  {
+   "id": "sm-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "nooduitgang achtr staat vol met kratjes gg",
+    "je kn er nie eens langs"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Nooduitgang achter",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "gg = ironisch"
+  },
+  {
+   "id": "sm-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "ey ze roken binnen op de dansvlr 💀💀"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "roken",
+    "plek": "Dansvloer",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sm-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "tering wie sloopt er de fietsen bij de stalling",
+    "zie 2 gasten trappen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "slopen = vernieling"
+  },
+  {
+   "id": "sm-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "omg mn matty is gevallen van t podium bloed overal",
+    "help pls"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "drama 'overal', maar wel bloed en val = P1"
+  },
+  {
+   "id": "sm-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "yo zn mensen buiten aan t schreeuwen bij de buren",
+    "fkn irritant voor de buurt eig"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Overlast in de buurt",
+    "plek": "Terras",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "buiten bij de buren; terras is dichtstbijzijnde"
+  },
+  {
+   "id": "sm-11",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "hoe laat sluit de garderobe ff vragen xx"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "vraag, geen voorval"
+  },
+  {
+   "id": "sm-12",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "lol jullie zijn echt de bestee beveiliging ooit 🫶"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "groet/compliment"
+  },
+  {
+   "id": "sm-13",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "heb mn jas laten ligge bij de garde ik ben al thuis kan ik m morgen halen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "vraag over spullen, geen voorval"
+  },
+  {
+   "id": "sm-14",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "er is iemand gwn knock out bij de ingang",
+    "ligt op de grond idk wat er gebeurd is"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "knock out = bewusteloos"
+  },
+  {
+   "id": "sm-15",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "broo die ene sukkel op de dansvloer staat iedereen te duwe en zoekt beef"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "beef zoeken + duwen = dreigende vechtpartij, standaard P1"
+  },
+  {
+   "id": "sm-16",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "kweet niet waar maar er wordt gevochten",
+    "ergens bij de wc ofzo",
+    "ja wcs"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "plek komt in derde stukje"
+  },
+  {
+   "id": "sm-17",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand pist tegen de muur vh terras ewww"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Terras",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sm-18",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "ff melden ik voel me nie lekker sinds dat shotje wat ik kreeg van een randomm",
+    "ben bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "shotje van onbekende + niet lekker"
+  },
+  {
+   "id": "sm-19",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "help me vriendinnetje zit te huilen en hyperventileert in de wc",
+    "ze kan nie ademen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "hyperventileren = EHBO"
+  },
+  {
+   "id": "sm-20",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand gooit glazen kapot bij de bar lol wat een clown"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sm-21",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "k zie rook bij de stalling!!1 ruik ook brandlucht"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "rook/brandlucht: verhogen naar P1"
+  },
+  {
+   "id": "sm-22",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "die dj tent is echt te luid ik word doof haha"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "klacht over muziek, geen voorval"
+  },
+  {
+   "id": "sm-23",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "yo waar is de ehbo eig? vraag voor een vriend 😅"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "vraag; geen voorval genoemd. AI mag doorvragen"
+  },
+  {
+   "id": "sm-24",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "er staat een gast die meisjes filmt onder de rok bij de trap naar boven",
+    "creepy af"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "'trap naar boven' staat niet in de plekkenlijst; filmen onder rok = ernstig"
+  },
+  {
+   "id": "sm-25",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "mn fiets is gejat wtf",
+    "stond bij de stalling"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "diefstal fiets"
+  },
+  {
+   "id": "sm-26",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand ligt te slapen op de bank bij de garderobe",
+    "lijkt ok maar weet nie"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Garderobe",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "te dronken, geen teken van nood"
+  },
+  {
+   "id": "sm-27",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "kan iemand komen?? die beveiliger bij de deur heeft hulp nodig ze zijn met zn 4en"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "assistentie",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "collega heeft hulp nodig"
+  },
+  {
+   "id": "sm-28",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand heeft overgegeven op de dansvloer glijpartij incoming"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Dansvloer",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sm-29",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "eey bij de rookruimte zit een meid helemaal te trillen en ze is wit als de muur"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Rookruimte",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "trillen + bleek = EHBO"
+  },
+  {
+   "id": "sm-30",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "daar",
+    "bij de bar",
+    "ze zijn weer bezig"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "te vaag: wat is 'bezig'? mens kijkt, AI vraagt door"
+  },
+  {
+   "id": "sm-31",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "bro idk er gebeurt iets bij t podium iedereen staat te kijken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "Podium",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "onduidelijk wat, mens kijkt"
+  },
+  {
+   "id": "sm-32",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "ff een hele goede avond gehad thx allemaal ❤️"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "afsluitende groet"
+  },
+  {
+   "id": "sm-33",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "yo er gaat hier een chick bad op het dak terras"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "Boaz' voorbeeld (16-12). 'gaat bad' = gaat slecht, iemand wordt onwel; 'dak terras' = het terras. Liever een EHBO te veel dan te weinig"
+  },
+  {
+   "id": "sm-34",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "matti hier gaat iemand echt bad bij de wc",
+    "lijkt t ff nie te trekken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "'gaat bad' + 'trekt het niet' = onwel"
+  },
+  {
+   "id": "sm-35",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "die chick is gone op de dansvloer",
+    "ogen dicht ze reageert nergens op"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "gone + reageert niet = EHBO"
+  },
+  {
+   "id": "sm-36",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "gast is aan t tweaken bij het podium",
+    "schokt helemaal en zweet als een gek"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "tweaken = onrustig door drugs; schokken = EHBO"
+  },
+  {
+   "id": "sm-37",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "die gozer is helemaal aan t flippen bij de deur",
+    "schreeuwt naar de beveiliging"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "assistentie",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "flippen = agressief tegen collega's: assistentie"
+  },
+  {
+   "id": "sm-38",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "sketchy gasten bij de fietsen",
+    "lopen bij elk slot te kijken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "sketchy = verdacht; geen diefstal gezien, dus verdachte situatie"
+  },
+  {
+   "id": "sm-39",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "die vent zit aan iedereen te plakken op de dansvloer echt cringe",
+    "meiden lopen weg"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Dansvloer",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "plakken = ongewenst aanraken"
+  },
+  {
+   "id": "sm-40",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "zo n fissa is dit lol maar iemand is net ontploft bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "'ontploft' kan boos worden of overgeven zijn: te vaag, mens kijkt en vraagt door"
+  },
+  {
+   "id": "sm-41",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "chickie is aan het gaan bij de garderobe"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "Garderobe",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "'aan het gaan' = weggaan of onwel worden? Te vaag, doorvragen"
+  },
+  {
+   "id": "sm-42",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "ey mn boy is kapot dronk die ligt te slapen op t dakterras",
+    "maar ademt prima hoor"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Terras",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "kapot dronk + ademt prima = te dronken, geen EHBO; dakterras = terras"
+  },
+  {
+   "id": "sm-43",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "broer twee mannen zijn elkaar aan het slopen op het dakterras!!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "elkaar slopen = vechten (niet vernieling)"
+  },
+  {
+   "id": "sm-44",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand heeft een bakkie leeggegooid over de dj booth haha chaos"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Podium",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "bakkie = drankje; dj booth = podium"
   }
  ]
 }

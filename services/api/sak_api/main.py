@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider, sleutels, whatsapp_taken, ai_beheer, ai_leren, roepnamen
+from . import getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider, sleutels, whatsapp_taken, ai_beheer, ai_leren, ai_testset, roepnamen
 
 
 @asynccontextmanager
@@ -87,7 +87,8 @@ app.include_router(standaardtaken.router)
 app.include_router(teamleider.router)
 app.include_router(verdieping.router)
 app.include_router(ai_beheer.router)
-app.include_router(ai_leren.router)   # vóór sleutels: /systeem/ai/... is geen sleutelnaam
+app.include_router(ai_leren.router)
+app.include_router(ai_testset.router)   # vóór sleutels: /systeem/ai/... is geen sleutelnaam
 app.include_router(sleutels.router)
 
 

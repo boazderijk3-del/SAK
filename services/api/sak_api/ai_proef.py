@@ -169,17 +169,46 @@ def samenvatting(regels: list[dict]) -> dict:
     }
 
 
+def toets(ts: dict, uitslag: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """Alleen het toetsdeel. Het oefendeel mag je lezen om de werkinstructie te
+    schrijven; telt het mee, dan meet je je eigen spiekbriefje. Poort en keuze
+    komen dus uit de toets. Een item zonder deel telt als toets."""
+    ids = {i["id"] for i in ts["items"] if i.get("deel", "toets") == "toets"}
+    return {m: [r for r in rs if r["id"] in ids] for m, rs in uitslag.items()}
+
+
+def per_groep(ts: dict, uitslag: dict[str, list[dict]], veld: str) -> list[str]:
+    """Tabelregels: per stijl of per deel, hoeveel alles goed en hoeveel P1 gemist."""
+    groep = {i["id"]: i.get(veld) or "-" for i in ts["items"]}
+    namen = sorted(set(groep.values()))
+    modellen = list(uitslag)
+    rg = [f"| {veld} | aantal | " + " | ".join(modellen) + " |", "|---|---|" + "---|" * len(modellen)]
+    for g in namen:
+        n = sum(1 for v in groep.values() if v == g)
+        cellen = []
+        for m in modellen:
+            rs = [r for r in uitslag[m] if groep.get(r["id"]) == g]
+            goed = sum(1 for r in rs if r["beoordeling"]["alles"])
+            p1 = sum(1 for r in rs if r["beoordeling"]["p1_gemist"])
+            cellen.append(f"{goed}/{len(rs)}" + (f", {p1} P1 gemist" if p1 else ""))
+        rg.append(f"| {g} | {n} | " + " | ".join(cellen) + " |")
+    return rg
+
+
 def poort(s: dict) -> bool:
     return s["meldingen"] > 0 and s["kern_goed"] * 10 >= s["meldingen"] * 9 and s["p1_gemist"] == 0
 
 
 def verslag(ts: dict, uitslag: dict[str, list[dict]]) -> str:
-    sam = {m: samenvatting(r) for m, r in uitslag.items()}
-    alles = {m: [r["beoordeling"]["alles"] for r in rs] for m, rs in uitslag.items()}
+    getoetst = toets(ts, uitslag)
+    sam = {m: samenvatting(r) for m, r in getoetst.items()}
+    alles = {m: [r["beoordeling"]["alles"] for r in rs] for m, rs in getoetst.items()}
     keuze, uitleg = kies(alles)
-    n = len(ts["items"])
+    n = len(next(iter(getoetst.values())))
+    n_oefen = len(ts["items"]) - n
     rg = [f"# Uitslag stille test AI-voorstel ({datetime.now():%d-%m-%Y %H:%M})", "",
-          f"{n} berichten, waarvan {next(iter(sam.values()))['meldingen']} met een voorval. "
+          f"Toetsdeel: {n} berichten, waarvan {next(iter(sam.values()))['meldingen']} met een voorval"
+          + (f" (plus {n_oefen} uit het oefendeel, die niet meetellen voor poort en keuze). " if n_oefen else ". ")
           + (ts.get("herkomst") or "Geen echte persoonsgegevens."), "",
           f"**Keuze volgens de regel:** {keuze}. {uitleg}", "",
           "| model | alles goed | kern goed (soort + plek) | P1 gemist | geen voorstel | gecorrigeerd door SAK | kosten testset | seconden (mediaan) | poort |",
@@ -192,6 +221,11 @@ def verslag(ts: dict, uitslag: dict[str, list[dict]]) -> str:
     for m, s in sam.items():
         rg.append(f"| {m} | {s['indeling_goed']}/{s['berichten']} | {s['soort_goed']}/{s['meldingen']} | {s['plek_goed']}/{s['meldingen']} | "
                   f"{s['prioriteit_goed']}/{s['meldingen']} | {s['dubbel_goed']}/{s['meldingen']} |")
+    if any(i.get("stijl") for i in ts["items"]):
+        rg += ["", "Per stijl (alles goed, alle delen; hier zie je waar het model struikelt):", ""] + per_groep(ts, uitslag, "stijl")
+    if n_oefen:
+        rg += ["", "Oefen tegen toets (scoort het oefendeel veel hoger, dan is de werkinstructie te veel op die berichten geschreven):", ""] \
+            + per_groep(ts, uitslag, "deel")
     modellen = list(uitslag)
     if len(modellen) > 1:
         rg += ["", "Twee aan twee (alles goed; tekentoets op de berichten waar ze verschillen):", "",

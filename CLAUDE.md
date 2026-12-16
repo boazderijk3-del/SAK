@@ -73,6 +73,7 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | mijn testgesprekken gebruikten het WhatsApp-nummer van een andere test | `test_ai_leren` maakte gesprekken met 31612345678; `test_whatsapp_taken` zoekt het laatste gesprek van dát nummer en vond het mijne, in een ander project. Alleen in de volledige run. Nu krijgt elk testgesprek een eigen nummer |
 | ik nam aan dat het logboek op Systeem vanzelf bijwerkte | alleen de sleutelvelden laadden de pagina opnieuw; na de werkinstructie of de stille test bleef het logboek oud. De e2e slaagde eerst toevallig, de tweede run niet. Nu roepen de AI-onderdelen `opGewijzigd` aan |
 | ik nam aan dat de server alles van `services/api` had | de Dockerfile kopieert alleen `sak_api` en `klanten`; `ai/testset.json` stond niet in de container, dus de stille test gaf live een 500 (lokaal en in de tests bestond het bestand wel). Boaz zag het op productie. Nu staat de testset in de Dockerfile en controleert `test_de_container_krijgt_de_testset_mee` dat |
+| ik nam aan dat Playwright `toBeDisabled()` een uitgeschakelde `<option>` herkent | de P3-keuze in Testset aanvullen had `disabled`, de e2e zei "enabled". Gevangen door de test zelf. Nu leest de test `option.disabled` met `evaluate` |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen

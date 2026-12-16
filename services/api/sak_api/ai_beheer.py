@@ -81,8 +81,9 @@ def _draai(modellen: list[tuple[str, tm.Taalmodel]], ts: dict, door, ip: str) ->
             _stand["bezig_met"] = naam
             uitslag[naam] = proef.draai_model(model, ts, parallel=4, bij_elk=bij)
         verslag = proef.verslag(ts, uitslag)
-        sam = {m: proef.samenvatting(r) for m, r in uitslag.items()}
-        keuze, uitleg = proef.kies({m: [r["beoordeling"]["alles"] for r in rs] for m, rs in uitslag.items()})
+        getoetst = proef.toets(ts, uitslag)        # poort en keuze alleen op het toetsdeel
+        sam = {m: proef.samenvatting(r) for m, r in getoetst.items()}
+        keuze, uitleg = proef.kies({m: [r["beoordeling"]["alles"] for r in rs] for m, rs in getoetst.items()})
         with _slot:
             _stand.update(stand="klaar", klaar=totaal, verslag=verslag, keuze=keuze, uitleg=uitleg, eind=time.time(),
                           modellen=[{"model": m, **s, "poort": proef.poort(s)} for m, s in sam.items()])
@@ -122,7 +123,9 @@ def start(request: Request, body: Start | None = None, sak_sessie: str | None = 
     if not modellen:
         raise HTTPException(409, {"fout": "Vul eerst de sleutel van Anthropic in, of kies een andere aanbieder met model "
                                           "en sleutel."})
-    ts = proef.laad()
+    from . import ai_testset
+    with pool().connection() as con:
+        ts = ai_testset.aanvullen(con, proef.laad())     # plus wat de beheerder zelf invulde
     telling = None
     if body and body.project:
         from . import ai_leren
