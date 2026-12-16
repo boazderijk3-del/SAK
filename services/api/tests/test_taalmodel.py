@@ -212,3 +212,14 @@ def test_openai_vorm_leest_formulier_weigering_afkappen_en_fouten():
     s.server_close()
     v, a = tm.voorstel(tm.OpenAIVorm("m", adres, "k", tijdslimiet=2), ["x"], "whatsapp", CTX)
     assert v is None and a.fout      # niet bereikbaar: een fout, geen crash
+
+
+def test_de_container_krijgt_de_testset_mee():
+    """Live gaf de stille test een 500: de Dockerfile kopieerde alleen sak_api en
+    klanten, dus ai/testset.json bestond niet op de server."""
+    from pathlib import Path
+    wortel = Path(__file__).resolve().parents[3]
+    docker = (wortel / "Dockerfile").read_text()
+    api = Path(__file__).resolve().parents[1]
+    doel = proef.TESTSET.relative_to(api)          # waar ai_proef hem zoekt, vanaf /app
+    assert f"COPY services/api/{doel} {doel}" in docker
