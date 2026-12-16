@@ -123,7 +123,9 @@ def start(request: Request, body: Start | None = None, sak_sessie: str | None = 
     if not modellen:
         raise HTTPException(409, {"fout": "Vul eerst de sleutel van Anthropic in, of kies een andere aanbieder met model "
                                           "en sleutel."})
-    ts = proef.laad()
+    from . import ai_testset
+    with pool().connection() as con:
+        ts = ai_testset.aanvullen(con, proef.laad())     # plus wat de beheerder zelf invulde
     telling = None
     if body and body.project:
         from . import ai_leren

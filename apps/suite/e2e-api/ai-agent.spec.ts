@@ -61,7 +61,7 @@ test('systeem · AI-agent aansluiten via een eigen adres, testen en de stille te
   await ai.getByRole('button', { name: 'Stille test draaien' }).click();
   const rij = ai.locator('[data-model="eigen: testmodel"]');
   await expect(rij).toBeVisible({ timeout: 30_000 });
-  await expect(rij).toContainText('/ 200')   // het toetsdeel;
+  await expect(rij).toContainText('/ 230')   // het toetsdeel;
   await expect(rij).toContainText('niet gehaald');     // altijd hetzelfde antwoord zakt, zoals het hoort
   await expect(ai).toContainText('Keuze volgens de regel: eigen: testmodel');
   await ai.getByRole('button', { name: 'Toon het volledige verslag' }).click();
@@ -131,10 +131,57 @@ with pool().connection() as c:
 
   await ai.getByRole('checkbox', { name: /Met de werkinstructie en voorbeelden van Leerclub/ }).check();
   await ai.getByRole('button', { name: 'Stille test draaien' }).click();
-  await expect(ai.locator('[data-model="eigen: testmodel"]')).toContainText('/ 201', { timeout: 30_000 });
+  await expect(ai.locator('[data-model="eigen: testmodel"]')).toContainText('/ 231', { timeout: 30_000 });
   await expect(ai).toContainText('en 1 voorbeelden van het project; 1 daarvan telden ook als testbericht');
   await expect(page.getByRole('region', { name: 'Logboek' })).toContainText('wijzigde de werkinstructie van de AI');
   await leren.screenshot({ path: 'test-results/systeem-ai-leren.png' });
+  await page.setViewportSize({ width: 402, height: 874 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
+  expect(fouten).toEqual([]);
+});
+
+test('systeem · testset zelf aanvullen', async ({ page }) => {
+  const fouten: string[] = [];
+  page.on('pageerror', e => fouten.push(e.message));
+  const b = maakAccount('Boaz Beheer', 'beheerder');
+  await inloggen(page, b, '/sak/systeem');
+  const ts = page.locator('[data-ai-testset]');
+  await expect(ts).toContainText('vaste berichten in de testset');
+  await ts.getByLabel('Testbericht').fill('yo\nmn boy is out in het rookhok');
+  await ts.getByLabel('Soort').selectOption({ label: 'EHBO' });
+  await expect(ts.getByLabel('Prioriteit')).toHaveValue('P1');               // de standaard van de soort
+  expect(await ts.getByLabel('Prioriteit').evaluate((s: HTMLSelectElement) => [...s.options].map(o => o.text + (o.disabled ? '-uit' : '')).join(' '))).toBe('P1 P2-uit P3-uit');
+  await ts.getByLabel('Plek').selectOption('Rookruimte');
+  await ts.getByLabel('Stijl').fill('straattaal');
+  await ts.getByLabel('Deel').selectOption('oefen');
+  await ts.getByLabel('Opmerking').fill('out = buiten westen');
+  await ts.getByRole('button', { name: 'Testbericht toevoegen' }).click();
+  await expect(ts.getByRole('status')).toContainText('Toegevoegd');
+  const rij = ts.locator('[data-testbericht]').first();
+  await expect(rij).toContainText('yo / mn boy is out in het rookhok');
+  await expect(rij).toContainText('EHBO · Rookruimte · P1');
+  await expect(ts.getByLabel('Stijl')).toHaveValue('straattaal');            // blijft staan voor de volgende
+  await expect(page.getByRole('region', { name: 'Logboek' })).toContainText('wijzigde de testset van de AI');
+  await ts.screenshot({ path: 'test-results/systeem-ai-testset.png' });
+  await rij.getByRole('button', { name: /^Verwijder testbericht/ }).click();
+  await expect(ts).toContainText('0 zelf ingevuld');
+  // een lijst plakken zoals uit Google Sheets: eerst controleren, dan alleen de goede rijen
+  const plak = ts.locator('[data-ai-plakken]');
+  await plak.locator('summary').click();
+  await plak.getByLabel('Geplakte lijst').fill([
+    'bericht\tkanaal\tindeling\tsoort\tplek\tprioriteit\tstijl\tdeel\topmerking',
+    'yo er gaat hier een chick bad op het dak terras e2e\twhatsapp\tmelding\tEHBO\tTerras\tP1\tstudentenapp gemengd\toefen\tgaat bad = onwel',
+    'iemand kotst e2e\twhatsapp\tmelding\tEHBO\tBar\tP3\tstraattaal\ttoets\t',
+  ].join('\n'));
+  await plak.getByRole('button', { name: 'Controleren' }).click();
+  await expect(plak.getByRole('status')).toHaveText('1 goed, 1 niet.');
+  await expect(plak.locator('[data-plakfouten]')).toContainText('Bericht 2: EHBO is minstens P1.');
+  await plak.screenshot({ path: 'test-results/systeem-ai-plakken.png' });
+  await plak.getByRole('button', { name: '1 toevoegen' }).click();
+  await expect(plak.getByRole('status')).toContainText('1 toegevoegd');
+  await expect(ts.locator('[data-testbericht]').first()).toContainText('chick bad op het dak terras e2e');
+  await ts.locator('[data-testbericht]').first().getByRole('button', { name: /^Verwijder testbericht/ }).click();
+  await expect(ts).toContainText('0 zelf ingevuld');
   await page.setViewportSize({ width: 402, height: 874 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
   expect(fouten).toEqual([]);

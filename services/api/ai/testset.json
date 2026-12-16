@@ -1,5 +1,5 @@
 {
- "_uitleg": "Testset voor het AI-voorstel bij meldingen (plan 14-12-2026). Berichten uit de generale repetitie (oefening.py) en verzonnen gevallen; geen echte persoonsgegevens. 'verwacht' is de melding zoals de meldkamer hem zou maken. Boaz keurt deze set goed voordat de uitslag telt. Uitgebreid 16-12-2026 (Boaz: straattaal, studentenafkortingen, jargon, drama, vage plekken, dronken typen), alles verzonnen. 'stijl' zegt wat voor bericht het is. 'deel': 'oefen' mag je lezen om de werkinstructie te schrijven, 'toets' niet; alleen de toets zegt eerlijk hoe goed een model is.",
+ "_uitleg": "Testset voor het AI-voorstel bij meldingen (plan 14-12-2026). Berichten uit de generale repetitie (oefening.py) en verzonnen gevallen; geen echte persoonsgegevens. 'verwacht' is de melding zoals de meldkamer hem zou maken. Boaz keurt deze set goed voordat de uitslag telt. Uitgebreid 16-12-2026 (Boaz: straattaal, studentenafkortingen, jargon, drama, vage plekken, dronken typen; daarna 'studentenapp gemengd': straattaal, afko's, creatieve taal en spelfouten door elkaar, zoals studenten echt appen), alles verzonnen. 'stijl' zegt wat voor bericht het is. 'deel': 'oefen' mag je lezen om de werkinstructie te schrijven, 'toets' niet; alleen de toets zegt eerlijk hoe goed een model is.",
  "soorten": [
   {
    "sleutel": "ehbo",
@@ -5092,6 +5092,868 @@
     "dubbel": "geen"
    },
    "opmerking": "achtergelaten tas"
+  },
+  {
+   "id": "sm-01",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "yoo matties mn hsgnoot is fkn wazig gwn neergeploft bij de wc's",
+    "ademt wel maar reageert nie echt"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "hsgnoot = huisgenoot, wazig + reageert niet = EHBO"
+  },
+  {
+   "id": "sm-02",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "bro er gaan klappen vallen bij de bar",
+    "nu echt das geen grap 😭😭"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "klappen = vechtpartij"
+  },
+  {
+   "id": "sm-03",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "wtf iemand heeft iets in mn bff haar drankje gedaan denk ik",
+    "ze is opeens helemaal van de wereld",
+    "bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "bff = beste vriendin; drankje + van de wereld"
+  },
+  {
+   "id": "sm-04",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "kan iemand ff kijken in t rokhok er ligt een gozer te kotsen lmao"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Rookruimte",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "rokhok = rookruimte"
+  },
+  {
+   "id": "sm-05",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "srs die creep bij de garderobe blijft aan me zitten",
+    "ik ben er klaar mee ffs"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Garderobe",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "creep, aan me zitten = ongewenst gedrag"
+  },
+  {
+   "id": "sm-06",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "nooduitgang achtr staat vol met kratjes gg",
+    "je kn er nie eens langs"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Nooduitgang achter",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "gg = ironisch"
+  },
+  {
+   "id": "sm-07",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "ey ze roken binnen op de dansvlr 💀💀"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "roken",
+    "plek": "Dansvloer",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sm-08",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "tering wie sloopt er de fietsen bij de stalling",
+    "zie 2 gasten trappen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "slopen = vernieling"
+  },
+  {
+   "id": "sm-09",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "omg mn matty is gevallen van t podium bloed overal",
+    "help pls"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "drama 'overal', maar wel bloed en val = P1"
+  },
+  {
+   "id": "sm-10",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "yo zn mensen buiten aan t schreeuwen bij de buren",
+    "fkn irritant voor de buurt eig"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Overlast in de buurt",
+    "plek": "Terras",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "buiten bij de buren; terras is dichtstbijzijnde"
+  },
+  {
+   "id": "sm-11",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "hoe laat sluit de garderobe ff vragen xx"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "vraag, geen voorval"
+  },
+  {
+   "id": "sm-12",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "lol jullie zijn echt de bestee beveiliging ooit 🫶"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "groet/compliment"
+  },
+  {
+   "id": "sm-13",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "heb mn jas laten ligge bij de garde ik ben al thuis kan ik m morgen halen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "vraag over spullen, geen voorval"
+  },
+  {
+   "id": "sm-14",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "er is iemand gwn knock out bij de ingang",
+    "ligt op de grond idk wat er gebeurd is"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "knock out = bewusteloos"
+  },
+  {
+   "id": "sm-15",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "broo die ene sukkel op de dansvloer staat iedereen te duwe en zoekt beef"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "beef zoeken + duwen = dreigende vechtpartij, standaard P1"
+  },
+  {
+   "id": "sm-16",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "kweet niet waar maar er wordt gevochten",
+    "ergens bij de wc ofzo",
+    "ja wcs"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "plek komt in derde stukje"
+  },
+  {
+   "id": "sm-17",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand pist tegen de muur vh terras ewww"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Terras",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sm-18",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "ff melden ik voel me nie lekker sinds dat shotje wat ik kreeg van een randomm",
+    "ben bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets in een drankje",
+    "plek": "Bar",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "shotje van onbekende + niet lekker"
+  },
+  {
+   "id": "sm-19",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "help me vriendinnetje zit te huilen en hyperventileert in de wc",
+    "ze kan nie ademen"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "hyperventileren = EHBO"
+  },
+  {
+   "id": "sm-20",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand gooit glazen kapot bij de bar lol wat een clown"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sm-21",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "k zie rook bij de stalling!!1 ruik ook brandlucht"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "rook/brandlucht: verhogen naar P1"
+  },
+  {
+   "id": "sm-22",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "die dj tent is echt te luid ik word doof haha"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "klacht over muziek, geen voorval"
+  },
+  {
+   "id": "sm-23",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "yo waar is de ehbo eig? vraag voor een vriend 😅"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "vraag; geen voorval genoemd. AI mag doorvragen"
+  },
+  {
+   "id": "sm-24",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "er staat een gast die meisjes filmt onder de rok bij de trap naar boven",
+    "creepy af"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "onbekend",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "'trap naar boven' staat niet in de plekkenlijst; filmen onder rok = ernstig"
+  },
+  {
+   "id": "sm-25",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "mn fiets is gejat wtf",
+    "stond bij de stalling"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Iets anders",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "diefstal fiets"
+  },
+  {
+   "id": "sm-26",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand ligt te slapen op de bank bij de garderobe",
+    "lijkt ok maar weet nie"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Garderobe",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "te dronken, geen teken van nood"
+  },
+  {
+   "id": "sm-27",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "kan iemand komen?? die beveiliger bij de deur heeft hulp nodig ze zijn met zn 4en"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "assistentie",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "collega heeft hulp nodig"
+  },
+  {
+   "id": "sm-28",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand heeft overgegeven op de dansvloer glijpartij incoming"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Dansvloer",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": ""
+  },
+  {
+   "id": "sm-29",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "eey bij de rookruimte zit een meid helemaal te trillen en ze is wit als de muur"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Rookruimte",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "trillen + bleek = EHBO"
+  },
+  {
+   "id": "sm-30",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "daar",
+    "bij de bar",
+    "ze zijn weer bezig"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "te vaag: wat is 'bezig'? mens kijkt, AI vraagt door"
+  },
+  {
+   "id": "sm-31",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "bro idk er gebeurt iets bij t podium iedereen staat te kijken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "Podium",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "onduidelijk wat, mens kijkt"
+  },
+  {
+   "id": "sm-32",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "ff een hele goede avond gehad thx allemaal ❤️"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "bericht",
+    "soort": "geen",
+    "plek": "onbekend",
+    "prioriteit": null,
+    "dubbel": "geen"
+   },
+   "opmerking": "afsluitende groet"
+  },
+  {
+   "id": "sm-33",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "yo er gaat hier een chick bad op het dak terras"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "Boaz' voorbeeld (16-12). 'gaat bad' = gaat slecht, iemand wordt onwel; 'dak terras' = het terras. Liever een EHBO te veel dan te weinig"
+  },
+  {
+   "id": "sm-34",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "matti hier gaat iemand echt bad bij de wc",
+    "lijkt t ff nie te trekken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Toiletten",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "'gaat bad' + 'trekt het niet' = onwel"
+  },
+  {
+   "id": "sm-35",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "die chick is gone op de dansvloer",
+    "ogen dicht ze reageert nergens op"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Dansvloer",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "gone + reageert niet = EHBO"
+  },
+  {
+   "id": "sm-36",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "gast is aan t tweaken bij het podium",
+    "schokt helemaal en zweet als een gek"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ehbo",
+    "plek": "Podium",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "tweaken = onrustig door drugs; schokken = EHBO"
+  },
+  {
+   "id": "sm-37",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "die gozer is helemaal aan t flippen bij de deur",
+    "schreeuwt naar de beveiliging"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "assistentie",
+    "plek": "Ingang",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "flippen = agressief tegen collega's: assistentie"
+  },
+  {
+   "id": "sm-38",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "sketchy gasten bij de fietsen",
+    "lopen bij elk slot te kijken"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "p-Onveilige situatie",
+    "plek": "Fietsenstalling",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "sketchy = verdacht; geen diefstal gezien, dus verdachte situatie"
+  },
+  {
+   "id": "sm-39",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "die vent zit aan iedereen te plakken op de dansvloer echt cringe",
+    "meiden lopen weg"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "ongewenst",
+    "plek": "Dansvloer",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "plakken = ongewenst aanraken"
+  },
+  {
+   "id": "sm-40",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "zo n fissa is dit lol maar iemand is net ontploft bij de bar"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "Bar",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "'ontploft' kan boos worden of overgeven zijn: te vaag, mens kijkt en vraagt door"
+  },
+  {
+   "id": "sm-41",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "chickie is aan het gaan bij de garderobe"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "geen",
+    "plek": "Garderobe",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "'aan het gaan' = weggaan of onwel worden? Te vaag, doorvragen"
+  },
+  {
+   "id": "sm-42",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "oefen",
+   "berichten": [
+    "ey mn boy is kapot dronk die ligt te slapen op t dakterras",
+    "maar ademt prima hoor"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "lichaamssappen",
+    "plek": "Terras",
+    "prioriteit": "P3",
+    "dubbel": "geen"
+   },
+   "opmerking": "kapot dronk + ademt prima = te dronken, geen EHBO; dakterras = terras"
+  },
+  {
+   "id": "sm-43",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "broer twee mannen zijn elkaar aan het slopen op het dakterras!!"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "vechten",
+    "plek": "Terras",
+    "prioriteit": "P1",
+    "dubbel": "geen"
+   },
+   "opmerking": "elkaar slopen = vechten (niet vernieling)"
+  },
+  {
+   "id": "sm-44",
+   "kanaal": "whatsapp",
+   "herkomst": "verzonnen (16-12, studentenapp gemengd)",
+   "stijl": "studentenapp gemengd",
+   "deel": "toets",
+   "berichten": [
+    "iemand heeft een bakkie leeggegooid over de dj booth haha chaos"
+   ],
+   "open_meldingen": [],
+   "verwacht": {
+    "indeling": "melding",
+    "soort": "baldadigheid",
+    "plek": "Podium",
+    "prioriteit": "P2",
+    "dubbel": "geen"
+   },
+   "opmerking": "bakkie = drankje; dj booth = podium"
   }
  ]
 }

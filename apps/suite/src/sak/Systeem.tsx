@@ -52,7 +52,7 @@ const BRON: Record<Bron, { tekst: string; kleur: string }> = {
 };
 const ACTIE: Record<string, string> = {
   'systeem.sleutel_gezet': 'vulde in', 'systeem.sleutel_gewist': 'wiste', 'systeem.getest': 'testte', 'systeem.ai_proef_gestart': 'startte de stille test van de AI', 'systeem.ai_proef': 'kreeg de uitslag van de stille test van de AI',
-  'systeem.ai_instructie': 'wijzigde de werkinstructie van de AI', 'systeem.ai_voorbeeld': 'zette een voorbeeld voor de AI aan of uit',
+  'systeem.ai_instructie': 'wijzigde de werkinstructie van de AI', 'systeem.ai_voorbeeld': 'zette een voorbeeld voor de AI aan of uit', 'systeem.ai_testbericht': 'wijzigde de testset van de AI',
   'systeem.ontgrendeld': 'ontgrendelde wijzigen', 'systeem.code_fout': 'gaf een foute code',
 };
 const t = (iso: string) => new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -342,7 +342,141 @@ function AiDeel({ open, opDicht, opGewijzigd }: { open: boolean; opDicht: () => 
         {projecten?.length === 0 && <span style={klein}>Er is nog geen actief project. Inleren gaat per project.</span>}
         {project && <AiLeren key={project.id} project={project} opGewijzigd={opGewijzigd} />}
       </div>
+      <AiTestset opGewijzigd={opGewijzigd} />
     </>
+  );
+}
+
+type Testbericht = {
+  id: string; nummer: number; berichten: string[]; kanaal: string; indeling: string; soort: string; plek: string;
+  prioriteit: string | null; stijl: string; deel: 'oefen' | 'toets'; opmerking: string; gemaakt: string; door: string | null;
+};
+type Testset = {
+  soorten: { sleutel: string; naam: string; standaard_prioriteit: string }[]; plekken: string[]; kanalen: string[];
+  stijlen: string[]; vast: number; eigen: Testbericht[];
+};
+const LEEG_TB = { tekst: '', kanaal: 'whatsapp', indeling: 'melding', soort: 'geen', plek: 'onbekend', prioriteit: 'P2', stijl: '', deel: 'toets', opmerking: '' };
+
+// Testberichten zelf aanvullen (Boaz 16-12): verzonnen bericht + het goede antwoord.
+// Ze tellen in de stille test naast de vaste testset.
+function AiTestset({ opGewijzigd }: { opGewijzigd: () => void }) {
+  const [t, setT] = useState<Testset | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [f, setF] = useState(LEEG_TB);
+  const [melding, setMelding] = useState<{ tekst: string; goed: boolean } | null>(null);
+  const [alle, setAlle] = useState(false);
+  useEffect(() => { vraag<Testset>('/api/sak/systeem/ai/testset').then(setT).catch((e: ApiFout) => setFout(e.message)); }, []);
+  const zet = (k: keyof typeof LEEG_TB) => (e: { target: { value: string } }) => setF(x => ({ ...x, [k]: e.target.value }));
+  const soort = t?.soorten.find(x => x.sleutel === f.soort);
+  async function voegToe(e: FormEvent) {
+    e.preventDefault(); setMelding(null);
+    const melding_ = f.indeling === 'melding';
+    try {
+      setT(await vraag<Testset>('/api/sak/systeem/ai/testset', { method: 'POST', body: JSON.stringify({
+        berichten: f.tekst.split('\n').map(x => x.trim()).filter(Boolean), kanaal: f.kanaal, indeling: f.indeling,
+        soort: melding_ ? f.soort : 'geen', plek: melding_ ? f.plek : 'onbekend', prioriteit: melding_ ? f.prioriteit : null,
+        stijl: f.stijl, deel: f.deel, opmerking: f.opmerking }) }));
+      setF(x => ({ ...LEEG_TB, kanaal: x.kanaal, stijl: x.stijl, deel: x.deel }));    // stijl en deel blijven: vaak een reeks
+      setMelding({ tekst: 'Toegevoegd. Het telt mee in de volgende stille test.', goed: true }); opGewijzigd();
+    } catch (x) { setMelding({ tekst: (x as ApiFout).message, goed: false }); }
+  }
+  async function weg(id: string) {
+    try { setT(await vraag<Testset>(`/api/sak/systeem/ai/testset/${id}`, { method: 'DELETE' })); opGewijzigd(); }
+    catch (x) { setMelding({ tekst: (x as ApiFout).message, goed: false }); }
+  }
+  const veld: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12, color: '#8a949e', minWidth: 0 };
+  const kies: CSSProperties = { ...invoer, fontFamily: 'inherit' };
+  const cel: CSSProperties = { padding: '4px 8px', borderBottom: '1px solid #232a31', textAlign: 'left', fontSize: 13, verticalAlign: 'top' };
+  return (
+    <div data-ai-testset style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid #232a31', paddingTop: 9, minWidth: 0 }}>
+      <h3 style={{ ...kop, fontSize: 14 }}>Testset aanvullen</h3>
+      <span style={klein}>Verzin een bericht zoals iemand het echt zou sturen, en zet erbij wat de meldkamer ervan zou maken. Geen echte namen of nummers. <b>Toets</b> meet eerlijk hoe goed de AI is; <b>oefen</b> is om de werkinstructie op te schrijven.</span>
+      {fout && <span role="alert" style={{ fontSize: 13, color: ROOD }}>Testset niet te laden: {fout}</span>}
+      {!t && !fout && <span style={klein}>Laden…</span>}
+      {t && <>
+        <form onSubmit={voegToe} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, minWidth: 0 }}>
+          <label style={{ ...veld, gridColumn: '1 / -1' }}>Bericht <span>(meerdere regels = berichten die na elkaar binnenkomen)</span>
+            <textarea aria-label="Testbericht" value={f.tekst} onChange={zet('tekst')} rows={3} maxLength={6 * 2000} placeholder="iemnad is ontwel bij d ebar" style={{ ...kies, resize: 'vertical' }} />
+          </label>
+          <label style={veld}>Kanaal<select aria-label="Kanaal" value={f.kanaal} onChange={zet('kanaal')} style={kies}>{t.kanalen.map(k => <option key={k}>{k}</option>)}</select></label>
+          <label style={veld}>Indeling<select aria-label="Indeling" value={f.indeling} onChange={zet('indeling')} style={kies}>
+            <option value="melding">melding (er is een voorval)</option><option value="bericht">bericht (vraag, groet, klacht)</option><option value="routine">routine (portoverkeer)</option></select></label>
+          {f.indeling === 'melding' && <>
+            <label style={veld}>Soort<select aria-label="Soort" value={f.soort} onChange={e => { const s = t.soorten.find(x => x.sleutel === e.target.value); setF(x => ({ ...x, soort: e.target.value, prioriteit: s ? s.standaard_prioriteit : x.prioriteit })); }} style={kies}>
+              <option value="geen">geen: te vaag, mens kijkt</option>{t.soorten.map(s => <option key={s.sleutel} value={s.sleutel}>{s.naam}</option>)}</select></label>
+            <label style={veld}>Plek<select aria-label="Plek" value={f.plek} onChange={zet('plek')} style={kies}><option value="onbekend">onbekend</option>{t.plekken.map(p => <option key={p}>{p}</option>)}</select></label>
+            <label style={veld}>Prioriteit<select aria-label="Prioriteit" value={f.prioriteit} onChange={zet('prioriteit')} style={kies}>
+              {['P1', 'P2', 'P3'].map(p => <option key={p} disabled={!!soort && p > soort.standaard_prioriteit}>{p}</option>)}</select></label>
+          </>}
+          <label style={veld}>Stijl<input aria-label="Stijl" list="ai-stijlen" value={f.stijl} onChange={zet('stijl')} maxLength={60} required placeholder="straattaal" style={kies} />
+            <datalist id="ai-stijlen">{t.stijlen.map(s => <option key={s} value={s} />)}</datalist></label>
+          <label style={veld}>Deel<select aria-label="Deel" value={f.deel} onChange={zet('deel')} style={kies}><option value="toets">toets</option><option value="oefen">oefen</option></select></label>
+          <label style={{ ...veld, gridColumn: '1 / -1' }}>Opmerking (waarom dit het goede antwoord is)<input aria-label="Opmerking" value={f.opmerking} onChange={zet('opmerking')} maxLength={300} style={kies} /></label>
+          <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="submit" style={knop(true)} disabled={!f.tekst.trim() || !f.stijl.trim()}>Testbericht toevoegen</button>
+            {melding && <span role="status" style={{ fontSize: 13, color: melding.goed ? GROEN : ROOD }}>{melding.tekst}</span>}
+          </div>
+        </form>
+        <AiPlakken naToevoegen={o => { setT(o); opGewijzigd(); }} />
+        <span style={klein}>{t.vast} vaste berichten in de testset, {t.eigen.length} zelf ingevuld.</span>
+        {t.eigen.length === 0
+          ? <span data-leeg style={klein}>Nog niets zelf ingevuld.</span>
+          : <div style={{ overflowX: 'auto', minWidth: 0 }}>
+            <table style={{ borderCollapse: 'collapse', minWidth: '100%' }}>
+              <thead><tr>{['#', 'Bericht', 'Goede antwoord', 'Stijl', 'Deel', ''].map(h => <th key={h} style={{ ...cel, color: '#8a949e', fontWeight: 600 }}>{h}</th>)}</tr></thead>
+              <tbody>{(alle ? t.eigen : t.eigen.slice(0, 15)).map(b => (
+                <tr key={b.id} data-testbericht={b.nummer}>
+                  <td style={cel}>{b.nummer}</td>
+                  <td style={{ ...cel, maxWidth: 360 }}>{b.berichten.join(' / ')}{b.opmerking && <div style={klein}>{b.opmerking}</div>}</td>
+                  <td style={{ ...cel, whiteSpace: 'nowrap' }}>{b.indeling === 'melding' ? `${t.soorten.find(s => s.sleutel === b.soort)?.naam ?? 'geen soort'} · ${b.plek} · ${b.prioriteit}` : b.indeling}</td>
+                  <td style={cel}>{b.stijl}</td>
+                  <td style={cel}>{b.deel}</td>
+                  <td style={cel}><button style={knop()} aria-label={`Verwijder testbericht ${b.nummer}`} onClick={() => weg(b.id)}>Verwijder</button></td>
+                </tr>))}
+              </tbody>
+            </table>
+          </div>}
+        {t.eigen.length > 15 && <button style={{ ...knop(), alignSelf: 'flex-start' }} onClick={() => setAlle(a => !a)}>{alle ? 'Toon de nieuwste 15' : `Toon alle ${t.eigen.length}`}</button>}
+      </>}
+    </div>
+  );
+}
+
+// Een hele lijst tegelijk: de rijen uit het Google-sjabloon of het antwoord van Gemini.
+// Eerst controleren, dan alleen de goede toevoegen.
+type PlakUitslag = { goed: number; fouten: { nr: number; fout: string; bericht?: string }[]; toegevoegd: number; overzicht: Testset | null };
+function AiPlakken({ naToevoegen }: { naToevoegen: (t: Testset) => void }) {
+  const [tekst, setTekst] = useState('');
+  const [u, setU] = useState<PlakUitslag | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  async function stuur(toevoegen: boolean) {
+    setBezig(true); setFout(null);
+    try {
+      const r = await vraag<PlakUitslag>('/api/sak/systeem/ai/testset/plak', { method: 'POST', body: JSON.stringify({ tekst, toevoegen }) });
+      setU(r);
+      if (toevoegen && r.overzicht) { naToevoegen(r.overzicht); setTekst(''); }
+    } catch (x) { setU(null); setFout((x as ApiFout).message); }
+    setBezig(false);
+  }
+  return (
+    <details data-ai-plakken style={{ border: '1px solid #232a31', borderRadius: 6, padding: '6px 10px' }}>
+      <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>Een lijst plakken (uit het Google-sjabloon of van Gemini)</summary>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+        <span style={klein}>Kopieer in Google Sheets de rijen mét de kopregel (bericht, kanaal, indeling, …), of plak het JSON-antwoord van Gemini. Eerst controleren; daarna gaan alleen de goede rijen erin.</span>
+        <textarea aria-label="Geplakte lijst" value={tekst} onChange={e => { setTekst(e.target.value); setU(null); }} rows={5} maxLength={200_000}
+          style={{ ...invoer, fontFamily: 'ui-monospace, monospace', fontSize: 12, resize: 'vertical' }} />
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button style={knop()} disabled={!tekst.trim() || bezig} onClick={() => stuur(false)}>Controleren</button>
+          {u && u.toegevoegd === 0 && u.goed > 0 && <button style={knop(true)} disabled={bezig} onClick={() => stuur(true)}>{u.goed} toevoegen</button>}
+          {u && <span role="status" style={{ fontSize: 13, color: u.toegevoegd ? GROEN : (u.goed ? GOUD : ROOD) }}>
+            {u.toegevoegd ? `${u.toegevoegd} toegevoegd. Ze tellen mee in de volgende stille test.` : `${u.goed} goed, ${u.fouten.length} niet.`}</span>}
+          {fout && <span role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</span>}
+        </div>
+        {u && u.fouten.length > 0 && <ul data-plakfouten style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
+          {u.fouten.map(x => <li key={x.nr}>Bericht {x.nr}: {x.fout}{x.bericht && <span style={klein}> ({x.bericht})</span>}</li>)}</ul>}
+      </div>
+    </details>
   );
 }
 
@@ -457,7 +591,7 @@ function AiProef({ open, opDicht, project, opGewijzigd }: { open: boolean; opDic
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button style={knop()} disabled={!open || p?.stand === 'bezig'} onClick={start}>{ms('science', 16)} Stille test draaien</button>
         <span style={klein}>
-          {open ? 'De verzonnen testset (256 berichten in allerlei stijlen) op Claude Haiku, Sonnet en Opus (met een Anthropic-sleutel), plus het gekozen model als dat bij een andere aanbieder staat. Kost centen tot een paar dollar; er gaat niets naar een melder.'
+          {open ? 'De verzonnen testset (300 berichten in allerlei stijlen) op Claude Haiku, Sonnet en Opus (met een Anthropic-sleutel), plus het gekozen model als dat bij een andere aanbieder staat. Kost centen tot een paar dollar; er gaat niets naar een melder.'
             : 'Ontgrendel eerst met de code uit je authenticator-app: de test kost geld bij de aanbieder.'}
         </span>
       </div>

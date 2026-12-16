@@ -12,7 +12,7 @@ Nog geen voorstellen in de meldkamer. Er is:
 |---|---|
 | `services/api/sak_api/taalmodel.py` | de laag: berichten erin, vast formulier eruit; pseudonimiseren en `nazorg` (niets verzinnen, prioriteit nooit onder de soort) |
 | `services/api/sak_api/ai_proef.py` | de stille test: drie modellen op de testset, uitslag als tabel |
-| `services/api/ai/testset.json` | 256 verzonnen berichten: generale repetitie, WhatsApp, portolog, eigen waarneming, lastige gevallen, en (16-12) straattaal, studentenafko's, jargon, drama, vage plekken, dronken typen, Engels, berichten in stukjes. Elk met `stijl` en `deel` (oefen/toets) |
+| `services/api/ai/testset.json` | 300 verzonnen berichten: generale repetitie, WhatsApp, portolog, eigen waarneming, lastige gevallen, en (16-12) straattaal, studentenafko's, jargon, drama, vage plekken, dronken typen, Engels, berichten in stukjes, en studentenapp gemengd (straattaal + afko's + spelfouten door elkaar). Elk met `stijl` en `deel` (oefen/toets) |
 | `services/api/sak_api/ai_beheer.py` | de stille test vanaf de Systeempagina, op de server zelf |
 
 Het voorstel kiest de **soort uit de soortenlijst van het project** (`soorten.lijst`,
@@ -53,7 +53,7 @@ python -m sak_api.ai_proef overzicht  # de testset als tabel, om na te lopen
 python -m sak_api.ai_proef draai      # Haiku 5.5, Sonnet 5.5, Opus 5.5; uitslag in ai/uitslag/
 ```
 
-Kosten van één volledige run (256 berichten × 3 modellen): enkele dollarcenten
+Kosten van één volledige run (300 berichten × 3 modellen): enkele dollarcenten
 tot hooguit een paar dollar. `ai/uitslag/` staat niet in git.
 
 ## De regels van de uitslag
@@ -95,3 +95,27 @@ Op dezelfde plek, onder **Inleren**, per project:
   telefoonnummer, e-mailadres en naam van de melder naar de aanbieder.
 - Een eigen model trainen (ML) pas na de pilot, als er een paar honderd
   voorbeelden zijn.
+
+## Testset aanvullen (16-12)
+
+Onder **Testset aanvullen** op Systeem > AI-agent vult de beheerder zelf
+testberichten in: de tekst (elke regel een los appje), kanaal, indeling, soort,
+plek, prioriteit, stijl, oefen of toets, en waarom dat het goede antwoord is.
+Dezelfde regels als de meldkamer: soort en plek uit de lijsten van de testset,
+prioriteit nooit onder de standaard van de soort. Opgeslagen in
+`sak.ai_testbericht` (migratie 039), elke toevoeging en verwijdering in het
+logboek (`systeem.ai_testbericht`). Ze tellen mee in de volgende stille test
+(`ai_testset.aanvullen`). Alleen verzonnen berichten: geen echte namen of nummers.
+
+**Een lijst plakken** (Boaz 16-12: een sjabloon dat hij met Google/Gemini
+invult). Het sjabloon staat in Google Drive ("SAK testset sjabloon", tabbladen
+Uitleg, Testberichten, Lijsten; kopie in project-files
+`ai-meldingen/SAK testset sjabloon.xlsx`, Gemini-opdracht in
+`ai-meldingen/gemini-opdracht.txt`). Rijen uit Google Sheets (tabs) of CSV met
+de kopregel `bericht, kanaal, indeling, soort, plek, prioriteit, stijl, deel,
+opmerking`, of een JSON-lijst, gaan naar `POST /api/sak/systeem/ai/testset/plak`.
+Eerst controleren (`toevoegen: false`): per bericht wat niet klopt, met dezelfde
+regels als hierboven; soort mag op naam, plek zonder hoofdletters. Daarna gaan
+alleen de goede rijen erin; wat al in de testset staat wordt overgeslagen.
+Meerdere appjes in één cel: scheiden met ` // ` of ` | `. Gemini verzint, de
+beheerder bepaalt het goede antwoord: elke rij nalopen.
