@@ -233,9 +233,9 @@ export function UitgezetNaar({ r, open, bezig, doe, sectiekop, sectietitel, team
                 {ps.map(p => {
                   const on = aan.includes(p.id);
                   return (
-                    <button key={p.id} aria-pressed={on} title={`${p.rol}${p.groep ? ' · ' + p.groep : ''}${p.post ? ' · ' + p.post : ''} · ${p.status}`}
+                    <button key={p.id} aria-pressed={on} title={`${p.roepnaam ? p.roepnaam + ' · ' : ''}${p.rol}${p.groep ? ' · ' + p.groep : ''}${p.post ? ' · ' + p.post : ''} · ${p.status}`}
                       onClick={() => setAan(on ? aan.filter(x => x !== p.id) : [...aan, p.id])} style={chip(on, ROLKLEUR[p.rol] ?? '#e6e9ec')}>
-                      {p.naam}{p.status !== 'Vrij' && <span style={{ opacity: .75 }}> · {p.status.toLowerCase()}</span>}
+                      {p.naam}{p.roepnaam && <span style={{ opacity: .75, fontFamily: "'JetBrains Mono',monospace" }}> · {p.roepnaam}</span>}{p.status !== 'Vrij' && <span style={{ opacity: .75 }}> · {p.status.toLowerCase()}</span>}
                     </button>
                   );
                 })}

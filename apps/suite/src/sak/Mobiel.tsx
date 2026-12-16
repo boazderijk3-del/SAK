@@ -284,7 +284,14 @@ export function Mobiel() {
             </span>
             <span style={{ fontSize: 12, color: '#8a949e', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{plek?.project ?? ' '}</span>
           </div>
-          {plek?.post && <span style={{ font: "600 11px 'JetBrains Mono',monospace", color: '#8a949e' }}>{plek.post}</span>}
+          {plek?.roepnaam ? (
+            // Roepnaam voor de portofoon (roepnamen.py): zo meld je je op het kanaal.
+            <span data-roepnaam title={plek.post ? `Roepnaam · post ${plek.post}` : 'Roepnaam'}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flex: 'none', maxWidth: 130 }}>
+              <span style={{ font: "600 9px 'JetBrains Mono',monospace", color: '#8a949e', letterSpacing: '.08em' }}>ROEPNAAM</span>
+              <span style={{ font: "700 15px 'JetBrains Mono',monospace", color: '#e6e9ec', border: '1px solid #3a434c', padding: '1px 6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{plek.roepnaam}</span>
+            </span>
+          ) : plek?.post && <span style={{ font: "600 11px 'JetBrains Mono',monospace", color: '#8a949e' }}>{plek.post}</span>}
           <span data-rondleiding="verbinding" title={verbonden ? 'Verbonden met de meldkamer' : 'Geen verbinding met de meldkamer'}
             style={{ display: 'flex', alignItems: 'center', gap: 5, font: "600 11px 'JetBrains Mono',monospace", color: verbonden ? '#4fd18b' : '#f2b33d' }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: verbonden ? '#4fd18b' : '#f2b33d' }} />
