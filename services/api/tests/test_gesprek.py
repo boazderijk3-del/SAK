@@ -204,6 +204,28 @@ def test_whatsapp_binnen_indelen_als_melding_en_antwoorden(wa):
     assert any(l["actie"] == "gesprek.in" for l in d["logboek"])
 
 
+def test_nieuw_whatsappbericht_valt_op_met_tekst_en_evenement(wa):
+    """Boaz 17-12: een nieuw bericht moet opvallen. De lijst geeft per gesprek het
+    laatste binnengekomen bericht (id, tekst) en het evenement, zodat de meldkamer
+    kan piepen en een kaartje kan tonen, ook als een ander evenement gekozen is."""
+    app, mk = wa["mk"].app, wa["mk"]
+    lang = "Help " + "x" * 200
+    _webhook(app, _bericht(wa["nummer"], "eerste bericht"))
+    _webhook(app, _bericht(wa["nummer"], lang))
+    lijst = mk.get("/api/sak/gesprekken").json()["gesprekken"]          # zonder project: alle evenementen
+    gs = next(g for g in lijst if g["telefoon"] == "…" + wa["nummer"][-4:] and not g["gesloten"])
+    assert gs["projectId"] == _project(wa)
+    li = gs["laatsteIn"]
+    assert li["tekst"].startswith("Help x") and li["tekst"].endswith("…") and len(li["tekst"]) == 141
+    # Een antwoord van de meldkamer is geen nieuw binnengekomen bericht.
+    mk.post(f"/api/sak/gesprekken/{gs['id']}/berichten", json={"id": str(uuid.uuid4()), "tekst": "we komen eraan"})
+    na = next(g for g in mk.get("/api/sak/gesprekken", params={"project": _project(wa)}).json()["gesprekken"] if g["id"] == gs["id"])
+    assert na["laatsteIn"]["id"] == li["id"]
+    _webhook(app, _bericht(wa["nummer"], "nog iets"))
+    na = next(g for g in mk.get("/api/sak/gesprekken", params={"project": _project(wa)}).json()["gesprekken"] if g["id"] == gs["id"])
+    assert na["laatsteIn"]["id"] != li["id"] and na["laatsteIn"]["tekst"] == "nog iets"
+
+
 def test_whatsapp_na_24_uur_alleen_met_sjabloon_en_mislukken_is_zichtbaar(wa, monkeypatch):
     from sak_api.db import pool
     app, mk = wa["mk"].app, wa["mk"]

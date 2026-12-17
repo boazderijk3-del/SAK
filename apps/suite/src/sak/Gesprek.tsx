@@ -6,7 +6,7 @@
 //   eigen tekst, en per bericht of het aankwam (WhatsApp).
 // - GesprekkenPaneel: rechts in de meldkamer. Wat binnenkwam en nog geen
 //   melding is (WhatsApp), met indelen: melding, informatie, of los bericht.
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ApiFout, gesprekApi, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit, type WhatsappTaakSoort } from './api';
 import { uuid7 } from './uuid7';
 
@@ -41,10 +41,28 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
   useEffect(() => { onder.current?.scrollIntoView({ block: 'nearest' }); }, [g.berichten?.length]);
   // Open op het scherm = gelezen.
   useEffect(() => { if (g.ongelezen > 0) gesprekApi.gelezen(g.id).then(bijgewerkt).catch(() => {}); }, [g.id, g.ongelezen, bijgewerkt]);
+  // Ook IN het gesprek moet een nieuw bericht opvallen (Boaz 17-12-2026): gelezen
+  // gaat vanzelf, dus hier onthouden wat nieuw was. Goud tot iemand antwoordt of
+  // in de berichten klikt.
+  const [nieuw, setNieuw] = useState<Set<string>>(() => new Set());
+  const bekend = useRef<{ gid: string; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    const ber = g.berichten;
+    if (!ber) return;
+    if (bekend.current?.gid !== g.id) {
+      const inkomend = ber.filter(b => b.richting === 'in');
+      bekend.current = { gid: g.id, ids: new Set(ber.map(b => b.id)) };
+      setNieuw(new Set(g.ongelezen > 0 ? inkomend.slice(-g.ongelezen).map(b => b.id) : []));
+      return;
+    }
+    const erbij = ber.filter(b => b.richting === 'in' && !bekend.current!.ids.has(b.id));
+    for (const b of ber) bekend.current.ids.add(b.id);
+    if (erbij.length) setNieuw(n => new Set([...n, ...erbij.map(b => b.id)]));
+  }, [g.id, g.berichten]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function stuur(body: { tekst?: string; snelknop?: string }) {
     setBezig(true);
-    try { bijgewerkt(await gesprekApi.stuur(g.id, { id: uuid7(), ...body })); setTekst(''); setFout(null); }
+    try { bijgewerkt(await gesprekApi.stuur(g.id, { id: uuid7(), ...body })); setTekst(''); setFout(null); setNieuw(new Set()); }
     catch (e) { setFout((e as ApiFout).message); }
     finally { setBezig(false); }
   }
@@ -72,27 +90,41 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
           ))}
         </details>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: compact ? 260 : 340, overflowY: 'auto', padding: 2 }}>
+      <div onPointerDown={() => { if (nieuw.size) setNieuw(new Set()); }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: compact ? 260 : 340, overflowY: 'auto', padding: 2 }}>
         {(g.berichten ?? []).length === 0 && (
           <div style={{ fontSize: 12, color: '#8a949e' }}>
             {g.kanaal === 'web' ? 'De melder heeft nog niets geschreven. Je kunt wel al een vraag sturen: die ziet hij op de meldpagina.' : 'Nog geen berichten.'}
           </div>
         )}
-        {(g.berichten ?? []).map(b => {
+        {(g.berichten ?? []).map((b, i, alle) => {
           const uit = b.richting === 'uit';
           const [ic, kl] = STATUS[b.status] ?? ['', ''];
+          const isNieuw = nieuw.has(b.id);
+          const eersteNieuw = isNieuw && !alle.slice(0, i).some(x => nieuw.has(x.id));
           return (
-            <div key={b.id} data-richting={b.richting} data-automatisch={b.automatisch ?? undefined} style={{ alignSelf: uit ? 'flex-end' : 'flex-start', maxWidth: '86%', padding: '6px 9px',
-              background: uit ? '#1a2128' : 'rgba(242,179,61,.10)', border: `1px solid ${uit ? '#2c343c' : 'rgba(242,179,61,.45)'}` }}>
+            <Fragment key={b.id}>
+            {eersteNieuw && (
+              <div role="separator" aria-label="Nieuwe berichten" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase', color: GOUD, margin: '2px 0' }}>
+                <span style={{ flex: 1, borderTop: `1px solid ${GOUD}` }} />Nieuw<span style={{ flex: 1, borderTop: `1px solid ${GOUD}` }} />
+              </div>
+            )}
+            <div data-richting={b.richting} data-automatisch={b.automatisch ?? undefined} data-nieuw={isNieuw ? '' : undefined}
+              className={isNieuw ? 'sak-nieuw-bericht' : undefined}
+              style={{ alignSelf: uit ? 'flex-end' : 'flex-start', maxWidth: '86%', padding: '6px 9px',
+              background: uit ? '#1a2128' : isNieuw ? 'rgba(242,179,61,.18)' : 'rgba(242,179,61,.10)',
+              border: `1px solid ${uit ? '#2c343c' : isNieuw ? GOUD : 'rgba(242,179,61,.45)'}`, borderLeft: isNieuw ? `4px solid ${GOUD}` : undefined }}>
               {b.snelknop === 'info' && <div style={{ fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: '#8a949e', marginBottom: 2 }}>Informatie · aan contacten</div>}
               {b.snelknop === 'taak' && <div style={{ fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: GOUD, marginBottom: 2 }}>Taak · met knoppen</div>}
               <div style={{ fontSize: 13, lineHeight: 1.4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{b.tekst}</div>
               <div style={{ display: 'flex', gap: 5, alignItems: 'center', justifyContent: 'flex-end', fontSize: 11, color: '#8a949e', marginTop: 2 }}>
+                {isNieuw && <span style={{ marginRight: 'auto', padding: '0 5px', background: GOUD, color: '#0a0c0e', fontWeight: 700, fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase' }}>Nieuw</span>}
                 {uit ? (b.automatisch ? 'Automatisch' : (b.door ?? 'Meldkamer')) : g.kanaal === 'whatsapp' ? (g.contact?.naam || g.naam || 'Afzender') : 'Melder'} · {tijd(b.tijd)}
                 {uit && ic && <Icoon n={ic} s={13} st={{ color: kl }} />}
               </div>
               {b.status === 'mislukt' && <div role="alert" style={{ fontSize: 11, color: ROOD }}>Niet aangekomen{b.fout ? `: ${b.fout}` : ''}</div>}
             </div>
+            </Fragment>
           );
         })}
         <div ref={onder} />
@@ -156,8 +188,10 @@ export function GesprekBlok({ gesprekken, sectiekop, sectietitel, ververs }: {
 const TYPES = ['Vechtpartij', 'Overlast', 'Onwel', 'Verdachte situatie', 'Onveilige situatie', 'Overig'];
 
 /** Rechts in de meldkamer: binnengekomen gesprekken, met indelen. */
-export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
+export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit, toon }: {
   project: string; meldingen: Melding[]; ververs: number; kies: (meldingId: string) => void; sluit: () => void;
+  /** Van buiten openen (een kaartje "Nieuw bericht"): dit gesprek, opnieuw bij elke n. */
+  toon?: { id: string; n: number } | null;
 }) {
   const [d, setD] = useState<{ gesprekken: Gesprek[]; whatsapp: WhatsappStand } | null>(null);
   const [fout, setFout] = useState<string | null>(null);
@@ -170,6 +204,14 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit }: {
   const laad = () => gesprekApi.lijst(project).then(x => { setD(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
   useEffect(() => { void laad(); }, [project, ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open) gesprekApi.een(open.id).then(setOpen).catch(() => {}); }, [ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!toon) return;
+    setModus('gesprekken'); setIndeel(null);
+    gesprekApi.een(toon.id).then(x => {
+      setOpen(x); if (x.gesloten) setToonGesloten(true);
+      requestAnimationFrame(() => document.querySelector(`[data-gesprek-rij="${x.id}"]`)?.scrollIntoView({ block: 'nearest' }));
+    }).catch((e: ApiFout) => setFout(e.message));
+  }, [toon?.id, toon?.n]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function doe(f: () => Promise<unknown>) {
     setBezig(true);

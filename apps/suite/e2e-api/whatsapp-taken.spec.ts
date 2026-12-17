@@ -385,3 +385,71 @@ test('whatsapp · gesprek blijft na sluiten, gaat weer open, bewaren, en staat i
   if (process.env.SCHERMAFDRUK_MAP) await blok.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP}/rapport-gesprekken.png` });
   expect(fouten).toEqual([]);
 });
+
+test('whatsapp · een nieuw bericht valt op: geluid, kaartje, titel, pop-up, en goud in het gesprek', async ({ page }) => {
+  test.setTimeout(120_000);
+  bewaak(page);
+  const b = maakAccount('Boaz Beheer', 'beheerder');
+  await inloggen(page, b, '/sak/beheer');
+  await expect.poll(async () => (await (await page.request.get('/api/sak/whatsapp')).json()).aangesloten, { timeout: 25_000 }).toBe(true);
+  const pid = await sineRegno(page);
+  await page.request.put('/api/sak/whatsapp', { data: { project: pid } });
+
+  const nr = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  const k = randomUUID().slice(0, 6);
+  const bericht = (tekst: string) => ({ contacts: [{ profile: { name: 'Noor' }, wa_id: nr }],
+    messages: [{ from: nr, id: `wamid.${randomUUID()}`, timestamp: '1', type: 'text', text: { body: tekst } }] });
+
+  // De centralist staat op "Alle opdrachtgevers", met de meldkamer achter een ander venster.
+  const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
+  bewaak(mk);
+  await mk.addInitScript(() => {
+    const w = window as unknown as { __sakGeluid: string[]; __popups: { titel: string; tekst: string }[]; Notification: unknown };
+    w.__sakGeluid = []; w.__popups = [];
+    class NepMelding { static permission = 'granted'; static requestPermission = async () => 'granted'; onclick: (() => void) | null = null;
+      constructor(titel: string, o: { body: string }) { w.__popups.push({ titel, tekst: o.body }); } close() {} }
+    w.Notification = NepMelding;
+    document.hasFocus = () => false;
+  });
+  const c = maakAccount('Sam Centralist', 'centralist');
+  await inloggen(mk, c, '/sak/meldkamer?project=all');
+  await mk.locator('header').click({ position: { x: 600, y: 20 } });
+  await expect(mk.getByRole('button', { name: 'Geluid uitzetten' })).toContainText('Geluid aan');
+  await expect(mk.getByRole('button', { name: /Pop-up aan/ })).toBeVisible();
+  await mk.waitForTimeout(600);
+
+  await webhook(page, bericht(`Er ligt iemand op de grond bij de garderobe ${k}`));
+  const kaartje = mk.getByRole('region', { name: 'Nieuwe berichten' }).locator('[data-bericht-kaartje]').filter({ hasText: '…' + nr.slice(-4) });
+  await expect(kaartje).toContainText(`Er ligt iemand op de grond bij de garderobe ${k}`, { timeout: 15_000 });
+  await expect(kaartje).toContainText('Nieuw WhatsApp-bericht');
+  await expect(kaartje).toContainText('Bij Sine Regno');                      // niet het gekozen evenement
+  await expect.poll(() => mk.evaluate(() => (window as unknown as { __sakGeluid: string[] }).__sakGeluid)).toContain('bericht');
+  await expect.poll(() => mk.evaluate(() => (window as unknown as { __popups: { tekst: string }[] }).__popups.map(p => p.tekst).join('|'))).toContain(`garderobe ${k}`);
+  await expect.poll(() => mk.title()).toMatch(/Bericht van Noor|✉\d+ SAK · Meldkamer/);
+  await shot(mk, 'meldkamer-nieuw-bericht-kaartje');
+
+  // Openen: naar het evenement, Gesprekken open, het gesprek uitgeklapt, het bericht goud.
+  await kaartje.getByRole('button', { name: 'Openen' }).click();
+  await expect(mk).toHaveURL(new RegExp(`project=${pid}`));
+  const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
+  const rij = paneel.locator('[data-gesprek-rij]').filter({ hasText: '…' + nr.slice(-4) });
+  const eerste = rij.locator('[data-richting="in"]').filter({ hasText: `garderobe ${k}` });
+  await expect(eerste).toHaveAttribute('data-nieuw', '');
+  await expect(rij.getByRole('separator', { name: 'Nieuwe berichten' })).toBeVisible();
+  await expect(kaartje).toHaveCount(0);                                        // gelezen: geen kaartje meer
+
+  // Terwijl het gesprek open staat, komt er nog een bericht: ook dat valt op, in het gesprek.
+  const voor = await mk.evaluate(() => (window as unknown as { __sakGeluid: string[] }).__sakGeluid.length);
+  await webhook(page, bericht(`Hij reageert niet meer ${k}`));
+  const tweede = rij.locator('[data-richting="in"]').filter({ hasText: `Hij reageert niet meer ${k}` });
+  await expect(tweede).toHaveAttribute('data-nieuw', '', { timeout: 15_000 });
+  await expect.poll(() => mk.evaluate(() => (window as unknown as { __sakGeluid: string[] }).__sakGeluid.length)).toBeGreaterThan(voor);
+  await shot(mk, 'meldkamer-nieuw-bericht-in-gesprek');
+
+  // Antwoorden: dan is het gezien, het goud gaat eraf.
+  await rij.getByLabel('Antwoord aan de melder').fill(`We komen eraan ${k}`);
+  await rij.getByRole('button', { name: 'Stuur' }).click();
+  await expect(rij.locator('[data-nieuw]')).toHaveCount(0);
+  await rij.getByRole('button', { name: 'Gesprek sluiten' }).click();
+  expect(fouten).toEqual([]);
+});
