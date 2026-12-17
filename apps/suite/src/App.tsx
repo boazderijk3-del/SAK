@@ -26,6 +26,7 @@ import { Onveilig } from './sak/Onveilig';
 import { Website } from './sak/Website';
 import { Systeem } from './sak/Systeem';
 import { Voorpagina } from './schermen/Voorpagina';
+import { ArtikelPagina } from './voorpagina/Artikelen';
 import { Handboek, Spiekbriefje } from './handboek/Handboek';
 
 /** S1. Niet ingelogd en je opent een willekeurige URL: dan kom je op Inloggen,
@@ -101,6 +102,8 @@ export function App() {
       </Route>
       <Route path="/" element={<Begin />} />
       {/* Openbaar: hier maakt iemand juist zijn account aan. */}
+      {/* Artikelen van de voorpagina: openbaar, ook zonder sessie. */}
+      <Route path="/artikelen/:slug" element={<ArtikelPagina />} />
       <Route path="/inchecken" element={<Inchecken />} />
       <Route path="/inchecken/:code" element={<Inchecken />} />
       {/* Een onbekende URL is geen reden voor een leeg scherm. */}
