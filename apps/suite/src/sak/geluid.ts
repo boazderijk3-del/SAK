@@ -1,5 +1,6 @@
 // Geluid in de meldkamer (audit punt 9, Boaz 10-12-2026): een klein geluid bij
 // SPOED, EHBO en een nieuwe publieke melding, met een knop om het uit te zetten.
+// Sinds 17-12-2026 ook bij een nieuw bericht in een gesprek (gesprekSignaal.ts).
 //
 // Geen geluidsbestanden: drie korte tonen uit de Web Audio API, zodat er niets
 // te laden is en het ook zonder netwerk klinkt. Een browser laat pas geluid toe
@@ -8,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Melding } from './api';
 
-export type Soort = 'spoed' | 'ehbo' | 'publiek';
+export type Soort = 'spoed' | 'ehbo' | 'publiek' | 'bericht';
 const SLEUTEL = 'sak-geluid';
 
 // [frequentie Hz, begin s, duur s, golf]
@@ -19,6 +20,8 @@ const TONEN: Record<Soort, [number, number, number, OscillatorType][]> = {
   ehbo: [[660, 0, 0.18, 'sine'], [990, 0.22, 0.26, 'sine']],
   // Eén zachte toon: er is iets binnen van buiten.
   publiek: [[520, 0, 0.22, 'sine']],
+  // Twee heldere tikjes, als een berichtje op een telefoon: iemand schrijft (WhatsApp, meldpagina).
+  bericht: [[784, 0, 0.09, 'triangle'], [1175, 0.12, 0.16, 'triangle']],
 };
 
 /** Welk geluid hoort bij een NIEUWE melding (of geen). */

@@ -371,6 +371,10 @@ export type Gesprek = {
   bewaard?: string | null; verwijderd?: string | null; heropend?: string | null;
   /** Eerdere gesprekken met hetzelfde nummer die nog bestaan (bv. bewaard bij een vorig evenement). */
   eerder?: { id: string; evenement: string; gemaakt: string; bewaard: boolean; berichten: GesprekBericht[] }[];
+  /** Bij welk evenement het gesprek hoort. */
+  projectId?: string | null;
+  /** Alleen in de lijst: het laatste binnengekomen bericht, kort (een nieuw bericht laten opvallen, 17-12-2026). */
+  laatsteIn?: { id: string; tijd: string; tekst: string } | null;
 };
 export type WhatsappTaakStatus = 'Verstuurd' | 'Opgepakt' | 'Afgerond' | 'Lukt niet' | 'Ingetrokken';
 export type WhatsappTaakSoort = 'taak' | 'inzet' | 'dienst';
