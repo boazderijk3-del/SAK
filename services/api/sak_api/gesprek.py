@@ -36,6 +36,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from . import ai_voorstel
 from .auth import _audit, _ip
 from .db import pool
 from .meldkamer import _detail, _log, sak_gebruiker
@@ -133,6 +134,8 @@ def _uit(con, gs, met_berichten=True) -> dict:
     if gs.get("contact_id"):
         from .whatsapp_taken import contact_kort
         d["contact"] = contact_kort(con, gs["contact_id"])
+    if gs["kanaal"] == "whatsapp" and gs["soort"] is None:
+        d["ai"] = ai_voorstel.laatste(con, gs)
     if met_berichten:
         d["berichten"] = _berichten(con, gs["id"])
         if gs["telefoon"]:
@@ -300,6 +303,8 @@ def gesprekken(project: uuid.UUID | None = None, g: dict = Depends(sak_gebruiker
                                                                      "laatsteIn": _laatste_in(con, r["id"])}
                                for r in rijen],
                 "snel": [{"sleutel": k, **v} for k, v in SNEL.items()],
+                # Voor "Nieuwe melding": de soorten van dit evenement (ook voor het AI-voorstel).
+                "soorten": ai_voorstel.soorten(con, project) if project else [],
                 "whatsapp": whatsapp.stand(con)}
 
 
@@ -368,6 +373,8 @@ class Indelen(BaseModel):
     type: str = Field(default="Overig", max_length=60)
     prioriteit: Literal["P1", "P2", "P3"] = "P2"
     locatie: str = Field(default="", max_length=200)
+    categorie: str | None = Field(default=None, max_length=80)   # de soort (sleutel), bv. uit het AI-voorstel
+    ai_voorstel: uuid.UUID | None = None                         # het voorstel dat in beeld was
 
 
 @router.post("/api/sak/gesprekken/{gid}/indelen")
@@ -391,26 +398,42 @@ def indelen(gid: uuid.UUID, body: Indelen, request: Request, g: dict = Depends(s
             # situaties staat en niet als "Nog geen soort" blijft hangen (Boaz 15-12-2026).
             from . import soorten
             categorie = None
-            if body.type.strip() == soorten.ONVEILIG:
+            soort_type = body.type.strip() or "Overig"
+            if body.categorie:
+                i = con.execute("select categorieen from sak.instelling where opdrachtgever_id = %s",
+                                (p["opdrachtgever_id"],)).fetchone()
+                cat = (i or {}).get("categorieen") or []
+                if body.categorie not in {s["sleutel"] for s in soorten.lijst(cat)}:
+                    raise HTTPException(422, {"fout": "Kies een soort uit de lijst."})
+                categorie = body.categorie
+                soort_type = (soorten.type_van(cat, categorie) or (soort_type,))[0]
+            elif body.type.strip() == soorten.ONVEILIG:
                 i = con.execute("select categorieen from sak.instelling where opdrachtgever_id = %s",
                                 (p["opdrachtgever_id"],)).fetchone()
                 categorie = soorten.onveilig((i or {}).get("categorieen") or [])["sleutel"]
             contact = {"anon": False, "naam": gs["naam"], "telefoon": "+" + gs["telefoon"]} if gs["telefoon"] else {"anon": True}
             con.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, type, prioriteit,"
                         " locatie, tekst, contact, verifieerbaar, kanaal, categorie) values (%s, %s, %s, %s, 'whatsapp', 'whatsapp', %s, %s, %s, %s, %s, %s, 'whatsapp', %s)",
-                        (mid, p["opdrachtgever_id"], gs["project_id"], voorval, body.type.strip() or "Overig", body.prioriteit,
+                        (mid, p["opdrachtgever_id"], gs["project_id"], voorval, soort_type, body.prioriteit,
                          body.locatie.strip(), tekst, json.dumps(contact), bool(gs["telefoon"]), categorie))
+            # Met het AI-voorstel in beeld: het voorstel weet wat de centralist anders koos (ai_voorstel.py).
+            vid = ai_voorstel.gebruikt(con, body.ai_voorstel, gid, g, {
+                "indeling": "melding", "soort": categorie or "geen", "plek": body.locatie.strip() or "onbekend",
+                "prioriteit": body.prioriteit})
             con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, 'binnengekomen', %s)",
-                        (mid, g["id"], json.dumps({"bron": "whatsapp", "gesprek": str(gid)})))
+                        (mid, g["id"], json.dumps({"bron": "whatsapp", "gesprek": str(gid), **({"ai_voorstel": vid} if vid else {})})))
             con.execute("update sak.gesprek set soort = 'melding', melding_id = %s where id = %s", (mid, gid))
         elif body.soort == "informatie":
             if body.melding is None or not con.execute("select 1 from sak.melding where id = %s and project_id = %s",
                                                        (body.melding, gs["project_id"])).fetchone():
                 raise HTTPException(422, {"fout": "Kies bij welke melding deze informatie hoort."})
             con.execute("update sak.gesprek set soort = 'informatie', melding_id = %s where id = %s", (body.melding, gid))
-            _log(con, body.melding, g, "gesprek.gekoppeld", gesprek=str(gid), kanaal=gs["kanaal"])
+            nr = con.execute("select nummer from sak.melding where id = %s", (body.melding,)).fetchone()["nummer"]
+            vid = ai_voorstel.gebruikt(con, body.ai_voorstel, gid, g, {"indeling": "informatie", "dubbel": f"M-{nr:04d}"})
+            _log(con, body.melding, g, "gesprek.gekoppeld", gesprek=str(gid), kanaal=gs["kanaal"], **({"ai_voorstel": vid} if vid else {}))
         else:
             con.execute("update sak.gesprek set soort = 'bericht' where id = %s", (gid,))
+            ai_voorstel.gebruikt(con, body.ai_voorstel, gid, g, {"indeling": "bericht"})
         _audit(con, g["id"], "gesprek.ingedeeld", _ip(request), gesprek=str(gid), soort=body.soort)
         gs = _gesprek(con, gid)
         _sein(con, gs)

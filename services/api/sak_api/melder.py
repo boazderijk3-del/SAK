@@ -65,7 +65,11 @@ def _te_sturen(con) -> list[dict]:
         "  from sak.gesprek gs"
         "  join sak.melding m on m.id = gs.melding_id"
         "  join sak.melding_log l on l.melding_id = m.id or l.melding_id = m.hoort_bij"
-        " where gs.gesloten is null and gs.geanonimiseerd is null and gs.soort = 'melding'"
+        " where gs.gesloten is null and gs.geanonimiseerd is null"
+        # Ook wie als informatie aan een bestaande melding is gekoppeld (Boaz 17-12: updates naar
+        # het nummer dat aan de melding gekoppeld is), maar pas vanaf het koppelen.
+        "   and (gs.soort = 'melding' or (gs.soort = 'informatie' and l.tijd > coalesce((select max(k.tijd)"
+        "        from sak.melding_log k where k.actie = 'gesprek.gekoppeld' and k.details->>'gesprek' = gs.id::text), 'infinity')))"
         "   and l.tijd > now() - %s::interval and l.actie = any(%s)"
         "   and not exists (select 1 from sak.melder_bijgewerkt b where b.log_id = l.id and b.gesprek_id = gs.id)"
         " order by l.id", (VENSTER, list(ACTIE))).fetchall()

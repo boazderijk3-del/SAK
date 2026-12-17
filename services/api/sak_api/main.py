@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider, sleutels, whatsapp_taken, ai_beheer, ai_leren, ai_testset, roepnamen
+from . import getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider, sleutels, whatsapp_taken, ai_beheer, ai_leren, ai_testset, ai_voorstel, roepnamen
 
 
 @asynccontextmanager
@@ -39,6 +39,8 @@ async def levensduur(app: FastAPI):
     melder = asyncio.create_task(whatsapp.lus(stop))
     # Herhalende standaardtaken terug in de lijst (standaardtaken.py).
     herhaal = asyncio.create_task(standaardtaken.lus(stop))
+    # AI-voorstellen bij WhatsApp-gesprekken, alleen waar het evenement ze aan heeft (ai_voorstel.py).
+    voorstel = asyncio.create_task(ai_voorstel.lus(stop))
     yield
     stop.set()
     await lus
@@ -46,6 +48,7 @@ async def levensduur(app: FastAPI):
     await oefen
     await melder
     await herhaal
+    await voorstel
     db.sluit()
 
 
@@ -88,7 +91,8 @@ app.include_router(teamleider.router)
 app.include_router(verdieping.router)
 app.include_router(ai_beheer.router)
 app.include_router(ai_leren.router)
-app.include_router(ai_testset.router)   # vóór sleutels: /systeem/ai/... is geen sleutelnaam
+app.include_router(ai_testset.router)
+app.include_router(ai_voorstel.router)   # vóór sleutels: /systeem/ai/... is geen sleutelnaam
 app.include_router(sleutels.router)
 
 

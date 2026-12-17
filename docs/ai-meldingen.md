@@ -119,3 +119,25 @@ regels als hierboven; soort mag op naam, plek zonder hoofdletters. Daarna gaan
 alleen de goede rijen erin; wat al in de testset staat wordt overgeslagen.
 Meerdere appjes in één cel: scheiden met ` // ` of ` | `. Gemini verzint, de
 beheerder bepaalt het goede antwoord: elke rij nalopen.
+
+## AI-voorstel in de meldkamer (17-12)
+
+Boaz 17-12: "ik wil dat de ai nu al meldingen voorstelt", eerst in de Sine
+Regno-oefenomgeving. `ai_voorstel.py`, migratie 040.
+
+- Aan of uit per evenement: Systeem > AI-agent > Inleren > "AI-voorstellen in
+  de meldkamer" (`sak.ai_project`, standaard uit, logboek `systeem.ai_voorstellen`).
+- Een lus (elke 3 s, los van de postbode) pakt open WhatsApp-gesprekken zonder
+  indeling, zodra het laatste bericht 4 s oud is (stukjes eerst laten binnenkomen),
+  en vraagt het model van de Systeempagina om een voorstel. Context: soorten van het
+  evenement met hun standaardprioriteit, plekken = locaties die de meldkamer hier al
+  gebruikte, open meldingen (dubbel), werkinstructie en voorbeelden. Naam en
+  nummers gaan er niet in (pseudonimiseer).
+- Goud in Gesprekken: soort · plek · prioriteit, samenvatting, citaat per veld,
+  wat ontbreekt, en een vervolgvraag in een vak dat de centralist kan aanpassen en
+  met één klik stuurt. "Neem over" vult "Nieuwe melding" in; de centralist maakt de
+  melding. Kwam er daarna nog een bericht, dan staat er dat er een nieuw voorstel komt.
+- Geen voorstel (geen sleutel, storing, maandlimiet $25 voor alle evenementen samen):
+  grijs, met de reden, en de meldkamer deelt in zoals altijd.
+- Wat de centralist anders koos, staat bij het voorstel (`afwijking`); de melding
+  draagt het id van het voorstel in de logregel `binnengekomen`.
