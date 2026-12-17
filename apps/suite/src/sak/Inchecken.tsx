@@ -1,6 +1,7 @@
 // Inchecken voor een project (besloten met Boaz, 08-12-2026): scan de QR of tik
 // de dienstcode in, vul je naam in en kies een pincode. Je staat dan in de
-// personeelslijst; de centralist geeft je een rol en een positie.
+// personeelslijst; de centralist geeft je een rol en een positie. Zette Beheer je
+// klaar uit een lijst (klaarzetten.py), dan vul je dezelfde naam in en ben je meteen ingedeeld.
 // Geen ontwerp in het pakket: zelfde huisstijl als SAK Mobiel.
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -22,7 +23,7 @@ export function Inchecken() {
   const { code: uitUrl } = useParams();
   const naar = useNavigate();
   const [code, setCode] = useState(uitUrl ?? onthoudenDienstcode() ?? '');
-  const [info, setInfo] = useState<{ project: string; opdrachtgever: string; open: boolean } | null>(null);
+  const [info, setInfo] = useState<{ project: string; opdrachtgever: string; open: boolean; lijst?: boolean } | null>(null);
   const [codeFout, setCodeFout] = useState<string | null>(null);
   const [eerste, setEerste] = useState(true);
   const [naam, setNaam] = useState('');
@@ -34,7 +35,7 @@ export function Inchecken() {
   useEffect(() => { document.title = 'SAK · Inchecken'; }, []);
   useEffect(() => {
     if (!uitUrl) return;
-    inchecken.info(uitUrl).then(i => { setInfo(i); setEerste(i.open); setCodeFout(null); })
+    inchecken.info(uitUrl).then(i => { setInfo(i); setEerste(i.open || !!i.lijst); setCodeFout(null); })
       .catch((e: ApiFout) => setCodeFout(e.message));
   }, [uitUrl]);
 
@@ -108,7 +109,7 @@ export function Inchecken() {
                   </button>
                 ))}
               </div>
-              {eerste && !info.open ? (
+              {eerste && !info.open && !info.lijst ? (
                 <div role="alert" style={{ padding: 14, border: '2px solid #f2b33d', fontSize: 16, lineHeight: 1.45 }}>
                   Aanmelden staat dicht. Vraag de centralist om het open te zetten. Ben je al eerder aangemeld? Kies dan Al aangemeld.
                 </div>
@@ -116,7 +117,11 @@ export function Inchecken() {
                 <form onSubmit={verstuur} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <label style={label}>Je naam
                     <input value={naam} onChange={e => setNaam(e.target.value)} maxLength={60} autoComplete="name" style={veld} />
-                    {eerste && <span style={{ fontSize: 13, color: '#8a949e' }}>Voor- en achternaam, zodat de centralist weet wie je bent.</span>}
+                    {eerste && <span style={{ fontSize: 13, color: '#8a949e' }}>
+                      {info.lijst
+                        ? 'Voor- en achternaam, precies zoals ze bij ons bekend zijn. Sta je op de lijst, dan sta je meteen goed ingedeeld.'
+                        : 'Voor- en achternaam, zodat de centralist weet wie je bent.'}
+                    </span>}
                   </label>
                   <label style={label}>{eerste ? 'Kies een pincode (5 cijfers)' : 'Je pincode'}
                     <input type="password" inputMode="numeric" autoComplete={eerste ? 'new-password' : 'current-password'}

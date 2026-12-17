@@ -6,13 +6,13 @@ Werk je een of een paar dagen mee, dan krijg je geen vast account. Je checkt in 
 
 1. **Scan de QR-code** van de dienst met de camera van je telefoon. Heb je geen QR-code, ga dan naar **securityassistancekit.nl/inchecken** en tik de dienstcode in die de centralist je geeft.
 2. Je ziet de naam van het evenement. Kies **Eerste keer**.
-3. Vul je **voor- en achternaam** in, zodat de centralist weet wie je bent.
+3. Vul je **voor- en achternaam** in, zodat de centralist weet wie je bent. Heb je je naam vooraf aan ons doorgegeven, schrijf hem dan precies zo: dan sta je al klaar met je rol, je groep en je roepnaam.
 4. Kies een **pincode van 5 cijfers** en tik hem nog een keer. Onthoud hem: daarmee kom je de volgende dagen weer binnen.
 5. Tik op **Aanmelden**. Je shift begint vanzelf op dat moment.
 
-Je ziet nu **"Je bent aangemeld"**. De centralist geeft je een rol en een positie. Je hoeft niets te doen: het scherm gaat vanzelf verder zodra dat gebeurd is.
+Stond je klaar, dan zie je meteen je taken en bovenaan je roepnaam. Anders zie je **"Je bent aangemeld"**: de centralist geeft je een rol en een positie. Je hoeft niets te doen: het scherm gaat vanzelf verder zodra dat gebeurd is.
 
-Staat er **"Aanmelden staat dicht"**? Dan heeft de centralist het aanmelden (nog) niet open gezet. Vraag het aan de centralist.
+Staat er **"Aanmelden staat dicht"**? Dan heeft de centralist het aanmelden (nog) niet open gezet. Stond je op de lijst, controleer dan of je je naam precies zo schreef als je hem doorgaf. Anders: vraag het aan de centralist.
 
 ## De volgende dagen
 

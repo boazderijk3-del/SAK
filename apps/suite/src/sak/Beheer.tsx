@@ -9,7 +9,7 @@
 import { KOP } from './stijl';
 import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever, type RuimteStand } from './api';
+import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type LijstRegel, type NieuwAccount, type Opdrachtgever, type RuimteStand } from './api';
 import { uuid7 } from './uuid7';
 import { WhatsappBeheer } from './Gesprek';
 import { AlgemeneTelling, EvenementGegevens } from './Evenement';
@@ -24,8 +24,9 @@ const knop = (sterk = false, kleur = '#f2b33d'): CSSProperties => ({
   border: sterk ? 0 : '1px solid #2c343c', background: sterk ? kleur : 'transparent', color: sterk ? '#0a0c0e' : '#c3cad1',
   padding: '6px 10px', cursor: 'pointer', fontSize: 13, fontWeight: sterk ? 700 : 400, whiteSpace: 'nowrap',
 });
-const STANDKLEUR: Record<BeheerPersoon['stand'], string> = { 'Wacht op rol': '#f2b33d', Actief: '#4fd18b', Ingetrokken: '#5b646d' };
-type Filter = 'Wacht op rol' | 'Actief' | 'Ingetrokken' | 'Alles';
+// Klaargezet is teal: informatie, er hoeft niemand iets mee tot hij scant. Goud blijft voor Wacht op rol.
+const STANDKLEUR: Record<BeheerPersoon['stand'], string> = { 'Wacht op rol': '#f2b33d', Klaargezet: '#35d0c4', Actief: '#4fd18b', Ingetrokken: '#5b646d' };
+type Filter = 'Wacht op rol' | 'Klaargezet' | 'Actief' | 'Ingetrokken' | 'Alles';
 type Tab = 'personeel' | 'inchecken' | 'indeling' | 'diensten' | 'evenement' | 'koppelingen';
 // Twee of drie panelen naast elkaar waar het past, onder elkaar op een smal scherm.
 const rooster: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: 16, alignItems: 'start' };
@@ -176,8 +177,9 @@ export function Beheer() {
               <section style={paneel} aria-label="Personeel">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <span style={{ ...kop, flex: 1 }}>Personeel · {d.project.naam}</span>
-                  {(['Wacht op rol', 'Actief', 'Ingetrokken', 'Alles'] as Filter[]).map(f => {
+                  {(['Wacht op rol', 'Klaargezet', 'Actief', 'Ingetrokken', 'Alles'] as Filter[]).map(f => {
                     const n = f === 'Alles' ? d.personeel.length : d.personeel.filter(p => p.stand === f).length;
+                    if (f === 'Klaargezet' && n === 0 && filter !== f) return null;
                     const kleur = f === 'Wacht op rol' && n > 0 ? '#f2b33d' : '#e6e9ec';
                     return (
                       <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}
@@ -197,7 +199,7 @@ export function Beheer() {
                 )}
                 {d.personeel.length === 0 ? (
                   <div style={{ padding: 14, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 14 }}>
-                    Nog niemand in dit evenement. Laat mensen de QR-code rechts scannen, of voeg hieronder een vast account toe.
+                    Nog niemand in dit evenement. Laat mensen de QR-code scannen, lees een lijst in, of voeg een vast account toe (Aanmelden en accounts).
                   </div>
                 ) : lijst.length === 0 ? (
                   <div style={{ padding: 14, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 14 }}>Niemand met de stand {filter.toLowerCase()}.</div>
@@ -215,7 +217,7 @@ export function Beheer() {
                           <tr key={p.id} data-persoon={p.naam} style={{ borderBottom: '1px solid #1a2026', opacity: uit ? 0.6 : 1 }}>
                             <td style={{ padding: '7px 6px' }}>
                               <div style={{ fontWeight: 600, fontSize: 14 }}>{p.naam}</div>
-                              <div style={{ color: '#8a949e', fontSize: 12 }}>{p.soort === 'project' ? 'Projectaccount' : p.email}</div>
+                              <div style={{ color: '#8a949e', fontSize: 12 }}>{p.stand === 'Klaargezet' ? 'Uit de lijst, nog niet gescand' : p.soort === 'project' ? 'Projectaccount' : p.email}</div>
                             </td>
                             <td style={{ padding: '7px 6px', color: STANDKLEUR[p.stand], fontWeight: 600 }}>
                               {p.stand}
@@ -319,6 +321,7 @@ export function Beheer() {
                     </div>
                     <div style={{ fontSize: 12, color: '#6b757f', lineHeight: 1.45 }}>
                       Nieuwe code: de oude QR werkt niet meer. Wie al is aangemeld komt met de nieuwe code en zijn eigen pincode weer binnen.
+                      Aanmelden dicht: wie klaarstaat uit een lijst kan zich nog wel aanmelden, onbekende namen niet.
                     </div>
                     <div style={{ borderTop: '1px solid #232a31', paddingTop: 10 }}>
                       {einde ? (
@@ -339,6 +342,8 @@ export function Beheer() {
                   </>
                 )}
               </section>
+
+              {centralist && <LijstInlezen pid={d.project.id} klaar={(x, tekst) => { zetPersoneel(x); setMelding(tekst); }} />}
 
               {/* Vast account */}
               <section style={paneel} aria-label="Vast account toevoegen">
@@ -987,6 +992,106 @@ function VeldMeldkamer({ pid }: { pid: string }) {
 
 /** Service medewerker (Boaz 13-12-2026): personeel in- en uitchecken, en naar Materiaal voor de spullen.
  *  Eén kolom: dit wordt op een telefoon of tablet bij de ingang gebruikt. */
+// Een Excel- of CSV-lijst inlezen (klaarzetten.py, Boaz 17-12-2026). Eerst ziet Beheer
+// per regel wat SAK ermee doet; pas na de knop staat er iets klaar.
+const LIJSTKLEUR: Record<LijstRegel['status'], string> = { nieuw: '#4fd18b', bijwerken: '#35d0c4', fout: '#ff5f57' };
+function LijstInlezen({ pid, klaar }: { pid: string; klaar: (x: { personeel: BeheerPersoon[] }, tekst: string) => void }) {
+  const [lijst, setLijst] = useState<{ bestand: string; rijen: LijstRegel[]; kolommen: Record<string, string>; genegeerd: string[] } | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [sleutel, setSleutel] = useState(0);   // om hetzelfde bestand opnieuw te kunnen kiezen
+
+  async function lees(f: File | undefined) {
+    if (!f) return;
+    setBezig(true); setFout(null); setLijst(null);
+    try { setLijst({ bestand: f.name, ...await beheer.lijstLezen(pid, f) }); }
+    catch (e) { setFout((e as ApiFout).message); }
+    finally { setBezig(false); setSleutel(k => k + 1); }
+  }
+  const goed = lijst?.rijen.filter(r => r.status !== 'fout') ?? [];
+  const tel = (s: LijstRegel['status']) => lijst?.rijen.filter(r => r.status === s).length ?? 0;
+  async function zet() {
+    setBezig(true); setFout(null);
+    try {
+      const x = await beheer.klaarzetten(pid, goed);
+      klaar(x, `${x.nieuw} ${x.nieuw === 1 ? 'account' : 'accounts'} klaargezet${x.bijgewerkt ? `, ${x.bijgewerkt} bijgewerkt` : ''}. Ze staan bij Personeel als Klaargezet tot ze scannen.`);
+      setLijst(null);
+    } catch (e) { setFout((e as ApiFout).message); }
+    finally { setBezig(false); }
+  }
+  const KOPNAAM: Record<string, string> = { naam: 'Naam', voornaam: 'Voornaam', tussenvoegsel: 'Tussenvoegsel', achternaam: 'Achternaam', rol: 'Rol', groep: 'Groep', positie: 'Positie', roepnaam: 'Roepnaam' };
+  return (
+    <section style={{ ...paneel, gridColumn: '1 / -1' }} aria-label="Lijst inlezen">
+      <div style={kop}>Lijst inlezen (Excel of CSV)</div>
+      <div style={{ fontSize: 13, color: '#8a949e', lineHeight: 1.45 }}>
+        Zet iedereen vooraf klaar met rol, groep, positie en roepnaam. Wie op de lijst staat, scant de QR, vult dezelfde naam in en kiest een pincode: dan is hij meteen ingedeeld en ziet hij zijn roepnaam in de app.
+        Kolommen: Naam (of Voornaam, Tussenvoegsel, Achternaam), Rol, Groep, Positie, Roepnaam. Andere kolommen slaat SAK over.
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+        <label style={{ ...knop(true), display: 'flex', alignItems: 'center', gap: 6, opacity: bezig ? 0.6 : 1 }}>
+          {ms('upload_file', 17)}Bestand kiezen
+          <input key={sleutel} type="file" aria-label="Lijst kiezen" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            disabled={bezig} onChange={e => lees(e.target.files?.[0])} style={{ display: 'none' }} />
+        </label>
+        <a href={beheer.sjabloonAdres(pid)} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('download', 17)}Sjabloon downloaden</a>
+        {bezig && <span style={{ fontSize: 13, color: '#8a949e' }}>Bezig…</span>}
+      </div>
+      {fout && <div role="alert" style={{ padding: '8px 10px', border: '1px solid #ff5f57', color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
+      {lijst && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-lijst>
+          <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+            <b>{lijst.bestand}</b>: <span style={{ color: LIJSTKLEUR.nieuw }}>{tel('nieuw')} nieuw</span>
+            {' · '}<span style={{ color: LIJSTKLEUR.bijwerken }}>{tel('bijwerken')} bijwerken</span>
+            {' · '}<span style={{ color: tel('fout') ? LIJSTKLEUR.fout : '#8a949e' }}>{tel('fout')} niet mogelijk</span>
+            <div style={{ color: '#8a949e' }}>
+              Gelezen: {Object.entries(lijst.kolommen).map(([v, k]) => `${k} als ${KOPNAAM[v] ?? v}`).join(', ')}.
+              {lijst.genegeerd.length > 0 && ` Overgeslagen: ${lijst.genegeerd.join(', ')}.`}
+            </div>
+          </div>
+          <div style={{ overflowX: 'auto', maxHeight: 420, overflowY: 'auto', border: '1px solid #1a2026' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: '#8a949e', position: 'sticky', top: 0, background: '#0d1013' }}>
+                  {['Regel', 'Naam', 'Rol', 'Groep', 'Positie', 'Roepnaam', 'Wat SAK doet'].map(h => <th key={h} style={{ padding: '6px', borderBottom: '1px solid #232a31', fontWeight: 500 }}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {lijst.rijen.map((r, i) => {
+                  const nieuwtje = <span style={{ marginLeft: 6, fontSize: 11, color: '#35d0c4' }}>nieuw</span>;
+                  return (
+                    <tr key={i} data-regel={r.naam} style={{ borderBottom: '1px solid #1a2026', opacity: r.status === 'fout' ? 0.75 : 1 }}>
+                      <td style={{ padding: '6px', color: '#8a949e' }}>{r.regel}</td>
+                      <td style={{ padding: '6px', fontWeight: 600 }}>{r.naam || '—'}</td>
+                      <td style={{ padding: '6px' }}>{r.rol ?? <span style={{ color: '#8a949e' }}>—</span>}</td>
+                      <td style={{ padding: '6px' }}>{r.groep ?? '—'}{r.nieuweGroep && nieuwtje}</td>
+                      <td style={{ padding: '6px' }}>{r.positie ?? '—'}{r.nieuwePositie && nieuwtje}</td>
+                      <td style={{ padding: '6px', fontFamily: "'JetBrains Mono',monospace" }}>{r.roepnaam ?? '—'}</td>
+                      <td style={{ padding: '6px' }}>
+                        <span style={{ color: LIJSTKLEUR[r.status], fontWeight: 600 }}>{r.status === 'fout' ? 'Niet mogelijk' : r.status === 'nieuw' ? 'Nieuw' : 'Bijwerken'}</span>
+                        {r.meldingen.map((m, j) => (
+                          // De eerste melding van een fout is de reden (rood); de rest moet een mens nog bekijken (goud).
+                          <div key={j} style={{ fontSize: 12, color: r.status === 'fout' && j === 0 ? '#ff5f57' : r.status === 'bijwerken' && j === 0 ? '#8a949e' : '#f2b33d' }}>{m}</div>
+                        ))}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            <button disabled={bezig || goed.length === 0} onClick={zet} style={knop(true)}>
+              {goed.length === 0 ? 'Niets om klaar te zetten' : `${goed.length} ${goed.length === 1 ? 'persoon' : 'mensen'} klaarzetten`}
+            </button>
+            <button disabled={bezig} onClick={() => setLijst(null)} style={knop()}>Annuleren</button>
+            {tel('fout') > 0 && <span style={{ fontSize: 12, color: '#8a949e' }}>Regels die niet mogelijk zijn, slaat SAK over. Pas ze aan in het bestand en lees het opnieuw in.</span>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ServiceBeheer({ d, inchecklink }: { d: B; inchecklink: string }) {
   return (
     <main style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 640, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
