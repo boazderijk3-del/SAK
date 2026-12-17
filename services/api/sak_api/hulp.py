@@ -230,6 +230,8 @@ def hulp(body: Hulp, g: dict = Depends(personeel_gebruiker)):
                  plek["post"] or "", tekst, categorie, body.via)).fetchone()
             if nieuw:
                 _log(con, body.id, g, "binnengekomen", knop=body.knop, via=body.via)
+                from . import push
+                push.meldkamer_melding(con, body.id)   # de mobiele meldkamer, ook met het scherm uit
                 if body.knop in PUSH_TL:
                     wie = _teamleiders(con, plek, g["id"])
                     extern = _met_alarmen(con, plek["project_id"], g["id"]) if body.knop == "rood" else []

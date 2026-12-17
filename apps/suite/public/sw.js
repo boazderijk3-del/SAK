@@ -68,9 +68,11 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { titel: 'SAK', tekst: e.data ? e.data.text() : '' }; }
-  const dringend = d.soort === 'opdracht' || d.soort === 'hulp';
+  // 'meldkamer': een nieuwe melding voor de mobiele meldkamer (push.py). Blijft staan tot erop getikt is.
+  const dringend = d.soort === 'opdracht' || d.soort === 'hulp' || d.soort === 'meldkamer';
   e.waitUntil(self.registration.showNotification(d.titel || 'SAK', {
-    body: d.tekst || '', tag: d.tag, renotify: true, requireInteraction: dringend,
+    // silent: false: met het geluid van de telefoon (Boaz 17-12-2026: "pushmeldingen met geluid").
+    body: d.tekst || '', tag: d.tag, renotify: true, requireInteraction: dringend, silent: false,
     vibrate: d.soort === 'hulp' ? [800, 200, 800, 200, 800] : dringend ? [400, 150, 400, 150, 400] : [200], icon: '/icoon-192.png', badge: '/icoon-192.png',
     data: { url: d.url || '/sak/mobiel' },
   }));
@@ -79,8 +81,14 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || '/sak/mobiel';
+  // Een open venster van dezelfde pagina naar voren halen; gaat de melding over iets
+  // bepaalds (?m=… of ?tab=…), dan daarheen (de mobiele meldkamer).
+  const doel = new URL(url, self.location.origin);
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(lijst => {
-    for (const c of lijst) if (new URL(c.url).pathname.startsWith('/sak/mobiel') && 'focus' in c) return c.focus();
+    for (const c of lijst) {
+      if (new URL(c.url).pathname !== doel.pathname || !('focus' in c)) continue;
+      return c.focus().then(v => (doel.search && 'navigate' in v ? v.navigate(doel.href) : v));
+    }
     return self.clients.openWindow(url);
   }));
 });

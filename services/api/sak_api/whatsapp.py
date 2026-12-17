@@ -407,7 +407,8 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
     else:
         # Taken (antwoordknop of "klaar"), afmelden (STOP), en de ontvangstbevestiging.
         whatsapp_taken.na_binnen(con, gs, tekst, knop, nieuw)
-    from .gesprek import _sein
+    from .gesprek import _sein, push_binnen
+    push_binnen(gs, tekst)
     _sein(con, gs)
 
 
