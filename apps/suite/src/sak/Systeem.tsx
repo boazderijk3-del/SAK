@@ -52,7 +52,7 @@ const BRON: Record<Bron, { tekst: string; kleur: string }> = {
 };
 const ACTIE: Record<string, string> = {
   'systeem.sleutel_gezet': 'vulde in', 'systeem.sleutel_gewist': 'wiste', 'systeem.getest': 'testte', 'systeem.ai_proef_gestart': 'startte de stille test van de AI', 'systeem.ai_proef': 'kreeg de uitslag van de stille test van de AI',
-  'systeem.ai_instructie': 'wijzigde de werkinstructie van de AI', 'systeem.ai_voorbeeld': 'zette een voorbeeld voor de AI aan of uit', 'systeem.ai_testbericht': 'wijzigde de testset van de AI',
+  'systeem.ai_instructie': 'wijzigde de werkinstructie van de AI', 'systeem.ai_voorbeeld': 'zette een voorbeeld voor de AI aan of uit', 'systeem.ai_testbericht': 'wijzigde de testset van de AI', 'systeem.ai_voorstellen': 'zette AI-voorstellen in de meldkamer aan of uit',
   'systeem.ontgrendeld': 'ontgrendelde wijzigen', 'systeem.code_fout': 'gaf een foute code',
 };
 const t = (iso: string) => new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -486,6 +486,36 @@ type Voorbeeld = {
 };
 type Leren = { instructie: { tekst: string; bijgewerkt: string; door: string | null } | null; voorbeelden: Voorbeeld[]; gebruikt: number };
 
+// AI-voorstellen in de meldkamer aan of uit, per evenement (17-12-2026). Standaard uit.
+type VoorstellenStand = { aan: boolean; maandKosten: number; maandLimiet: number; klaar: number; gebruikt: number; zonderWijziging: number };
+function AiVoorstellenAan({ project, opGewijzigd }: { project: Project; opGewijzigd: () => void }) {
+  const [v, setV] = useState<VoorstellenStand | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => {
+    vraag<VoorstellenStand>(`/api/sak/systeem/ai/voorstellen?project=${project.id}`).then(x => { setV(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+  }, [project.id]);
+  async function zet(aan: boolean) {
+    setV(x => x && { ...x, aan });
+    try { setV(await vraag<VoorstellenStand>('/api/sak/systeem/ai/voorstellen', { method: 'PUT', body: JSON.stringify({ project: project.id, aan }) })); setFout(null); opGewijzigd(); }
+    catch (e) { setFout((e as ApiFout).message); setV(x => x && { ...x, aan: !aan }); }
+  }
+  if (fout && !v) return <span role="alert" style={{ fontSize: 13, color: ROOD }}>AI-voorstellen niet te laden: {fout}</span>;
+  if (!v) return <span style={klein}>Laden…</span>;
+  return (
+    <div data-ai-voorstellen style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+        <input type="checkbox" checked={v.aan} onChange={e => zet(e.target.checked)} />
+        <b>AI-voorstellen in de meldkamer</b>
+      </label>
+      <span style={klein}>
+        Aan: bij elk WhatsApp-gesprek dat nog niet is ingedeeld staat in Gesprekken een goud voorstel (soort, plek, prioriteit, en een vervolgvraag). De centralist neemt het over of niet; de AI maakt niets aan en stuurt niets.
+        {' '}Deze maand ${v.maandKosten.toFixed(2)} van de ${v.maandLimiet.toFixed(0)} limiet (alle evenementen). Bij dit evenement {v.klaar} voorstellen, {v.gebruikt} gebruikt, waarvan {v.zonderWijziging} zonder wijziging.
+      </span>
+      {fout && <span role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</span>}
+    </div>
+  );
+}
+
 function AiLeren({ project, opGewijzigd }: { project: Project; opGewijzigd: () => void }) {
   const [l, setL] = useState<Leren | null>(null);
   const [fout, setFout] = useState<string | null>(null);
@@ -522,6 +552,7 @@ function AiLeren({ project, opGewijzigd }: { project: Project; opGewijzigd: () =
   const lijst = alle ? l.voorbeelden : l.voorbeelden.slice(0, 20);
   return (
     <>
+      <AiVoorstellenAan project={project} opGewijzigd={opGewijzigd} />
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
         <span><b>Werkinstructie</b> <span style={klein}>· in gewone taal: wat de soorten hier betekenen, bijnamen van plekken ("de kelder" is de Garderobe), wat altijd P1 is. Gaat mee met elk bericht van dit project.</span></span>
         <textarea aria-label="Werkinstructie" value={tekst} maxLength={4000} rows={5} onChange={e => setTekst(e.target.value)}

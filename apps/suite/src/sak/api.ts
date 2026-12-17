@@ -371,7 +371,19 @@ export type Gesprek = {
   bewaard?: string | null; verwijderd?: string | null; heropend?: string | null;
   /** Eerdere gesprekken met hetzelfde nummer die nog bestaan (bv. bewaard bij een vorig evenement). */
   eerder?: { id: string; evenement: string; gemaakt: string; bewaard: boolean; berichten: GesprekBericht[] }[];
+  /** AI-voorstel (17-12-2026): alleen bij een WhatsApp-gesprek dat nog niet is ingedeeld, en alleen als het evenement het aan heeft. */
+  ai?: AiVoorstel | null;
 };
+export type AiVoorstel = {
+  id: string; stand: 'bezig' | 'klaar' | 'geen' | 'fout' | 'limiet' | 'uit'; fout: string; model: string; gemaakt: string;
+  gebruikt: string | null; berichten: number; verouderd: boolean;
+  voorstel: null | {
+    indeling: 'melding' | 'informatie' | 'bericht' | 'routine'; soort: string; soort_naam: string | null; type: string | null;
+    plek: string; plek_detail: string; prioriteit: Prio; samenvatting: string; ontbreekt: string[]; vervolgvraag: string;
+    dubbel: string; dubbel_reden: string; dubbel_id?: string | null; citaten: { soort: string; plek: string; prioriteit: string };
+  };
+};
+export type GesprekSoort = { sleutel: string; naam: string; type: string; standaard_prioriteit: Prio };
 export type WhatsappTaakStatus = 'Verstuurd' | 'Opgepakt' | 'Afgerond' | 'Lukt niet' | 'Ingetrokken';
 export type WhatsappTaakSoort = 'taak' | 'inzet' | 'dienst';
 export type WhatsappTaak = {
@@ -398,12 +410,12 @@ export type WhatsappStand = {
 export type InformatieUit = { ontvangers: { naam: string; groepNaam: string; status: string; fout: string | null }[]; mislukt: number };
 export const gesprekApi = {
   lijst: (project: string | null) =>
-    vraag<{ gesprekken: Gesprek[]; snel: Snelknop[]; whatsapp: WhatsappStand }>(`/api/sak/gesprekken${project ? `?project=${project}` : ''}`),
+    vraag<{ gesprekken: Gesprek[]; snel: Snelknop[]; whatsapp: WhatsappStand; soorten: GesprekSoort[] }>(`/api/sak/gesprekken${project ? `?project=${project}` : ''}`),
   een: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}`),
   stuur: (id: string, body: { id: string; tekst?: string; snelknop?: string }) =>
     vraag<Gesprek>(`/api/sak/gesprekken/${id}/berichten`, { method: 'POST', body: JSON.stringify(body) }),
   gelezen: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/gelezen`, { method: 'POST' }),
-  indelen: (id: string, body: { soort: 'melding' | 'informatie' | 'bericht'; melding?: string; type?: string; prioriteit?: Prio; locatie?: string }) =>
+  indelen: (id: string, body: { soort: 'melding' | 'informatie' | 'bericht'; melding?: string; type?: string; prioriteit?: Prio; locatie?: string; categorie?: string; ai_voorstel?: string }) =>
     vraag<Gesprek & { melding?: MeldingDetail }>(`/api/sak/gesprekken/${id}/indelen`, { method: 'POST', body: JSON.stringify(body) }),
   sluiten: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/sluiten`, { method: 'POST' }),
   heropenen: (id: string) => vraag<Gesprek>(`/api/sak/gesprekken/${id}/heropenen`, { method: 'POST' }),

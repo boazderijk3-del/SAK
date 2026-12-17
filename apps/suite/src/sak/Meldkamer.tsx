@@ -729,8 +729,9 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
       <Actiebalk r={r} open={open} bezig={bezig} doe={doe} team={team} keuzes={keuzes} menu={menu} setMenu={setMenu}
         notitie={notitie} setNotitie={setNotitie} />
       <div style={{ padding: '14px 18px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {r.bron === 'publiek' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: '1px solid #c792ea', background: 'rgba(199,146,234,.07)', fontSize: 13 }}>
+        {/* Ook bij WhatsApp: naam en nummer van wie appte (Boaz 17-12-2026). */}
+        {(r.bron === 'publiek' || r.bron === 'whatsapp') && (
+          <div data-melder-contact style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: '1px solid #c792ea', background: 'rgba(199,146,234,.07)', fontSize: 13 }}>
             <Icoon n={contact.icon} s={18} st={{ color: '#c792ea' }} />
             <span style={{ flex: 1 }}>{contact.text}</span>
           </div>
