@@ -9,7 +9,7 @@
 import { KOP } from './stijl';
 import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever, type RuimteStand } from './api';
+import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type Groep, type BeheerPersoon, type NieuwAccount, type Opdrachtgever, type RuimteStand } from './api';
 import { uuid7 } from './uuid7';
 import { WhatsappBeheer } from './Gesprek';
 import { AlgemeneTelling, EvenementGegevens } from './Evenement';
@@ -419,17 +419,26 @@ export function Beheer() {
                 <div style={kop}>Groepen</div>
                 <div style={{ fontSize: 12, color: '#6b757f', lineHeight: 1.45 }}>
                   Een teamleider zet uit binnen zijn eigen groep; de centralist overal. Niet bevestigd na 3 minuten gaat naar de teamleider van de groep.
+                  Met een WhatsApp-code meldt een team zich zelf aan: wie het nummer van SAK appt met de code (bijv. "0101 Fatima de Wit"), komt met naam en nummer in die groep en krijgt de taken via WhatsApp.
                 </div>
                 {d.groepen.length === 0 ? (
                   <div style={{ fontSize: 13, color: '#8a949e' }}>Nog geen groepen. Zonder groep werkt een teamleider voor het hele evenement.</div>
                 ) : d.groepen.map(x => (
-                  <div key={x.id} data-groep={x.naam} style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #1a2026', padding: '4px 0', fontSize: 13 }}>
+                  <div key={x.id} data-groep={x.naam} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, borderBottom: '1px solid #1a2026', padding: '4px 0', fontSize: 13 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600 }}>{x.naam} <span style={{ color: '#8a949e', fontWeight: 400 }}>· {x.leden}</span></div>
                       <div style={{ fontSize: 12, color: x.teamleiders.length ? '#8a949e' : '#f2b33d' }}>
                         {x.teamleiders.length ? 'Teamleider: ' + x.teamleiders.join(', ') : 'Nog geen teamleider'}
                       </div>
+                      {x.whatsappCode && (
+                        <div data-groepscode={x.whatsappCode} style={{ fontSize: 12, color: '#8a949e', display: 'flex', alignItems: 'center', gap: 4 }}>
+                          {ms('chat', 14)} WhatsApp-code <b style={{ color: '#e6e9ec', fontFamily: 'monospace', letterSpacing: 1 }}>{x.whatsappCode}</b>
+                          · {x.whatsapp ? `${x.whatsapp} aangemeld` : 'nog niemand aangemeld'}
+                        </div>
+                      )}
                     </div>
+                    <GroepCode groep={x} werkplekken={d.werkplekken} bezig={bezig}
+                      opslaan={(code, werkplek) => doe(() => beheer.groepCode(d.project.id, x.id, code, werkplek), setD)} />
                     <button aria-label={`Groep ${x.naam} opheffen`} disabled={bezig} onClick={() => doe(() => beheer.groepWeg(d.project.id, x.id), setD)}
                       style={{ border: 0, background: 'transparent', color: '#8a949e', cursor: 'pointer', display: 'flex' }}>{ms('close', 16)}</button>
                   </div>
@@ -1008,5 +1017,41 @@ function ServiceBeheer({ d, inchecklink }: { d: B; inchecklink: string }) {
       )}
       <Shifts pid={d.project.id} personeel={d.personeel.filter(x => x.stand === 'Actief').map(x => ({ id: x.id, naam: x.naam }))} service />
     </main>
+  );
+}
+
+/** Groepscode voor WhatsApp (Boaz 17-12-2026): een team meldt zich zelf aan met
+ *  "0101" aan het SAK-nummer, en komt dan in deze groep, met deze werkplek. */
+function GroepCode({ groep, werkplekken, bezig, opslaan }: {
+  groep: Groep; werkplekken: B['werkplekken']; bezig: boolean;
+  opslaan: (code: string | null, werkplek: string | null) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState(groep.whatsappCode ?? '');
+  const [werkplek, setWerkplek] = useState(groep.werkplek ?? 'overig');
+  const geldig = /^[0-9A-Za-z]{4,12}$/.test(code.trim());
+  if (!open) return (
+    <button aria-label={`WhatsApp-code voor ${groep.naam}`} disabled={bezig}
+      onClick={() => { setCode(groep.whatsappCode ?? ''); setWerkplek(groep.werkplek ?? 'overig'); setOpen(true); }}
+      style={{ ...knop(), fontSize: 12, padding: '3px 8px', display: 'flex', alignItems: 'center', gap: 4 }}>
+      {ms('chat', 14)} {groep.whatsappCode ? 'Code' : 'Code instellen'}
+    </button>
+  );
+  return (
+    <form aria-label={`WhatsApp-code ${groep.naam}`} onSubmit={async e => { e.preventDefault(); if (await opslaan(code.trim(), werkplek)) setOpen(false); }}
+      style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, flexBasis: '100%', order: 3, padding: '2px 0 4px' }}>
+      <input aria-label="Groepscode" placeholder="0101" value={code} maxLength={12} inputMode="text" autoFocus
+        onChange={e => setCode(e.target.value.replace(/[^0-9A-Za-z]/g, '').toUpperCase())}
+        style={{ ...invoer, width: 90, fontFamily: 'monospace', letterSpacing: 1 }} />
+      <select aria-label="Werkplek van de groep" value={werkplek} onChange={e => setWerkplek(e.target.value)} style={invoer}>
+        {werkplekken.map(w => <option key={w.id} value={w.id}>{w.naam}</option>)}
+        <option value="organisatie">Organisatie</option>
+        <option value="overig">Overig</option>
+      </select>
+      <button type="submit" disabled={bezig || !geldig} style={knop(true)}>Opslaan</button>
+      {groep.whatsappCode && <button type="button" disabled={bezig} onClick={async () => { if (await opslaan(null, werkplek)) setOpen(false); }}
+        style={knop()}>Code weghalen</button>}
+      <button type="button" onClick={() => setOpen(false)} style={knop()}>Annuleren</button>
+    </form>
   );
 }
