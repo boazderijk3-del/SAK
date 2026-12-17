@@ -36,6 +36,13 @@ goedgekeurd sjabloon te pakken. Een nieuw gesprek of een taak aan iemand die
 een tijd stil was, gaat dus altijd via een sjabloon. SAK vraagt zijn eigen
 sjablonen aan bij Meta (Beheer → WhatsApp → Sjablonen) en toont hun stand.
 
+5. Aanmelden met een groepscode (Boaz, 17-12-2026): een groep in Beheer krijgt
+   een code (bijv. 0101) en een werkplek. Appt iemand het nummer van SAK met
+   die code ("0101" of "0101 Fatima de Wit"), dan zet SAK naam en nummer als
+   contact in die groep van dat evenement; de code sturen is de toestemming.
+   Taken en informatie kunnen daarna naar de hele groep ("team:<id>"), en hun
+   antwoorden lopen zoals bij elk contact (knoppen, klaar, STOP).
+
 Klaar voor de AI-stap (aparte draad): die levert een voorstel voor de melding
 (soort, prioriteit, locatie) aan `gesprek.indelen`, dat al alles vooraf
 ingevuld aanneemt; de statusupdate terug aan de melder doet melder.py.
@@ -89,9 +96,110 @@ def _kort(tel: str | None) -> str | None:
 
 
 def contact_kort(con, cid) -> dict | None:
-    r = con.execute("select id, naam, groep, afgemeld from sak.whatsapp_contact where id = %s", (cid,)).fetchone()
-    return {"id": str(r["id"]), "naam": r["naam"], "groep": r["groep"], "groepNaam": groep_naam(r["groep"]),
+    r = con.execute("select c.id, c.naam, c.groep, c.afgemeld, gr.naam as team from sak.whatsapp_contact c"
+                    " left join sak.groep gr on gr.id = c.groep_id where c.id = %s", (cid,)).fetchone()
+    return {"id": str(r["id"]), "naam": r["naam"], "groep": r["groep"], "groepNaam": r["team"] or groep_naam(r["groep"]),
             "afgemeld": r["afgemeld"] is not None} if r else None
+
+
+# ---------------------------------------------------------------- groepen uit Beheer ("teams")
+#
+# Naast de vaste werkplekken kan een taak naar een groep uit Beheer (sak.groep):
+# id "team:<uuid>". Zo komt wie zich met een groepscode aanmeldde in precies die
+# groep, ook als er twee schoonmaakploegen zijn.
+
+TEAM = "team:"
+
+
+def teams(con, project) -> list[dict]:
+    rijen = con.execute(
+        "select gr.id, gr.naam, gr.whatsapp_code from sak.groep gr where gr.project_id = %s and gr.actief"
+        " and (gr.whatsapp_code is not null or exists (select 1 from sak.whatsapp_contact c where c.groep_id = gr.id))"
+        " order by lower(gr.naam)", (project,)).fetchall()
+    return [{"id": TEAM + str(r["id"]), "naam": r["naam"], "team": True, "code": r["whatsapp_code"]} for r in rijen]
+
+
+def _team_ids(lijst: list[str]) -> tuple[list[str], list[uuid.UUID]]:
+    vast, team = [], []
+    for x in lijst:
+        if x.startswith(TEAM):
+            try:
+                team.append(uuid.UUID(x[len(TEAM):]))
+            except ValueError:
+                raise HTTPException(422, {"fout": "Onbekende groep."})
+        else:
+            vast.append(x)
+    return vast, team
+
+
+def groepnamen(con, lijst: list[str]) -> list[str]:
+    vast, team = _team_ids(lijst)
+    namen = {str(r["id"]): r["naam"] for r in con.execute("select id, naam from sak.groep where id = any(%s)", (team,)).fetchall()}
+    return [groep_naam(x) for x in vast] + [namen.get(str(t), "?") for t in team]
+
+
+# ---------------------------------------------------------------- aanmelden met een groepscode
+
+CODE = re.compile(r"#?([0-9A-Za-z]{4,12})(?:[\s,.:;!-]+(.*))?", re.S)
+
+
+def code_uit(tekst: str) -> tuple[str, str] | None:
+    """"0101", "#0101", "0101 Fatima de Wit" -> ("0101", naam of ""). Een gewoon
+    bericht dat toevallig met de code begint ("0101 bij de kluis gaat het mis, kom
+    snel") telt niet: na de code mag alleen een naam staan."""
+    m = CODE.fullmatch((tekst or "").strip())
+    if not m:
+        return None
+    rest = re.sub(r"\s+", " ", (m.group(2) or "").strip()).strip(" .,!")
+    if rest and (len(rest) > 100 or len(rest.split(" ")) > 5 or re.search(r"[0-9?@/:]", rest)):
+        return None
+    return m.group(1).upper(), rest
+
+
+def met_code(con, van: str, tekst: str, profielnaam: str):
+    """Vanuit whatsapp._binnen, vóór het kiezen van een gesprek. Geeft het gesprek
+    in het evenement van de groep, en het welkomstbericht; None = geen geldige code."""
+    gevonden = code_uit(tekst)
+    if gevonden is None:
+        return None
+    code, eigen = gevonden
+    gr = con.execute(
+        "select gr.*, p.naam as evenement from sak.groep gr join ssot.project p on p.id = gr.project_id"
+        " where gr.whatsapp_code = %s and gr.actief and p.status = 'Actief'", (code,)).fetchone()
+    if gr is None:
+        return None
+    naam = (eigen or (profielnaam or "").strip() or "WhatsApp " + _kort(van))[:100]
+    werkplek = gr["werkplek"] or "overig"
+    hoe = json.dumps({"tijd": datetime.now(timezone.utc).isoformat(), "door": naam, "hoe": "code", "code": code,
+                      "groep": gr["naam"]})
+    oud = con.execute("select * from sak.whatsapp_contact where project_id = %s and telefoon = %s for update",
+                      (gr["project_id"], van)).fetchone()
+    al = oud is not None and oud["afgemeld"] is None and oud["groep_id"] == gr["id"]
+    if oud is None:
+        cid = uuid.uuid4()
+        con.execute("insert into sak.whatsapp_contact (id, project_id, naam, telefoon, groep, groep_id, toestemming)"
+                    " values (%s, %s, %s, %s, %s, %s, %s)", (cid, gr["project_id"], naam, van, werkplek, gr["id"], hoe))
+    else:
+        cid = oud["id"]
+        # Een naam die hij zelf achter de code zette, wint; anders blijft de naam die er stond.
+        con.execute("update sak.whatsapp_contact set groep = %s, groep_id = %s, afgemeld = null, toestemming = %s,"
+                    " naam = case when %s <> '' then %s else naam end where id = %s",
+                    (werkplek, gr["id"], hoe, eigen[:100], eigen[:100], cid))
+        naam = eigen[:100] or oud["naam"]
+    # Eén open gesprek per nummer: loopt er nog een in een ander evenement, dan sluit SAK dat.
+    open_ = _open_gesprek(con, van)
+    if open_ is not None and open_["project_id"] != gr["project_id"]:
+        con.execute("update sak.gesprek set gesloten = now() where id = %s", (open_["id"],))
+    gs = _gesprek_met(con, gr["project_id"], van, naam, cid, "personeel")
+    con.execute("insert into audit.log (actie, details) values ('whatsapp.code_aangemeld', %s)",
+                (json.dumps({"contact": str(cid), "groep": str(gr["id"]), "project": str(gr["project_id"]),
+                             "opnieuw": oud is not None}),))
+    if al:
+        welkom = f"Je staat al in {gr['naam']} bij {gr['evenement']}. Je krijgt taken van de meldkamer hier via WhatsApp."
+    else:
+        welkom = (f"Welkom {naam}! Je bent aangemeld bij {gr['naam']} van {gr['evenement']}. De meldkamer stuurt je hier "
+                  "taken en informatie. Antwoord met de knoppen, of typ klaar of lukt niet. Stuur STOP om je af te melden.")
+    return {"gesprek": gs, "welkom": welkom, "contact": cid}
 
 
 # ---------------------------------------------------------------- gesprekken
@@ -321,9 +429,11 @@ def stuur_taak(con, *, project, melding_id, contact: dict, titel: str, locatie: 
 
 
 def _ontvangers(con, project, contacten: list, groepen_: list) -> list[dict]:
+    vast, team = _team_ids(groepen_)
     rijen = con.execute(
         "select * from sak.whatsapp_contact where project_id = %s and afgemeld is null"
-        " and (id = any(%s) or groep = any(%s)) order by naam", (project, contacten, groepen_)).fetchall()
+        " and (id = any(%s) or groep = any(%s) or groep_id = any(%s)) order by naam",
+        (project, contacten, vast, team)).fetchall()
     return rijen
 
 
@@ -561,7 +671,8 @@ def _mag_project(g: dict, project) -> None:
 
 def _contact_uit(con, r, nu) -> dict:
     return {"id": str(r["id"]), "naam": r["naam"], "telefoon": _kort(r["telefoon"]), "groep": r["groep"],
-            "groepNaam": groep_naam(r["groep"]), "account": r["gebruiker_id"] is not None,
+            "groepNaam": r.get("team") or groep_naam(r["groep"]), "account": r["gebruiker_id"] is not None,
+            "team": TEAM + str(r["groep_id"]) if r.get("groep_id") and r.get("team") else None,
             "toestemming": r["toestemming"], "afgemeld": r["afgemeld"].isoformat() if r["afgemeld"] else None,
             "open": r.get("open", 0)}
 
@@ -572,11 +683,12 @@ def contacten(project: uuid.UUID, g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
         nu = con.execute("select now() as t").fetchone()["t"]
         rijen = con.execute(
-            "select c.*, (select count(*) from sak.whatsapp_taak t where t.contact_id = c.id"
+            "select c.*, gr.naam as team, (select count(*) from sak.whatsapp_taak t where t.contact_id = c.id"
             "   and t.status in ('Verstuurd', 'Opgepakt')) as open"
-            " from sak.whatsapp_contact c where c.project_id = %s order by c.afgemeld is not null, c.groep, c.naam",
+            " from sak.whatsapp_contact c left join sak.groep gr on gr.id = c.groep_id and gr.actief"
+            " where c.project_id = %s order by c.afgemeld is not null, gr.naam nulls last, c.groep, c.naam",
             (project,)).fetchall()
-        return {"contacten": [_contact_uit(con, r, nu) for r in rijen], "groepen": groepen(),
+        return {"contacten": [_contact_uit(con, r, nu) for r in rijen], "groepen": groepen() + teams(con, project),
                 "whatsapp": whatsapp.stand(con)}
 
 
@@ -585,7 +697,7 @@ class NieuwContact(BaseModel):
     project: uuid.UUID
     naam: str = Field(min_length=1, max_length=100)
     telefoon: str = Field(min_length=6, max_length=30)
-    groep: str = Field(min_length=1, max_length=40)
+    groep: str = Field(min_length=1, max_length=45)     # werkplek-id, of "team:<id>" (groep uit Beheer)
     toestemming: bool
 
 
@@ -594,7 +706,10 @@ def contact_toevoegen(body: NieuwContact, request: Request, g: dict = Depends(sa
     _mag_project(g, body.project)
     if not body.toestemming:
         raise HTTPException(422, {"fout": "Alleen met toestemming: vraag eerst of de persoon via WhatsApp berichten wil krijgen."})
-    if body.groep not in {x["id"] for x in groepen()}:
+    team = None
+    if body.groep.startswith(TEAM):
+        team = _team_ids([body.groep])[1][0]
+    elif body.groep not in {x["id"] for x in groepen()}:
         raise HTTPException(422, {"fout": "Onbekende groep."})
     tel, naam = nummer(body.telefoon), body.naam.strip()
     if not naam:
@@ -602,13 +717,20 @@ def contact_toevoegen(body: NieuwContact, request: Request, g: dict = Depends(sa
     with pool().connection() as con:
         if not con.execute("select 1 from ssot.project where id = %s", (body.project,)).fetchone():
             raise HTTPException(404, {"fout": "Dit evenement bestaat niet."})
+        groep = body.groep
+        if team:
+            gr = con.execute("select werkplek from sak.groep where id = %s and project_id = %s and actief",
+                             (team, body.project)).fetchone()
+            if gr is None:
+                raise HTTPException(422, {"fout": "Onbekende groep."})
+            groep = gr["werkplek"] or "overig"
         hoe = {"tijd": datetime.now(timezone.utc).isoformat(), "door": g["naam"], "hoe": "meldkamer"}
         r = con.execute(
-            "insert into sak.whatsapp_contact (id, project_id, naam, telefoon, groep, toestemming, door)"
-            " values (%s, %s, %s, %s, %s, %s, %s)"
+            "insert into sak.whatsapp_contact (id, project_id, naam, telefoon, groep, groep_id, toestemming, door)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s)"
             " on conflict (project_id, telefoon) do update set naam = excluded.naam, groep = excluded.groep,"
-            "   toestemming = excluded.toestemming, afgemeld = null"
-            " returning id", (body.id, body.project, naam, tel, body.groep, json.dumps(hoe), g["id"])).fetchone()
+            "   groep_id = excluded.groep_id, toestemming = excluded.toestemming, afgemeld = null"
+            " returning id", (body.id, body.project, naam, tel, groep, team, json.dumps(hoe), g["id"])).fetchone()
         _audit(con, g["id"], "whatsapp.contact", _ip(request), contact=str(r["id"]), groep=body.groep)
     return contacten(body.project, g)
 
@@ -694,12 +816,12 @@ def _taak_uit(r) -> dict:
     return {"id": str(r["id"]), "meldingId": str(r["melding_id"]), "titel": r["titel"], "locatie": r["locatie"],
             "soort": r["soort"], "status": r["status"], "tijden": r["tijden"], "gemaakt": r["gemaakt"].isoformat(),
             "opdrachtId": str(r["opdracht_id"]) if r["opdracht_id"] else None,
-            "wie": r["naam"], "groep": r["groep"], "groepNaam": groep_naam(r["groep"]), "gesprekId": str(r["gesprek_id"]),
+            "wie": r["naam"], "groep": r["groep"], "groepNaam": r.get("team") or groep_naam(r["groep"]), "gesprekId": str(r["gesprek_id"]),
             "bericht": r.get("bstatus"), "fout": r.get("bfout")}
 
 
-TAAK_SQL = ("select t.*, c.naam, c.groep, b.status as bstatus, b.fout as bfout from sak.whatsapp_taak t"
-            " join sak.whatsapp_contact c on c.id = t.contact_id"
+TAAK_SQL = ("select t.*, c.naam, c.groep, gr.naam as team, b.status as bstatus, b.fout as bfout from sak.whatsapp_taak t"
+            " join sak.whatsapp_contact c on c.id = t.contact_id left join sak.groep gr on gr.id = c.groep_id"
             " left join sak.gesprek_bericht b on b.id = t.bericht_id")
 
 
@@ -729,7 +851,7 @@ class NieuweTaak(BaseModel):
     locatie: str = Field(default="", max_length=200)
     melding: uuid.UUID | None = None          # bij een bestaande melding
     contacten: list[uuid.UUID] = Field(default_factory=list, max_length=50)
-    groepen: list[str] = Field(default_factory=list, max_length=12)
+    groepen: list[str] = Field(default_factory=list, max_length=40)
     soort: Literal["taak", "inzet", "dienst"] = "taak"
 
 
@@ -792,7 +914,7 @@ def taak_uitzetten(body: NieuweTaak, request: Request, g: dict = Depends(sak_geb
             resultaat.append(stuur_taak(con, project=body.project, melding_id=mid, contact=c, titel=titel,
                                         locatie=locatie, door=g["id"], opdracht_id=oid, soort=body.soort))
         _log(con, mid, g, "whatsapp_taak.uitgezet", titel=titel, soort=SOORTEN[body.soort]["naam"], aan=[c["naam"] for c in wie],
-             groepen=[groep_naam(x) for x in body.groepen], taken=[str(r["taak"]) for r in resultaat],
+             groepen=groepnamen(con, list(body.groepen)), taken=[str(r["taak"]) for r in resultaat],
              mislukt=[r["naam"] for r in resultaat if r["status"] == "mislukt"])
         _audit(con, g["id"], "whatsapp.taak", _ip(request), melding=str(mid), aantal=len(wie))
         return {"taken": taken_bij(con, mid), "meldingId": str(mid)}
@@ -825,7 +947,7 @@ class Informatie(BaseModel):
     project: uuid.UUID
     tekst: str = Field(min_length=1, max_length=1000)
     contacten: list[uuid.UUID] = Field(default_factory=list, max_length=200)
-    groepen: list[str] = Field(default_factory=list, max_length=12)
+    groepen: list[str] = Field(default_factory=list, max_length=40)
 
 
 @router.post("/api/sak/whatsapp/informatie")
@@ -860,7 +982,7 @@ def informatie(body: Informatie, request: Request, g: dict = Depends(sak_gebruik
                             (bid, gs["id"], g["id"], tekst, status, json.dumps(payload) if payload else None, fout))
                 _sein(con, gs)
                 al = {"status": status, "fout": fout}
-            uit.append({"naam": c["naam"], "groepNaam": groep_naam(c["groep"]), "status": al["status"], "fout": al["fout"]})
+            uit.append({"naam": c["naam"], "groepNaam": groepnamen(con, [TEAM + str(c["groep_id"])])[0] if c["groep_id"] else groep_naam(c["groep"]), "status": al["status"], "fout": al["fout"]})
         _audit(con, g["id"], "whatsapp.informatie", _ip(request), project=str(body.project), aantal=len(wie),
                groepen=list(body.groepen))
         return {"ontvangers": uit, "mislukt": sum(1 for x in uit if x["status"] == "mislukt")}

@@ -453,3 +453,75 @@ test('whatsapp · een nieuw bericht valt op: geluid, kaartje, titel, pop-up, en 
   await rij.getByRole('button', { name: 'Gesprek sluiten' }).click();
   expect(fouten).toEqual([]);
 });
+
+// Boaz, 17-12-2026: een team meldt zich zelf aan met de groepscode. "ik voeg een
+// team schoonmakers toe [...] je opent met 0101. dan moet sak de naam en nummer in
+// de schoonmakers groep zetten zodat de aansturing weer centraal gaat".
+test('whatsapp · team meldt zich aan met de groepscode en krijgt de taak', async ({ page }) => {
+  test.setTimeout(120_000);
+  bewaak(page);
+  const b = maakAccount('Boaz Beheer', 'beheerder');
+  await inloggen(page, b, '/sak/beheer');
+  await expect.poll(async () => (await (await page.request.get('/api/sak/whatsapp')).json()).aangesloten, { timeout: 25_000 }).toBe(true);
+  const pid = await sineRegno(page);
+  await page.request.put('/api/sak/whatsapp', { data: { project: pid } });
+  sjablonen.sak_bericht = 'APPROVED'; sjablonen.sak_taak = 'APPROVED';
+  await page.request.post('/api/sak/whatsapp/sjablonen/vernieuwen');
+  python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgemeld = now() where afgemeld is null")`);
+
+  // Beheer → Groepen en posities: groep Schoonmakers met code, werkplek Schoonmaak.
+  const groep = 'Schoonmakers ' + randomUUID().slice(0, 4);
+  const code = String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  await page.goto(`/sak/beheer?project=${pid}&tab=indeling`);
+  const groepen = page.locator('section[aria-label="Groepen"]');
+  await groepen.getByLabel('Nieuwe groep').fill(groep);
+  await groepen.getByRole('button', { name: 'Toevoegen' }).click();
+  await groepen.getByRole('button', { name: `WhatsApp-code voor ${groep}` }).click();
+  const vorm = groepen.getByRole('form', { name: `WhatsApp-code ${groep}` });
+  await vorm.getByLabel('Groepscode').fill(code);
+  await vorm.getByLabel('Werkplek van de groep').selectOption('schoonmaak');
+  await shot(page, 'beheer-groepscode-invullen');
+  await vorm.getByRole('button', { name: 'Opslaan' }).click();
+  const rij = groepen.locator(`[data-groep="${groep}"]`);
+  await expect(rij.locator(`[data-groepscode="${code}"]`)).toContainText('nog niemand aangemeld');
+
+  // Fatima appt het SAK-nummer: "<code> Fatima de Wit". Ze krijgt een welkom.
+  const fatima = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  await webhook(page, { contacts: [{ profile: { name: 'Fatty' }, wa_id: fatima }], messages: [{
+    from: fatima, id: `wamid.${randomUUID()}`, type: 'text', text: { body: `${code} Fatima de Wit` } }] });
+  await expect.poll(() => ontvangen.filter(o => o.body.to === fatima).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const welkom = ontvangen.filter(o => o.body.to === fatima)[0].body.text.body as string;
+  expect(welkom).toContain(`Je bent aangemeld bij ${groep}`);
+  await page.reload();
+  await expect(groepen.locator(`[data-groep="${groep}"] [data-groepscode="${code}"]`)).toContainText('1 aangemeld');
+  await groepen.locator(`[data-groep="${groep}"]`).scrollIntoViewIfNeeded();
+  if (process.env.SCHERMAFDRUK_MAP) await groepen.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP}/beheer-groepscode.png` });
+
+  // Meldkamer: ze staat bij Contacten in de groep, en de taak gaat naar de hele groep.
+  const c = maakAccount('Sam Centralist', 'centralist');
+  const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
+  bewaak(mk);
+  await inloggen(mk, c, `/sak/meldkamer?project=${pid}`);
+  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
+  await paneel.getByRole('tab', { name: 'Contacten' }).click();
+  const contact = paneel.getByRole('listitem').filter({ hasText: '…' + fatima.slice(-4) });   // op nummer: eerdere tests lieten ook een Fatima achter
+  await expect(contact).toContainText(`${groep} · zelf aangemeld met code ${code}`);
+  await shot(mk, 'meldkamer-groepscode-contacten');
+  await paneel.getByRole('tab', { name: 'Taken' }).click();
+  await paneel.getByRole('button', { name: 'Taak via WhatsApp' }).click();
+  await paneel.getByLabel('Taak', { exact: true }).fill('Glas opruimen bij de bar');
+  await paneel.getByRole('button', { name: `${groep} (1)` }).click();
+  await shot(mk, 'meldkamer-groepscode-taak');
+  await paneel.getByRole('button', { name: 'Verstuur naar 1' }).click();
+  const regel = paneel.locator('div:has(> button:has-text("Glas opruimen bij de bar")) [data-taak]').filter({ hasText: 'Fatima de Wit' }).first();
+  await expect(regel).toHaveAttribute('data-status', 'Verstuurd');
+  // Ze schreef net: binnen 24 uur, dus echte knoppen. "klaar" terug zet de stand.
+  await expect.poll(() => ontvangen.filter(o => o.body.to === fatima && o.body.type === 'interactive').length, { timeout: 15_000 }).toBe(1);
+  await webhook(mk, { contacts: [{ profile: { name: 'Fatty' }, wa_id: fatima }], messages: [{
+    from: fatima, id: `wamid.${randomUUID()}`, type: 'text', text: { body: 'klaar' } }] });
+  await expect(regel).toHaveAttribute('data-status', 'Afgerond', { timeout: 15_000 });
+  await shot(mk, 'meldkamer-groepscode-afgerond');
+  expect(fouten).toEqual([]);
+});

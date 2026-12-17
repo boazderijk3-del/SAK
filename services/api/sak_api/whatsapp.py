@@ -368,6 +368,10 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
     from . import whatsapp_taken
     from .gesprek import heropen_voor_nummer
     nieuw = gs is None
+    # Een groepscode (Beheer → Groepen): naam en nummer in die groep, in het evenement van die groep.
+    aanmelding = whatsapp_taken.met_code(con, van, tekst, naam) if knop is None else None
+    if aanmelding is not None:
+        gs, nieuw = aanmelding["gesprek"], False
     if gs is None:
         # Iemand van het eigen team (contact): een gesprek in zijn evenement, niet in te delen.
         gs = whatsapp_taken.gesprek_voor_contact(con, van)
@@ -396,8 +400,13 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
     if gs["melding_id"]:
         con.execute("insert into sak.melding_log (melding_id, actie, details) values (%s, 'gesprek.in', %s)",
                     (gs["melding_id"], json.dumps({"gesprek": str(gs["id"]), "bericht": str(bid), "kanaal": "whatsapp"})))
-    # Taken (antwoordknop of "klaar"), afmelden (STOP), en de ontvangstbevestiging.
-    whatsapp_taken.na_binnen(con, gs, tekst, knop, nieuw)
+    if aanmelding is not None:
+        # Opnieuw ophalen: met de laatst_in van dit bericht, anders lijkt het 24-uursvenster dicht.
+        gs = con.execute("select * from sak.gesprek where id = %s", (gs["id"],)).fetchone()
+        whatsapp_taken.automatisch(con, gs, aanmelding["welkom"], "aangemeld")
+    else:
+        # Taken (antwoordknop of "klaar"), afmelden (STOP), en de ontvangstbevestiging.
+        whatsapp_taken.na_binnen(con, gs, tekst, knop, nieuw)
     from .gesprek import _sein
     _sein(con, gs)
 

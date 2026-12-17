@@ -262,7 +262,8 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(beheer_gebruiker)):
         posities = con.execute("select id, naam, soort from sak.positie where project_id = %s and actief"
                                " order by soort, lower(naam)", (pid,)).fetchall()
         groepen = con.execute(
-            "select gr.id, gr.naam, count(p.gebruiker_id) filter (where p.actief) as leden,"
+            "select gr.id, gr.naam, gr.whatsapp_code, gr.werkplek, count(p.gebruiker_id) filter (where p.actief) as leden,"
+            " (select count(*) from sak.whatsapp_contact c where c.groep_id = gr.id and c.afgemeld is null) as whatsapp,"
             " coalesce(array_agg(g.naam order by g.naam) filter (where p.actief and p.rol = 'Teamleider'), '{}') as teamleiders"
             " from sak.groep gr left join sak.personeel p on p.groep_id = gr.id and p.project_id = gr.project_id"
             " left join auth.gebruiker g on g.id = p.gebruiker_id"
@@ -277,7 +278,8 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(beheer_gebruiker)):
             "werkplekken": werkplekken.voor_api(),
             "personeel": _personeel(con, pid),
             "posities": [{"id": str(x["id"]), "naam": x["naam"], "soort": x["soort"]} for x in posities],
-            "groepen": [{"id": str(x["id"]), "naam": x["naam"], "leden": x["leden"], "teamleiders": x["teamleiders"]}
+            "groepen": [{"id": str(x["id"]), "naam": x["naam"], "leden": x["leden"], "teamleiders": x["teamleiders"],
+                         "whatsappCode": x["whatsapp_code"], "werkplek": x["werkplek"], "whatsapp": x["whatsapp"]}
                         for x in groepen],
             "scans": [{"tijd": s["tijd"].isoformat(), "soort": s["soort"], "naam": s["naam"]} for s in scans],
         }
@@ -562,6 +564,37 @@ def groep_toevoegen(pid: uuid.UUID, body: Groep, request: Request, g: dict = Dep
             raise HTTPException(409, {"fout": "Deze groep bestaat al."})
         con.execute("insert into sak.groep (id, project_id, naam) values (%s, %s, %s)", (uuid.uuid4(), pid, naam))
         _audit(con, g["id"], "beheer.groep", _ip(request), project=str(pid), naam=naam)
+    return overzicht(pid, g)
+
+
+class GroepCode(BaseModel):
+    code: str | None = Field(default=None, max_length=20)     # leeg of null = geen code meer
+    werkplek: str | None = Field(default=None, max_length=40)
+
+
+@router.put("/api/sak/beheer/{pid}/groepen/{grid}/whatsapp")
+def groep_code(pid: uuid.UUID, grid: uuid.UUID, body: GroepCode, request: Request, g: dict = Depends(beheer_gebruiker)):
+    """Groepscode voor WhatsApp (Boaz, 17-12-2026): wie het nummer van SAK appt met
+    deze code, komt als contact in deze groep (whatsapp_taken.met_code). De code
+    geldt voor de hele installatie (één nummer), dus hij moet uniek zijn."""
+    code = re.sub(r"[\s#]", "", body.code or "").upper() or None
+    if code is not None and not re.fullmatch(r"[0-9A-Z]{4,12}", code):
+        raise HTTPException(422, {"fout": "Een groepscode is 4 tot 12 cijfers of letters, bijvoorbeeld 0101."})
+    if body.werkplek and body.werkplek not in {w["id"] for w in werkplekken.WERKPLEKKEN} | {"organisatie", "overig"}:
+        raise HTTPException(422, {"fout": "Onbekende werkplek."})
+    with pool().connection() as con:
+        _project(con, pid)
+        if code and con.execute("select 1 from sak.groep where whatsapp_code = %s and actief and id <> %s",
+                                (code, grid)).fetchone():
+            raise HTTPException(409, {"fout": f"De code {code} is al in gebruik bij een andere groep. Kies een andere."})
+        n = con.execute("update sak.groep set whatsapp_code = %s, werkplek = %s where id = %s and project_id = %s and actief",
+                        (code, body.werkplek or None, grid, pid)).rowcount
+        if not n:
+            raise HTTPException(404, {"fout": "Deze groep bestaat niet."})
+        if body.werkplek:     # wie al in de groep zit, krijgt dezelfde werkplek
+            con.execute("update sak.whatsapp_contact set groep = %s where groep_id = %s", (body.werkplek, grid))
+        _audit(con, g["id"], "beheer.groep_code", _ip(request), project=str(pid), groep=str(grid),
+               code=bool(code), werkplek=body.werkplek)
     return overzicht(pid, g)
 
 

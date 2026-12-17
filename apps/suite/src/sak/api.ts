@@ -125,7 +125,11 @@ export type Standaardtaak = {
 };
 export type StandaardInvoer = { titel: string; locatie: string; tekst: string; prioriteit: Prio; elkeMin: number | null; van: string | null; tot: string | null };
 export type Positie = { id: string; naam: string; soort: 'Post' | 'Ruimte' };
-export type Groep = { id: string; naam: string; leden: number; teamleiders: string[] };
+export type Groep = {
+  id: string; naam: string; leden: number; teamleiders: string[];
+  /** Groepscode voor WhatsApp: wie het SAK-nummer appt met deze code, komt in deze groep. */
+  whatsappCode?: string | null; werkplek?: string | null; whatsapp?: number;
+};
 export type Beheer = {
   project: { id: string; naam: string; opdrachtgever: string };
   /** hoofd beveiliging: indelen en intrekken; service: alleen in-/uitchecken (veld.py). */
@@ -260,6 +264,8 @@ export const beheer = {
   roepnamenVoorstellen: (pid: string) => vraag<{ gezet: number; personeel: BeheerPersoon[] }>(`${B(pid)}/roepnamen/voorstellen`, post()),
   groep: (pid: string, naam: string) => vraag<Beheer>(`${B(pid)}/groepen`, post({ naam })),
   groepWeg: (pid: string, id: string) => vraag<Beheer>(`${B(pid)}/groepen/${id}`, { method: 'DELETE' }),
+  groepCode: (pid: string, id: string, code: string | null, werkplek: string | null) =>
+    vraag<Beheer>(`${B(pid)}/groepen/${id}/whatsapp`, { method: 'PUT', body: JSON.stringify({ code, werkplek }) }),
   intrekken: (pid: string, gid: string, reden: string) =>
     vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/intrekken`, post({ reden })),
   herstellen: (pid: string, gid: string) => vraag<{ personeel: BeheerPersoon[] }>(`${B(pid)}/personeel/${gid}/herstellen`, post()),
@@ -419,8 +425,12 @@ export type WhatsappTaak = {
 };
 export type WhatsappContact = {
   id: string; naam: string; telefoon: string | null; groep: string; groepNaam: string; account: boolean;
-  toestemming: { tijd: string; door: string; hoe: 'app' | 'meldkamer' }; afgemeld: string | null; open: number;
+  /** "team:<id>" als hij in een groep uit Beheer zit (bijv. via de groepscode). */
+  team?: string | null;
+  toestemming: { tijd: string; door: string; hoe: 'app' | 'meldkamer' | 'code'; code?: string; groep?: string }; afgemeld: string | null; open: number;
 };
+/** Zit dit contact in deze groep? Een werkplek ("schoonmaak") of een groep uit Beheer ("team:<id>"). */
+export const inGroep = (c: WhatsappContact, g: string) => g.startsWith('team:') ? c.team === g : c.groep === g;
 export type WhatsappSjablonen = {
   aanbieder: 'meta' | 'twilio'; kan: boolean; waba: boolean; eigen: string | null;
   sjablonen: { naam: string; uitleg: string; tekst: string; knoppen: string[]; status: string | null; reden: string | null; gecontroleerd: string | null }[];

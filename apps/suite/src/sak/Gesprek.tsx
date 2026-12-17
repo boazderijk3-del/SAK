@@ -7,7 +7,7 @@
 // - GesprekkenPaneel: rechts in de meldkamer. Wat binnenkwam en nog geen
 //   melding is (WhatsApp), met indelen: melding, informatie, of los bericht.
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ApiFout, gesprekApi, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit, type WhatsappTaakSoort, type AiVoorstel, type GesprekSoort } from './api';
+import { ApiFout, gesprekApi, inGroep, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit, type WhatsappTaakSoort, type AiVoorstel, type GesprekSoort } from './api';
 import { uuid7 } from './uuid7';
 
 const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
@@ -579,8 +579,8 @@ export function TaakFormulier({ project, melding, meldingen, klaar, annuleer }: 
     gesprekApi.contacten(project).then(x => setD({ contacten: x.contacten.filter(c => !c.afgemeld), groepen: x.groepen, aangesloten: x.whatsapp.aangesloten }))
       .catch((e: ApiFout) => setFout(e.message));
   }, [project]);
-  const perGroep = (g: string) => (d?.contacten ?? []).filter(c => c.groep === g).length;
-  const aantal = new Set([...(d?.contacten ?? []).filter(c => groepen.includes(c.groep) || wie.includes(c.id)).map(c => c.id)]).size;
+  const perGroep = (g: string) => (d?.contacten ?? []).filter(c => inGroep(c, g)).length;
+  const aantal = new Set([...(d?.contacten ?? []).filter(c => groepen.some(g => inGroep(c, g)) || wie.includes(c.id)).map(c => c.id)]).size;
   const wissel = (l: string[], x: string) => l.includes(x) ? l.filter(y => y !== x) : [...l, x];
   async function stuur() {
     setBezig(true);
@@ -622,8 +622,8 @@ export function TaakFormulier({ project, melding, meldingen, klaar, annuleer }: 
         <span style={label}>Of personen</span>
         <div role="group" aria-label="Personen" style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 150, overflowY: 'auto' }}>
           {d.contacten.map(c => (
-            <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: groepen.includes(c.groep) ? '#5b646d' : '#e6e9ec' }}>
-              <input type="checkbox" checked={wie.includes(c.id) || groepen.includes(c.groep)} disabled={groepen.includes(c.groep)} onChange={() => setWie(wissel(wie, c.id))} />
+            <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: groepen.some(g => inGroep(c, g)) ? '#5b646d' : '#e6e9ec' }}>
+              <input type="checkbox" checked={wie.includes(c.id) || groepen.some(g => inGroep(c, g))} disabled={groepen.some(g => inGroep(c, g))} onChange={() => setWie(wissel(wie, c.id))} />
               {c.naam} <span style={{ color: '#8a949e', fontSize: 12 }}>· {c.groepNaam}{c.open ? ` · ${c.open} open` : ''}</span>
             </label>
           ))}
@@ -657,8 +657,8 @@ function InformatieFormulier({ project }: { project: string }) {
     gesprekApi.contacten(project).then(x => setD({ contacten: x.contacten.filter(c => !c.afgemeld), groepen: x.groepen, aangesloten: x.whatsapp.aangesloten }))
       .catch((e: ApiFout) => setFout(e.message));
   }, [project]);
-  const perGroep = (g: string) => (d?.contacten ?? []).filter(c => c.groep === g).length;
-  const aantal = new Set((d?.contacten ?? []).filter(c => groepen.includes(c.groep) || wie.includes(c.id)).map(c => c.id)).size;
+  const perGroep = (g: string) => (d?.contacten ?? []).filter(c => inGroep(c, g)).length;
+  const aantal = new Set((d?.contacten ?? []).filter(c => groepen.some(g => inGroep(c, g)) || wie.includes(c.id)).map(c => c.id)).size;
   const wissel = (l: string[], x: string) => l.includes(x) ? l.filter(y => y !== x) : [...l, x];
   async function stuur() {
     setBezig(true);
@@ -687,8 +687,8 @@ function InformatieFormulier({ project }: { project: string }) {
         <span style={label}>Of personen</span>
         <div role="group" aria-label="Personen" style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 150, overflowY: 'auto' }}>
           {d.contacten.map(c => (
-            <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: groepen.includes(c.groep) ? '#5b646d' : '#e6e9ec' }}>
-              <input type="checkbox" checked={wie.includes(c.id) || groepen.includes(c.groep)} disabled={groepen.includes(c.groep)} onChange={() => setWie(wissel(wie, c.id))} />
+            <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: groepen.some(g => inGroep(c, g)) ? '#5b646d' : '#e6e9ec' }}>
+              <input type="checkbox" checked={wie.includes(c.id) || groepen.some(g => inGroep(c, g))} disabled={groepen.some(g => inGroep(c, g))} onChange={() => setWie(wissel(wie, c.id))} />
               {c.naam} <span style={{ color: '#8a949e', fontSize: 12 }}>· {c.groepNaam}</span>
             </label>
           ))}
@@ -769,7 +769,10 @@ function ContactenPaneel({ project }: { project: string }) {
           <input aria-label="06-nummer contact" value={n.telefoon} onChange={e => setN({ ...n, telefoon: e.target.value })} placeholder="06 12345678" inputMode="tel" style={{ ...veld, flex: 1 }} />
         </div>
         <select aria-label="Groep contact" value={n.groep} onChange={e => setN({ ...n, groep: e.target.value })} style={veld}>
-          {(d?.groepen ?? []).map(g => <option key={g.id} value={g.id}>{g.naam}</option>)}
+          {(d?.groepen ?? []).filter(g => !g.id.startsWith('team:')).map(g => <option key={g.id} value={g.id}>{g.naam}</option>)}
+          {(d?.groepen ?? []).some(g => g.id.startsWith('team:')) && <optgroup label="Groepen uit Beheer">
+            {(d?.groepen ?? []).filter(g => g.id.startsWith('team:')).map(g => <option key={g.id} value={g.id}>{g.naam}</option>)}
+          </optgroup>}
         </select>
         <label style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 12, color: '#c3cad1', lineHeight: 1.4 }}>
           <input type="checkbox" checked={n.toestemming} onChange={e => setN({ ...n, toestemming: e.target.checked })} />
@@ -780,6 +783,9 @@ function ContactenPaneel({ project }: { project: string }) {
       </form>
       {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>{fout}</div>}
       {d && d.contacten.length === 0 && <div style={{ fontSize: 13, color: '#8a949e' }}>Nog geen contacten in dit evenement. Medewerkers kunnen WhatsApp ook zelf aanzetten in hun app.</div>}
+      <div style={{ fontSize: 12, color: '#8a949e', lineHeight: 1.4 }}>
+        Een heel team in één keer? Geef de groep een WhatsApp-code in Beheer → Groepen en posities. Wie het SAK-nummer appt met die code, staat hier vanzelf, in die groep.
+      </div>
       <div role="list" aria-label="Contacten" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         {d?.contacten.map(c => (
           <div role="listitem" key={c.id} data-contact={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '5px 6px', border: '1px solid #232a31', opacity: c.afgemeld ? 0.5 : 1 }}>
@@ -787,7 +793,7 @@ function ContactenPaneel({ project }: { project: string }) {
             <span style={{ flex: 1, minWidth: 0 }}>
               {c.naam} <span style={{ color: '#8a949e', fontSize: 12 }}>{c.telefoon}</span>
               <span style={{ display: 'block', fontSize: 11, color: '#8a949e' }}>
-                {c.groepNaam} · {c.afgemeld ? 'afgemeld' : c.toestemming.hoe === 'app' ? 'zelf aangezet in de app' : `toestemming via ${c.toestemming.door}`}{c.open ? ` · ${c.open} open` : ''}
+                {c.groepNaam} · {c.afgemeld ? 'afgemeld' : c.toestemming.hoe === 'app' ? 'zelf aangezet in de app' : c.toestemming.hoe === 'code' ? `zelf aangemeld met code ${c.toestemming.code ?? ''}` : `toestemming via ${c.toestemming.door}`}{c.open ? ` · ${c.open} open` : ''}
               </span>
             </span>
             {!c.afgemeld && <button onClick={() => void doe(() => gesprekApi.contactAfmelden(c.id))} disabled={bezig} style={klein} aria-label={`${c.naam} afmelden`}>Afmelden</button>}
