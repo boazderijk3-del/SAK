@@ -85,7 +85,7 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
 
   // Bericht aan alle schoonmaak: Kim krijgt het, Jan en Piet niet.
   await page.getByRole('button', { name: 'Berichten' }).click();
-  const paneel = page.getByRole('region', { name: 'Berichten' });
+  const paneel = page.getByRole('region', { name: 'Berichten', exact: true });
   await paneel.getByLabel('Aan').selectOption({ label: 'Schoonmaak · 1' });
   await paneel.getByLabel('Bericht', { exact: true }).fill(`Toiletten boven extra rondje ${kenmerk}`);
   await paneel.getByRole('button', { name: 'Verstuur' }).click();

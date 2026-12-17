@@ -83,7 +83,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Hoof
 
   // ---- berichten
   await page.getByRole('button', { name: 'Berichten' }).click();
-  const paneel = page.getByRole('region', { name: 'Berichten' });
+  const paneel = page.getByRole('region', { name: 'Berichten', exact: true });
   await paneel.getByRole('button', { name: 'P1' }).click();
   await paneel.getByLabel('Bericht', { exact: true }).fill(`Alle eenheden naar de foyer ${k}`);
   await paneel.getByRole('button', { name: 'Verstuur' }).click();
