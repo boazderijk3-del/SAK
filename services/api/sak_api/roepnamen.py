@@ -102,7 +102,9 @@ def toewijzen(pid: uuid.UUID, gid: uuid.UUID, body: Roepnaam, request: Request, 
             raise HTTPException(422, {"fout": f"\"{nieuw}\" is gereserveerd voor het hele kanaal, niet voor één persoon."})
     with pool().connection() as con:
         _niet_meldkamer(con, g, gid)
-        r = con.execute("select roepnaam, actief from sak.personeel where project_id = %s and gebruiker_id = %s for update",
+        r = con.execute("select p.roepnaam, p.actief or (g.klaargezet is not null and g.ingetrokken is null) as actief"
+                        " from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
+                        " where p.project_id = %s and p.gebruiker_id = %s for update of p",
                         (pid, gid)).fetchone()
         if r is None:
             raise HTTPException(404, {"fout": "Deze persoon staat niet in dit project."})
@@ -129,7 +131,8 @@ def voorstellen(pid: uuid.UUID, request: Request, g: dict = Depends(sak_gebruike
             "select p.gebruiker_id, p.rol, pos.naam as post, pos.soort, g.rollen->>'sak' as sakrol"
             " from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
             " left join sak.positie pos on pos.id = p.positie_id and pos.actief"
-            " where p.project_id = %s and p.actief and g.ingetrokken is null and p.rol is not null and p.roepnaam is null"
+            " where p.project_id = %s and (p.actief or g.klaargezet is not null) and g.ingetrokken is null"
+            " and p.rol is not null and p.roepnaam is null"
             " order by p.rol in ('Hoofd beveiliging', 'Teamleider') desc, p.aangemeld, g.naam for update of p", (pid,)).fetchall()
         bezet = set(_bezet(con, pid))
         gezet = {}
