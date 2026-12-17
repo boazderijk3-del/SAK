@@ -11,10 +11,10 @@
 //               vak. Licht en zonder knoppen op papier, net als het rapport.
 //
 // Geen namen van melders, geen telefoonnummers (de API schoont), geen score.
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { Vingerafdruk, type VA } from './Vingerafdruk';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, ApiFout, type Categorie } from './api';
+import { api, ApiFout, useStroom, type Categorie, type Opdrachtgever } from './api';
 import { Leeg, Sectie, Tabel, t } from './Rapport';
 import { uuid7 } from './uuid7';
 import { KANALEN } from './Registreren';
@@ -368,179 +368,223 @@ function UitdraaiPagina({ id }: { id: string }) {
 
 
 // ---------------------------------------------------------------- de lijst
+// Boaz 17-12-2026: "meer in de stijl van de andere meldingen". Dus de donkere meldkamer
+// (zelfde opbouw als Gevonden voorwerpen) en het meldvak zoals "+ Melding" in de meldkamer
+// (Registreren): soort, binnengekomen via, plek, toelichting, en dan "Melding openen" of
+// "Alleen registreren · al afgehandeld". Het rapport en de uitdraai blijven licht: dat is papier.
+
+const D = { bg: '#0a0c0e', paneel: '#0d1013', lijn: '#232a31', rand: '#2c343c', tekst: '#e6e9ec', zacht: '#c3cad1', grijs: '#8a949e',
+  goud: '#f2b33d', groen: '#4fd18b', rood: '#ff5f57' };
+const dms = (n: string, s: number, st: CSSProperties = {}) =>
+  <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
+const dInvoer: CSSProperties = { background: D.bg, border: `1px solid ${D.rand}`, color: D.tekst, padding: '7px 8px', fontSize: 14, minWidth: 0, fontFamily: 'inherit', width: '100%', boxSizing: 'border-box' };
+const dKnop = (sterk = false, kleur = D.goud): CSSProperties => ({
+  border: sterk ? 0 : `1px solid ${D.rand}`, background: sterk ? kleur : 'transparent', color: sterk ? D.bg : D.zacht,
+  padding: '6px 10px', cursor: 'pointer', fontSize: 13, fontWeight: sterk ? 700 : 400, whiteSpace: 'nowrap', textDecoration: 'none',
+  display: 'inline-flex', alignItems: 'center', gap: 6 });
+const dPaneel: CSSProperties = { border: `1px solid ${D.lijn}`, background: D.paneel, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
+const kleurVan = (s: Situatie) => OPEN.includes(s.status) ? D.goud : s.status === 'Opgelost' ? D.groen : D.grijs;
 
 /** De lijst onveilige situaties: bekijken, inzien, melden. De uitdraai voor de organisatie
  *  is een aparte stap (knop rechtsboven, en via het rapport). */
-function Lijst({ pid }: { pid: string | null }) {
+function Lijst({ pid: gevraagd }: { pid: string | null }) {
+  const [, setZoek] = useSearchParams();
+  const [ogs, setOgs] = useState<Opdrachtgever[] | null>(null);
   const [o, setO] = useState<Overzicht | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('open');
   const [open, setOpen] = useState<string | null>(null);
-  const [melden, setMelden] = useState<{ categorie: Categorie; plekken: string[] } | null>(null);
-  const [m, setM] = useState({ locatie: '', tekst: '', kanaal: 'portofoon', afgehandeld: false });
+  const [soorten, setSoorten] = useState<{ categorieen: Categorie[]; plekken: string[] } | null>(null);
+  const [m, setM] = useState({ categorie: '', locatie: '', tekst: '', kanaal: 'portofoon' });
+  const [id, setId] = useState(uuid7);   // één id per melding: dubbel klikken geeft geen twee
   const [bezig, setBezig] = useState(false);
   const [meldFout, setMeldFout] = useState<string | null>(null);
   const [gemeld, setGemeld] = useState<string | null>(null);
 
-  const laad = () => {
-    if (!pid) { setFout('Kies eerst een evenement in de meldkamer.'); return; }
+  const projecten = useMemo(() => ogs?.flatMap(x => x.projecten.map(p => ({ ...p, og: x.naam }))) ?? [], [ogs]);
+  const pid = gevraagd ?? projecten[0]?.id ?? null;
+  useEffect(() => { api.projecten().then(setOgs).catch(() => setOgs([])); document.title = 'SAK · Onveilige situaties'; }, []);
+
+  const laad = useCallback(() => {
+    if (!pid) return;
     vraag<Overzicht>(`/api/sak/onveilig/${pid}`).then(d => { setO(d); setFout(null); })
       .catch((e: ApiFout | Error) => setFout(e instanceof ApiFout ? e.message : 'Geen verbinding met de server.'));
-  };
-  useEffect(laad, [pid]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { document.title = 'Onveilige situaties · SAK'; }, []);
+  }, [pid]);
+  useEffect(laad, [laad]);
+  const verbonden = useStroom(laad);
 
-  async function begin() {
-    setGemeld(null); setMeldFout(null);
-    try {
-      const d = await api.dashboard(pid!);
-      const c = d.categorieen.find(x => x.type === 'Onveilige situatie');
-      if (!c) { setMeldFout('Deze opdrachtgever heeft geen soort voor onveilige situaties.'); return; }
-      setMelden({ categorie: c, plekken: d.plekken });
-      setM({ locatie: '', tekst: '', kanaal: 'portofoon', afgehandeld: false });
-    } catch (e) { setMeldFout((e as ApiFout).message); }
-  }
-  async function verstuur(e: FormEvent) {
-    e.preventDefault();
-    if (!melden || !pid) return;
+  // De soorten voor onveilige situaties van deze opdrachtgever. Heeft hij er geen eigen,
+  // dan geeft de API de vaste "Onveilige situatie" (soorten.registreerbaar).
+  useEffect(() => {
+    if (!pid) return;
+    setSoorten(null);
+    api.dashboard(pid).then(d => {
+      const c = d.categorieen.filter(x => x.type === 'Onveilige situatie');
+      setSoorten({ categorieen: c, plekken: d.plekken });
+      setM(x => ({ ...x, categorie: c.length === 1 ? c[0].sleutel : '' }));
+    }).catch((e: ApiFout) => setMeldFout(e.message));
+  }, [pid]);
+
+  async function verstuur(afgehandeld: boolean) {
+    if (!pid) return;
+    if (!m.categorie) { setMeldFout('Kies eerst wat voor onveilige situatie.'); return; }
+    if (!m.locatie.trim()) { setMeldFout('Waar is het? Vul de plek in.'); return; }
+    if (!m.tekst.trim()) { setMeldFout('Wat is er onveilig? Schrijf het kort op.'); return; }
     setBezig(true); setMeldFout(null);
     try {
-      await api.registreer({ id: uuid7(), project: pid, categorie: melden.categorie.sleutel, locatie: m.locatie.trim(),
-        tekst: m.tekst.trim(), kanaal: m.kanaal, afgehandeld: m.afgehandeld });
-      setGemeld(`Gemeld: ${m.locatie.trim()}. Hij staat ook in de meldkamer.`);
-      setMelden(null);
-      if (m.afgehandeld) setFilter('alles');
+      await api.registreer({ id, project: pid, categorie: m.categorie, locatie: m.locatie.trim(), tekst: m.tekst.trim(), kanaal: m.kanaal, afgehandeld });
+      setGemeld(afgehandeld ? `Vastgelegd als al afgehandeld: ${m.locatie.trim()}.` : `Gemeld: ${m.locatie.trim()}. De melding staat open in de meldkamer.`);
+      setM(x => ({ ...x, locatie: '', tekst: '' }));
+      setId(uuid7());
+      if (afgehandeld) setFilter('alles');
       laad();
     } catch (x) { setMeldFout((x as ApiFout).message); }
     finally { setBezig(false); }
   }
 
-  if (!o) return (
-    <div role={fout ? 'alert' : 'status'} style={{ padding: 24, fontFamily: 'Barlow, sans-serif', color: fout ? '#c0362c' : '#5b646d' }}>
-      {fout ?? 'Onveilige situaties ophalen…'}
-    </div>
-  );
-  // Nieuwste bovenaan: dit is een lijst om te bekijken, geen verslag.
-  const zichtbaar = [...o.situaties].reverse().filter(FILTERS.find(([k]) => k === filter)![2]);
-  const plekken = Object.entries(o.situaties.reduce<Record<string, number>>((a, s) => {
+  const zichtbaar = o ? [...o.situaties].reverse().filter(FILTERS.find(([k]) => k === filter)![2]) : [];
+  const plekken = o ? Object.entries(o.situaties.reduce<Record<string, number>>((a, s) => {
     const p = s.locatie.trim(); if (p) a[p] = (a[p] ?? 0) + 1 + (s.vakerGemeld ?? 0); return a;
-  }, {})).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
-  const kan = !bezig && m.locatie.trim().length > 0 && m.tekst.trim().length > 0;
+  }, {})).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]) : [];
+  const klaar = !!m.categorie && !!m.locatie.trim() && !!m.tekst.trim();
 
   return (
-    <div style={pagina}>
-      <div style={balk}>
-        <Link to={`/sak/meldkamer?project=${o.project.id}`} style={{ color: '#1b2430', fontSize: 14 }}>← Meldkamer</Link>
-        <span style={{ flex: 1 }} />
-        <Link to={`/sak/rapport?project=${o.project.id}`} style={{ color: '#1b2430', fontSize: 14 }}>Rapport</Link>
-      </div>
-      <main style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 24px 60px' }}>
-        <div style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: '#5b646d' }}>Onveilige situaties</div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 260 }}>
-            <h1 style={{ margin: '4px 0 6px', font: "700 38px/1 'Barlow Condensed',sans-serif", textTransform: 'uppercase' }}>{o.project.naam}</h1>
-            <div style={{ fontSize: 15 }}>{o.project.opdrachtgever}</div>
-          </div>
-          {!melden && <button type="button" onClick={begin} style={knop(true)}>+ Onveilige situatie melden</button>}
-          <Link to={`/sak/onveilig?project=${o.project.id}&overdragen=1`} style={knop()}>Rapport maken en overdragen</Link>
-        </div>
-        <div style={{ fontSize: 13, color: '#5b646d', marginTop: 8, maxWidth: 760, lineHeight: 1.45 }}>
-          Alles wat als onveilige situatie binnenkwam: via de meldpagina, WhatsApp, de app van het personeel, of hier en in de meldkamer
-          geregistreerd. Klik op een situatie om hem in te zien.
-        </div>
-        {gemeld && <div role="status" style={{ marginTop: 10, fontSize: 14, color: GROEN, fontWeight: 600 }}>{gemeld}</div>}
-        {meldFout && !melden && <div role="alert" style={{ marginTop: 10, fontSize: 14, color: '#c0362c' }}>{meldFout}</div>}
-
-        {melden && (
-          <form aria-label="Onveilige situatie melden" onSubmit={verstuur}
-            style={{ marginTop: 16, border: `1px solid ${GOUD}`, background: '#fbf6ea', padding: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-            <div style={{ gridColumn: '1 / -1', font: "700 16px 'Barlow Condensed',sans-serif", letterSpacing: '.08em', textTransform: 'uppercase' }}>Onveilige situatie melden</div>
-            <label style={label}>Waar
-              <input aria-label="Waar" list="onveilig-plekken" value={m.locatie} maxLength={200} onChange={e => setM({ ...m, locatie: e.target.value })}
-                placeholder="Bijv. trap naar de kelder" style={veld} />
-              <datalist id="onveilig-plekken">{melden.plekken.map(p => <option key={p} value={p} />)}</datalist>
-            </label>
-            <label style={label}>Hoe kwam het binnen
-              <select aria-label="Hoe kwam het binnen" value={m.kanaal} onChange={e => setM({ ...m, kanaal: e.target.value })} style={veld}>
-                {KANALEN.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
-              </select>
-            </label>
-            <label style={{ ...label, gridColumn: '1 / -1' }}>Wat is er onveilig
-              <textarea aria-label="Wat is er onveilig" value={m.tekst} maxLength={2000} rows={3} onChange={e => setM({ ...m, tekst: e.target.value })}
-                placeholder="Bijv. nooduitgang geblokkeerd door kratten, glas op de trap" style={{ ...veld, resize: 'vertical' }} />
-            </label>
-            <label style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
-              <input type="checkbox" checked={m.afgehandeld} onChange={e => setM({ ...m, afgehandeld: e.target.checked })} />
-              Al opgelost ter plekke (alleen vastleggen)
-            </label>
-            <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="submit" disabled={!kan} style={{ ...knop(true), opacity: kan ? 1 : 0.45, cursor: kan ? 'pointer' : 'default' }}>Melden</button>
-              <button type="button" onClick={() => setMelden(null)} style={knop()}>Annuleer</button>
-              {!kan && !bezig && <span style={{ fontSize: 13, color: GOUD }}>Vul in waar het is en wat er onveilig is.</span>}
-              {meldFout && <span role="alert" style={{ fontSize: 13, color: '#c0362c' }}>{meldFout}</span>}
-            </div>
-          </form>
+    <div style={{ minHeight: '100vh', background: D.bg, color: D.tekst, fontFamily: 'Barlow, sans-serif', display: 'flex', flexDirection: 'column' }}>
+      <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', minHeight: 52, padding: '8px 14px', borderBottom: `1px solid ${D.lijn}`, background: D.paneel }}>
+        <a href="/" title="Wissel van programma" style={{ display: 'flex', alignItems: 'baseline', gap: 8, color: 'inherit', textDecoration: 'none' }}>
+          <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: D.goud, letterSpacing: '.06em' }}>SAK</span>
+          <span style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: D.grijs }}>Onveilige situaties</span>
+        </a>
+        {projecten.length > 0 && (
+          <select aria-label="Evenement" value={pid ?? ''} onChange={e => setZoek({ project: e.target.value }, { replace: true })} style={{ ...dInvoer, width: 'auto', maxWidth: 300, fontSize: 13 }}>
+            {projecten.map(p => <option key={p.id} value={p.id}>{p.og} · {p.naam}</option>)}
+          </select>
         )}
+        <span style={{ fontSize: 12, color: verbonden ? D.groen : D.rood }}>{verbonden ? '● Live' : '● Verbinding kwijt'}</span>
+        <div style={{ flex: 1 }} />
+        {pid && <Link to={`/sak/onveilig?project=${pid}&overdragen=1`} style={dKnop()}>{dms('print', 17)}Rapport maken en overdragen</Link>}
+        <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={dKnop()}>{dms('notifications', 17)}Meldkamer</Link>
+      </header>
+      {fout && <div role="alert" style={{ padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: `1px solid ${D.rood}`, fontSize: 13 }}>{fout}{o ? ' Wat je ziet kan verouderd zijn.' : ''}</div>}
 
-        <div role="group" aria-label="Welke situaties" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '18px 0 12px' }}>
-          {FILTERS.map(([k, naam, f]) => {
-            const n = o.situaties.filter(f).length;
-            const aan = filter === k;
-            return (
-              <button key={k} type="button" aria-pressed={aan} onClick={() => setFilter(k)} data-filter={k}
-                style={{ border: `1px solid ${aan ? '#1b2430' : '#9aa4ae'}`, background: aan ? '#1b2430' : '#fff', color: aan ? '#fff' : '#1b2430',
-                  padding: '6px 12px', cursor: 'pointer', fontSize: 14, display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                {naam}<span style={{ font: "700 14px 'JetBrains Mono',monospace", color: aan ? '#fff' : k !== 'alles' && n > 0 ? GOUD : '#5b646d' }}>{n}</span>
-              </button>
-            );
-          })}
-        </div>
-        {plekken.length > 0 && (
-          <div style={{ fontSize: 13, marginBottom: 12, borderLeft: `3px solid ${GOUD}`, padding: '4px 10px', background: '#fbf6ea' }}>
-            <b>Komt vaker terug:</b> {plekken.map(([p, n]) => `${p} (${n}×)`).join(' · ')}
-          </div>
-        )}
-        {o.situaties.length === 0 ? <Leeg tekst="Nog geen onveilige situaties gemeld bij deze opdracht." />
-        : zichtbaar.length === 0 ? <Leeg tekst={filter === 'open' ? 'Niets open: alles is opgelost of afgewezen.' : 'Alles is overgedragen aan de organisatie.'} />
-        : (
-          <div role="list" aria-label="Onveilige situaties" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {zichtbaar.map(s => {
-              const isOpen = OPEN.includes(s.status);
-              const uit = open === s.id;
+      <main style={{ padding: 16, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(300px,1fr)', gap: 16, alignItems: 'start' }}>
+        <section aria-label="Lijst" style={dPaneel}>
+          <div role="group" aria-label="Welke situaties" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {FILTERS.map(([k, naam, f]) => {
+              const n = o?.situaties.filter(f).length;
+              const aan = filter === k;
               return (
-                <div role="listitem" key={s.id} data-situatie={s.nummer}
-                  style={{ border: '1px solid #d5dbe2', borderLeft: `4px solid ${isOpen ? GOUD : s.status === 'Opgelost' ? GROEN : '#9aa4ae'}`, background: '#fff' }}>
-                  <button type="button" aria-expanded={uit} onClick={() => setOpen(uit ? null : s.id)}
-                    style={{ width: '100%', display: 'grid', gridTemplateColumns: '76px 110px minmax(120px, 1fr) minmax(160px, 2fr) 150px', gap: 10, alignItems: 'start',
-                      textAlign: 'left', padding: '10px 12px', border: 0, background: 'transparent', cursor: 'pointer', color: '#1b2430', fontSize: 14, fontFamily: 'inherit' }}>
-                    <span style={{ font: "600 13px 'JetBrains Mono',monospace" }}>{s.nummer}</span>
-                    <span style={{ fontSize: 13, color: '#5b646d' }}>{t(s.tijd)}</span>
-                    <span style={{ fontWeight: 600 }}>{s.locatie || '–'}{s.dezePlek && s.dezePlek.totaal > 1 && <span style={{ display: 'block', color: GOUD, fontSize: 12, fontWeight: 400 }}>{herhaling(s.dezePlek)}</span>}</span>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: uit ? 'normal' : 'nowrap' }}>{s.omschrijving || '–'}</span>
-                    <span data-status style={{ fontWeight: 700, color: isOpen ? GOUD : s.status === 'Opgelost' ? GROEN : '#5b646d' }}>
-                      {isOpen ? (s.status === 'Nieuw' ? 'Open, nog niet opgepakt' : 'Open') : s.status}
-                    </span>
-                  </button>
-                  {uit && (
-                    <div aria-label={`Details ${s.nummer}`} role="region" style={{ padding: '4px 12px 12px 98px', display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 14px', fontSize: 14 }}>
-                      <span style={{ color: '#5b646d' }}>Wat</span><span>{s.omschrijving || '–'}</span>
-                      <span style={{ color: '#5b646d' }}>Binnengekomen via</span><span>{s.gezienDoor}</span>
-                      {!!s.vakerGemeld && <><span style={{ color: '#5b646d' }}>Vaker gemeld</span><span>Nog {s.vakerGemeld}× door een ander gemeld</span></>}
-                      <span style={{ color: '#5b646d' }}>Status</span><span>{s.status}{s.gedaan ? ` · ${s.gedaan}` : ''}</span>
-                      <span style={{ color: '#5b646d' }}>Organisatie</span>
-                      <span>{s.overgedragen.length
-                        ? s.overgedragen.map((x, i) => <div key={i}>Overgedragen aan {x.aan} · {t(x.tijd)}</div>)
-                        : <span style={{ color: GOUD, fontWeight: 700 }}>Nog niet overgedragen</span>}</span>
-                      <span />
-                      <span><Link to={`/sak/meldkamer?project=${o.project.id}&filter=alle&m=${s.id}`} style={{ color: '#1b2430', fontWeight: 600 }}>
-                        Openen in de meldkamer (foto's, notities, logboek) →</Link></span>
-                    </div>
-                  )}
-                </div>
+                <button key={k} type="button" aria-pressed={aan} onClick={() => setFilter(k)} data-filter={k}
+                  style={{ ...dKnop(), borderColor: aan ? D.goud : D.rand, color: aan ? D.goud : D.zacht }}>
+                  {naam}{n !== undefined && <span style={{ font: "700 13px 'JetBrains Mono',monospace" }}>{n}</span>}
+                </button>
               );
             })}
           </div>
-        )}
+          {plekken.length > 0 && (
+            <div style={{ fontSize: 13, borderLeft: `3px solid ${D.goud}`, padding: '4px 10px', background: 'rgba(242,179,61,.08)' }}>
+              <b>Komt vaker terug:</b> {plekken.map(([p, n]) => `${p} (${n}×)`).join(' · ')}
+            </div>
+          )}
+          {!o ? <div role={fout ? undefined : 'status'} style={{ color: D.grijs, fontSize: 13 }}>{fout ? 'Lijst niet opgehaald.' : pid ? 'Onveilige situaties ophalen…' : ogs ? 'Geen evenement om te tonen.' : 'Laden…'}</div>
+          : o.situaties.length === 0 ? <div style={{ color: D.grijs, fontSize: 13 }}>Nog geen onveilige situaties gemeld bij dit evenement.</div>
+          : zichtbaar.length === 0 ? <div style={{ color: D.grijs, fontSize: 13 }}>{filter === 'open' ? 'Niets open: alles is opgelost of afgewezen.' : 'Alles is overgedragen aan de organisatie.'}</div>
+          : (
+            <div role="list" aria-label="Onveilige situaties" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {zichtbaar.map(s => {
+                const isOpen = OPEN.includes(s.status);
+                const uit = open === s.id;
+                return (
+                  <div role="listitem" key={s.id} data-situatie={s.nummer}
+                    style={{ border: `1px solid ${D.lijn}`, borderLeft: `3px solid ${kleurVan(s)}`, background: '#12161a' }}>
+                    <button type="button" aria-expanded={uit} onClick={() => setOpen(uit ? null : s.id)}
+                      style={{ width: '100%', display: 'flex', gap: 10, alignItems: 'flex-start', textAlign: 'left', padding: '9px 11px', border: 0,
+                        background: 'transparent', cursor: 'pointer', color: D.tekst, fontSize: 14, fontFamily: 'inherit' }}>
+                      {dms('warning', 18, { color: isOpen ? D.goud : D.grijs, marginTop: 1 })}
+                      <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <span style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                          <span style={{ font: "600 13px 'JetBrains Mono',monospace", color: D.goud }}>{s.nummer}</span>
+                          <b>{s.locatie || 'Plek onbekend'}</b>
+                          <span style={{ color: D.grijs, fontSize: 13 }}>{t(s.tijd)}</span>
+                        </span>
+                        <span style={{ color: D.zacht, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: uit ? 'normal' : 'nowrap' }}>{s.omschrijving || '–'}</span>
+                        {s.dezePlek && s.dezePlek.totaal > 1 && <span style={{ color: D.goud, fontSize: 12 }}>{herhaling(s.dezePlek)}</span>}
+                      </span>
+                      <span data-status style={{ fontWeight: 700, fontSize: 13, color: kleurVan(s), whiteSpace: 'nowrap' }}>
+                        {isOpen ? (s.status === 'Nieuw' ? 'Open, nog niet opgepakt' : 'Open') : s.status}
+                      </span>
+                    </button>
+                    {uit && (
+                      <div aria-label={`Details ${s.nummer}`} role="region" style={{ padding: '2px 11px 11px 39px', display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 14px', fontSize: 13 }}>
+                        <span style={{ color: D.grijs }}>Wat</span><span>{s.omschrijving || '–'}</span>
+                        <span style={{ color: D.grijs }}>Binnengekomen via</span><span>{s.gezienDoor}</span>
+                        {!!s.vakerGemeld && <><span style={{ color: D.grijs }}>Vaker gemeld</span><span>Nog {s.vakerGemeld}× door een ander gemeld</span></>}
+                        <span style={{ color: D.grijs }}>Status</span><span>{s.status}{s.gedaan ? ` · ${s.gedaan}` : ''}</span>
+                        <span style={{ color: D.grijs }}>Organisatie</span>
+                        <span>{s.overgedragen.length
+                          ? s.overgedragen.map((x, i) => <div key={i}>Overgedragen aan {x.aan} · {t(x.tijd)}</div>)
+                          : <span style={{ color: D.goud, fontWeight: 700 }}>Nog niet overgedragen</span>}</span>
+                        <span />
+                        <span><Link to={`/sak/meldkamer?project=${o.project.id}&filter=alle&m=${s.id}`} style={{ color: D.goud, fontWeight: 600 }}>
+                          Openen in de meldkamer (foto's, notities, logboek) →</Link></span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section role="group" aria-label="Onveilige situatie melden"
+          style={{ border: `1px dashed ${D.goud}`, padding: 12, display: 'flex', flexDirection: 'column', gap: 8, background: D.paneel, minWidth: 0 }}>
+          <span style={{ font: '700 14px Barlow, sans-serif' }}>Onveilige situatie melden</span>
+          {!soorten ? <div style={{ fontSize: 13, color: D.grijs }}>{meldFout ?? 'Laden…'}</div>
+          : soorten.categorieen.length === 0 ? <div style={{ fontSize: 13, color: D.grijs }}>Deze opdrachtgever heeft geen soort voor onveilige situaties.</div>
+          : <>
+            <div role="group" aria-label="Soort" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {soorten.categorieen.map(c => {
+                const on = m.categorie === c.sleutel;
+                return (
+                  <button key={c.sleutel} type="button" aria-pressed={on} onClick={() => { setM({ ...m, categorie: c.sleutel }); setMeldFout(null); }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${on ? D.goud : D.rand}`, background: on ? D.goud : 'transparent', color: on ? D.bg : D.zacht, padding: '5px 9px', cursor: 'pointer', fontSize: 13 }}>
+                    {dms(c.icoon, 16)}{c.naam}
+                  </button>
+                );
+              })}
+            </div>
+            <div role="group" aria-label="Binnengekomen via" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+              <span style={{ fontSize: 12, color: D.grijs, marginRight: 4 }}>Via:</span>
+              {KANALEN.map(([k, n]) => (
+                <button key={k} type="button" aria-pressed={m.kanaal === k} onClick={() => setM({ ...m, kanaal: k })}
+                  style={{ border: `1px solid ${m.kanaal === k ? D.tekst : D.rand}`, background: m.kanaal === k ? D.tekst : 'transparent', color: m.kanaal === k ? D.bg : D.zacht, padding: '3px 8px', cursor: 'pointer', fontSize: 12 }}>
+                  {n}
+                </button>
+              ))}
+            </div>
+            <input aria-label="Waar" list="onveilig-plekken" value={m.locatie} maxLength={200} onChange={e => setM({ ...m, locatie: e.target.value })}
+              placeholder="Waar is het? Bijv. trap naar de kelder" style={dInvoer} />
+            <datalist id="onveilig-plekken">{soorten.plekken.map(p => <option key={p} value={p} />)}</datalist>
+            <textarea aria-label="Wat is er onveilig" value={m.tekst} maxLength={2000} rows={3} onChange={e => setM({ ...m, tekst: e.target.value })}
+              placeholder="Wat is er onveilig? Bijv. nooduitgang geblokkeerd door kratten, glas op de trap" style={{ ...dInvoer, resize: 'vertical' }} />
+            {meldFout && <div role="alert" style={{ fontSize: 13, color: D.rood }}>{meldFout}</div>}
+            {gemeld && <div role="status" style={{ fontSize: 13, color: D.groen }}>{gemeld}</div>}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <button type="button" disabled={bezig} onClick={() => verstuur(false)}
+                style={{ border: 0, background: klaar ? D.goud : '#5b646d', color: D.bg, padding: '8px 14px', cursor: 'pointer', font: '700 13px Barlow, sans-serif' }}>
+                Melding openen
+              </button>
+              <button type="button" disabled={bezig} onClick={() => verstuur(true)}
+                style={{ border: `1px solid ${klaar ? D.groen : D.rand}`, background: 'transparent', color: klaar ? D.groen : '#5b646d', padding: '7px 12px', cursor: 'pointer', font: '700 13px Barlow, sans-serif' }}>
+                Alleen registreren · al afgehandeld
+              </button>
+            </div>
+          </>}
+          <div style={{ fontSize: 12, color: D.grijs, lineHeight: 1.4 }}>
+            Alles wat als onveilige situatie binnenkomt staat in deze lijst: via de meldpagina, WhatsApp, de meldkamer, of de app van
+            beveiligers en personeel. Klik op een situatie om hem in te zien.
+          </div>
+        </section>
       </main>
     </div>
   );

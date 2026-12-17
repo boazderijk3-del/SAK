@@ -29,7 +29,8 @@ function geleden(iso: string, nu: number): string {
   return u < 24 ? `${u} u ${min % 60} min` : `${Math.floor(u / 24)} d`;
 }
 
-export function OnveiligMobiel({ verstuur, positie, ververs }: { verstuur: Verstuur; positie: string; ververs: number }) {
+/** lijst=false: alleen melden (extern, of zonder rol). Zien en afvinken vraagt het recht onveilig. */
+export function OnveiligMobiel({ lijst: magLijst, verstuur, positie, ververs }: { lijst: boolean; verstuur: Verstuur; positie: string; ververs: number }) {
   const [lijst, setLijst] = useState<OnveiligeSituatie[] | null>(null);
   const [stuk, setStuk] = useState<string | null>(null);
   const [weg, setWeg] = useState<string[]>([]);          // afgevinkt, wacht nog op bereik
@@ -40,9 +41,10 @@ export function OnveiligMobiel({ verstuur, positie, ververs }: { verstuur: Verst
   const [nu, setNu] = useState(Date.now());
 
   const laad = useCallback(() => {
+    if (!magLijst) return;
     mobiel.onveilig().then(d => { setLijst(d.situaties); setStuk(null); })
       .catch((e: ApiFout | Error) => setStuk(e instanceof ApiFout ? e.message : 'Geen verbinding.'));
-  }, []);
+  }, [magLijst]);
   // Opnieuw bij elke ververs van Taken, en elke minuut: een nieuwe melding van een ander geeft geen seintje.
   useEffect(laad, [laad, ververs]);
   useEffect(() => { const t = setInterval(() => { laad(); setNu(Date.now()); }, 60_000); return () => clearInterval(t); }, [laad]);
@@ -52,7 +54,7 @@ export function OnveiligMobiel({ verstuur, positie, ververs }: { verstuur: Verst
     setBezig(true);
     try {
       const x = await verstuur<{ nummer: string; situaties: OnveiligeSituatie[] }>('/api/mobiel/onveilig', { id: uuid7(), ...open }, `Onveilig: ${open.locatie}`);
-      if (x.klaar) { setLijst(x.data.situaties); setGemeld(`Onveilige situatie ${x.data.nummer} staat bij de meldkamer.`); }
+      if (x.klaar) { if (magLijst) setLijst(x.data.situaties); setGemeld(`Onveilige situatie ${x.data.nummer} staat bij de meldkamer.`); }
       else setGemeld('Onveilige situatie wacht op verbinding en gaat vanzelf naar de meldkamer.');
       setOpen(null); setFout(null);
     } catch (e) { setFout((e as ApiFout).message); }
@@ -71,8 +73,8 @@ export function OnveiligMobiel({ verstuur, positie, ververs }: { verstuur: Verst
   const zichtbaar = (lijst ?? []).filter(u => !weg.includes(u.id));
   return (
     <section aria-label="Onveilige situaties" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={kop}>Onveilige situaties · afvinken</div>
-      {stuk && lijst === null ? (
+      {magLijst ? <div style={kop}>Onveilige situaties · afvinken</div> : <div style={kop}>Onveilige situaties</div>}
+      {!magLijst ? null : stuk && lijst === null ? (
         <div role="alert" style={{ fontSize: 14, color: ROOD }}>Lijst niet opgehaald: {stuk}</div>
       ) : lijst === null ? (
         <div style={{ fontSize: 14, color: '#8a949e' }}>Laden…</div>
@@ -97,7 +99,7 @@ export function OnveiligMobiel({ verstuur, positie, ververs }: { verstuur: Verst
           </button>
         </div>
       ))}
-      {stuk && lijst !== null && <div role="status" style={{ fontSize: 13, color: GOUD }}>Laatst bekende lijst: {stuk}</div>}
+      {magLijst && stuk && lijst !== null && <div role="status" style={{ fontSize: 13, color: GOUD }}>Laatst bekende lijst: {stuk}</div>}
       {weg.length > 0 && <div role="status" style={{ fontSize: 13, color: GOUD }}>Afgevinkt, wacht op verbinding.</div>}
       {gemeld && !open && <div role="status" style={{ fontSize: 14, color: gemeld.includes('wacht') ? GOUD : GROEN }}>{gemeld}</div>}
       {fout && !open && <div role="alert" style={{ color: ROOD, fontSize: 14 }}>{fout}</div>}
