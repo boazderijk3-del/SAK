@@ -119,7 +119,10 @@ def testset(con, project_id, ts: dict) -> tuple[dict, dict]:
     return nieuw, {"voorbeelden": len(vb), "extra_testberichten": len(extra), "instructie": bool(tekst.strip())}
 
 
-def _project(con, pid: uuid.UUID) -> None:
+def _project(con, pid: uuid.UUID, g: dict | None = None) -> None:
+    from .veld import binnen
+    if g is not None:
+        binnen(g, pid)   # de eigen ruimte (ruimte.py)
     if not con.execute("select 1 from ssot.project where id = %s", (pid,)).fetchone():
         raise HTTPException(404, {"fout": "Dat project bestaat niet."})
 
@@ -144,7 +147,7 @@ class Instructie(BaseModel):
 def bewaar(body: Instructie, request: Request, g: dict = Depends(_beheerder())):
     tekst = body.tekst.strip()
     with pool().connection() as con:
-        _project(con, body.project)
+        _project(con, body.project, g)
         oud = instructie(con, body.project)
         if tekst:
             con.execute("insert into sak.ai_instructie (project_id, tekst, bijgewerkt_door) values (%s, %s, %s)"
@@ -167,7 +170,7 @@ class Gebruik(BaseModel):
 @router.post("/api/sak/systeem/ai/voorbeeld")
 def gebruik(body: Gebruik, request: Request, g: dict = Depends(_beheerder())):
     with pool().connection() as con:
-        _project(con, body.project)
+        _project(con, body.project, g)
         tabel = "sak.gesprek" if body.bron == "gesprek" else "sak.melding"
         if not con.execute(f"select 1 from {tabel} where id = %s and project_id = %s", (body.id, body.project)).fetchone():
             raise HTTPException(404, {"fout": "Dat voorbeeld hoort niet bij dit project."})

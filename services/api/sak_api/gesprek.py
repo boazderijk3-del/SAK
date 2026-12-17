@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field
 from . import ai_voorstel
 from .auth import _audit, _ip
 from .db import pool
+from .ruimte import projecten_filter
 from .meldkamer import _detail, _log, sak_gebruiker
 
 router = APIRouter()
@@ -297,8 +298,10 @@ def gesprekken(project: uuid.UUID | None = None, g: dict = Depends(sak_gebruiker
             "select gs.*, (select max(tijd) from sak.gesprek_bericht b where b.gesprek_id = gs.id) as laatst"
             f" from sak.gesprek gs where {BESTAAT}"
             " and (%s::uuid is null or gs.project_id = %s)"
+            " and (%s::uuid[] is null or gs.project_id = any(%s))"   # de eigen ruimte (ruimte.py)
             " and (gs.kanaal = 'whatsapp' or exists (select 1 from sak.gesprek_bericht b where b.gesprek_id = gs.id))"
-            " order by gs.gesloten is not null, gs.soort is not null, laatst desc nulls last limit 500", (project, project)).fetchall()
+            " order by gs.gesloten is not null, gs.soort is not null, laatst desc nulls last limit 500",
+            (project, project, projecten_filter(g), projecten_filter(g))).fetchall()
         return {"gesprekken": [_uit(con, r, met_berichten=False) | {"laatst": r["laatst"].isoformat() if r["laatst"] else None,
                                                                      "laatsteIn": _laatste_in(con, r["id"])}
                                for r in rijen],

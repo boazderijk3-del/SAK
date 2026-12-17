@@ -245,6 +245,8 @@ def _tel(con, body: Telling, g: dict) -> dict:
 
 @router.post("/api/sak/telling")
 def tel_meldkamer(body: Telling, g: dict = Depends(sak_gebruiker)):
+    from .veld import binnen
+    binnen(g, body.project)
     with pool().connection() as con:
         return _tel(con, body, g)
 

@@ -55,9 +55,12 @@ def beheer_gebruiker(g: dict = Depends(sak_gebruiker)) -> dict:
 def _niet_meldkamer(con, g, gid) -> None:
     """De hoofd beveiliging deelt personeel in, maar raakt geen centralist of
     beheerder (Boaz 13-12-2026): die blijft van de beheerder."""
+    r = con.execute("select rollen->>'sak' as rol, superadmin from auth.gebruiker where id = %s", (gid,)).fetchone()
+    # De superadmin past niemand aan behalve hijzelf (ruimte.py).
+    if r and r["superadmin"] and not g.get("superadmin"):
+        raise HTTPException(403, {"fout": "Dit account kun je niet aanpassen."})
     if g.get("sakRol") in ("beheerder", "centralist"):
         return
-    r = con.execute("select rollen->>'sak' as rol from auth.gebruiker where id = %s", (gid,)).fetchone()
     if r and (r["rol"] or "").lower() in ("beheerder", "centralist", "meldkamer"):
         raise HTTPException(403, {"fout": "Een centralist of beheerder kan alleen de beheerder aanpassen."})
 
@@ -414,12 +417,24 @@ def vast_account(pid: uuid.UUID, body: VastAccount, request: Request, g: dict = 
         raise HTTPException(422, {"fout": "Onbekende rol."})
     with pool().connection() as con:
         _project(con, pid)
-        bestaand = con.execute("select id, naam, rollen from auth.gebruiker where lower(email) = lower(%s)", (email,)).fetchone()
+        # Een centralist of beheerder hoort bij de ruimte van dit evenement (ruimte.py).
+        ruimte_id = con.execute("select o.ruimte_id from ssot.project p join ssot.opdrachtgever o"
+                                " on o.id = p.opdrachtgever_id where p.id = %s", (pid,)).fetchone()["ruimte_id"]
+        bestaand = con.execute("select id, naam, rollen, superadmin, coalesce(ruimte_id, sak.hoofdruimte()) as ruimte_id"
+                               " from auth.gebruiker where lower(email) = lower(%s)", (email,)).fetchone()
         nieuw = None
         if bestaand:
             gid = bestaand["id"]
             huidig = (bestaand["rollen"] or {}).get("sak")
+            if body.soort != "personeel" and bestaand["superadmin"]:
+                raise HTTPException(403, {"fout": "Dit account kun je niet aanpassen."})
+            if (body.soort != "personeel" and huidig in ("beheerder", "centralist", "meldkamer")
+                    and bestaand["ruimte_id"] != ruimte_id):
+                # Geen stille verhuizing: dan verdwijnt hij uit zijn eigen meldkamer.
+                raise HTTPException(409, {"fout": "Dit e-mailadres is al centralist of beheerder bij een ander bedrijf."
+                                                  " Kies een ander adres."})
             if body.soort != "personeel" and huidig != body.soort:
+                con.execute("update auth.gebruiker set ruimte_id = %s where id = %s", (ruimte_id, gid))
                 con.execute("update auth.gebruiker set rollen = jsonb_set(rollen, '{sak}', to_jsonb(%s::text)) where id = %s",
                             (body.soort, gid))
             elif not huidig:
@@ -428,9 +443,10 @@ def vast_account(pid: uuid.UUID, body: VastAccount, request: Request, g: dict = 
             gid = uuid.uuid4()
             wachtwoord = secrets.token_urlsafe(12)
             geheim = pyotp.random_base32()
-            con.execute("insert into auth.gebruiker (id, naam, email, wachtwoord_hash, totp_geheim, rollen)"
-                        " values (%s, %s, %s, %s, %s, jsonb_build_object('sak', %s::text))",
-                        (gid, body.naam.strip(), email, ph.hash(wachtwoord), geheim, body.soort))
+            con.execute("insert into auth.gebruiker (id, naam, email, wachtwoord_hash, totp_geheim, rollen, ruimte_id)"
+                        " values (%s, %s, %s, %s, %s, jsonb_build_object('sak', %s::text), %s)",
+                        (gid, body.naam.strip(), email, ph.hash(wachtwoord), geheim, body.soort,
+                         ruimte_id if body.soort != "personeel" else None))
             uri = pyotp.TOTP(geheim).provisioning_uri(name=email, issuer_name="SAK")
             nieuw = {"wachtwoord": wachtwoord, "otpauth": uri,
                      "qr": segno.make(uri, error="m").svg_inline(scale=5, border=2)}

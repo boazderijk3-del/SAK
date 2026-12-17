@@ -352,6 +352,8 @@ def samenvoegen(body: Samenvoegen, g: dict = Depends(sak_gebruiker)):
     if len(groepen) < 2:
         raise HTTPException(422, {"fout": "Kies minstens twee groepen."})
     naam = body.naam.strip()
+    from .veld import binnen
+    binnen(g, body.project)
     with pool().connection() as con:
         # Eén tegelijk per evenement: twee centralisten die tegelijk samenvoegen.
         con.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"samen:{body.project}",))

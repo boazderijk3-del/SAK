@@ -236,6 +236,8 @@ class Aan(BaseModel):
 
 @router.put("/api/sak/systeem/ai/voorstellen")
 def zet(body: Aan, request: Request, g: dict = Depends(_beheerder())):
+    from .veld import binnen
+    binnen(g, body.project)
     with pool().connection() as con:
         if not con.execute("select 1 from ssot.project where id = %s", (body.project,)).fetchone():
             raise HTTPException(404, {"fout": "Dit evenement bestaat niet."})

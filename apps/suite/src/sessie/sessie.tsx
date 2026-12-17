@@ -16,6 +16,8 @@ export type Gebruiker = {
   rollen: Partial<Record<Programma, string>>;
   /** ISO-tijd. null in de nepversie: daar toont het scherm de voorbeeldtekst. */
   wachtwoordGewijzigd?: string | null;
+  /** Hooguit één account (ruimte.py): richt ruimtes in, noodtoegang. */
+  superadmin?: boolean;
 };
 
 export type ApparaatSessie = { id: string; apparaat: string; meta: string; huidig: boolean };
@@ -110,7 +112,7 @@ function NepSessie({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={waarde}>{children}</Ctx.Provider>;
 }
 
-type ApiGebruiker = { naam: string; email: string; rollen: Gebruiker['rollen']; wachtwoordGewijzigd: string | null };
+type ApiGebruiker = { naam: string; email: string; rollen: Gebruiker['rollen']; wachtwoordGewijzigd: string | null; superadmin?: boolean };
 type ApiSessieRij = { id: string; apparaat: string; ip: string; laatstActief: string; huidig: boolean };
 
 /** "nu", "12 min geleden", "2 uur geleden", "3 dagen geleden". */

@@ -35,6 +35,8 @@ from . import opslag
 from .auth import _audit, _ip
 from . import vingerafdruk
 from .db import pool
+from .ruimte import projecten_filter
+from .veld import binnen
 from .meldkamer import _log as _melding_log, sak_gebruiker
 from .opdrachten import _leden, personeel_gebruiker
 
@@ -253,8 +255,9 @@ def incidenten(project: uuid.UUID | None = None, g: dict = Depends(sak_gebruiker
             "select i.*, (select count(*) from sak.incident_persoon ip where ip.incident_id = i.id) as personen,"
             " (select count(*) from sak.uitvraag u where u.incident_id = i.id and not exists"
             "   (select 1 from sak.uitvraag_antwoord a where a.uitvraag_id = u.id)) as open_uitvragen"
-            " from sak.incident i where (%s::uuid is null or i.project_id = %s) order by i.tijd desc limit 500",
-            (project, project)).fetchall()
+            " from sak.incident i where (%s::uuid is null or i.project_id = %s)"
+            "   and (%s::uuid[] is null or i.project_id = any(%s)) order by i.tijd desc limit 500",
+            (project, project, projecten_filter(g), projecten_filter(g))).fetchall()
     return {"incidenten": [{**_rij(r), "personen": r["personen"], "openUitvragen": r["open_uitvragen"]} for r in rijen]}
 
 
@@ -313,7 +316,8 @@ class NieuwIncident(BaseModel):
 def nieuw_incident(body: NieuwIncident, g: dict = Depends(sak_gebruiker)):
     _check_indeling(body.hoofd, body.sub, body.reden)
     with pool().connection() as con:
-        if con.execute("select 1 from sak.incident where id = %s", (body.id,)).fetchone():
+        if al := con.execute("select project_id from sak.incident where id = %s", (body.id,)).fetchone():
+            binnen(g, al["project_id"])
             return _detail(con, body.id, "volledig")
         if body.melding:
             m = con.execute("select id, project_id, opdrachtgever_id, nummer from sak.melding where id = %s",
@@ -332,6 +336,7 @@ def nieuw_incident(body: NieuwIncident, g: dict = Depends(sak_gebruiker)):
             pid, oid = p["id"], p["opdrachtgever_id"]
         else:
             raise HTTPException(422, {"fout": "Kies een melding of een project."})
+        binnen(g, pid)
         con.execute("select pg_advisory_xact_lock(hashtext('sak.incident.nummer'))")
         jaar = con.execute("select extract(year from now() at time zone 'Europe/Amsterdam')::int as j").fetchone()["j"]
         nr = con.execute("select coalesce(max(nummer), 0) + 1 as n from sak.incident where jaar = %s", (jaar,)).fetchone()["n"]
@@ -479,7 +484,10 @@ def persoon_toevoegen(iid: uuid.UUID, body: PersoonToevoegen, g: dict = Depends(
         else:
             v = (body.nieuw or PersoonVelden()).model_dump()
             pid = body.nieuwId or uuid.uuid4()
-            if not con.execute("select 1 from sak.persoon where id = %s", (pid,)).fetchone():
+            bestaand = con.execute("select opdrachtgever_id from sak.persoon where id = %s", (pid,)).fetchone()
+            if bestaand and bestaand["opdrachtgever_id"] != r["opdrachtgever_id"]:
+                raise HTTPException(404, {"fout": "Deze persoon staat niet in het register."})
+            if not bestaand:
                 con.execute(
                     "insert into sak.persoon (id, opdrachtgever_id, voornaam, achternaam, geboortedatum, vereniging,"
                     " lidnummer, signalement, gemaakt_door) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
@@ -543,8 +551,10 @@ def personen_zoeken(q: str = "", g: dict = Depends(sak_gebruiker)):
     waar = " and ".join(["(p.voornaam || ' ' || p.achternaam || ' ' || p.vereniging || ' ' || p.lidnummer) ilike %s"] * len(woorden))
     with pool().connection() as con:
         rijen = con.execute(
-            "select p.* from sak.persoon p where p.geanonimiseerd is null" + (f" and {waar}" if waar else "")
-            + " order by p.gemaakt desc limit 30", [f"%{w}%" for w in woorden]).fetchall()
+            "select p.* from sak.persoon p where p.geanonimiseerd is null"
+            " and p.opdrachtgever_id in (select id from ssot.opdrachtgever where ruimte_id = %s)"
+            + (f" and {waar}" if waar else "")
+            + " order by p.gemaakt desc limit 30", [g["ruimte"]] + [f"%{w}%" for w in woorden]).fetchall()
         n = _aantallen(con, [p["id"] for p in rijen])
     return {"personen": [_persoon_uit(p, n.get(p["id"], 0)) for p in rijen]}
 
@@ -784,6 +794,7 @@ def _uitvraag(con, body: NieuweUitvraag, g, mag_aan: set | None = None) -> list[
         if m is None:
             raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
         project = m["project_id"]
+    binnen(g, project)
     werkt = {r["gebruiker_id"] for r in con.execute(
         "select gebruiker_id from sak.personeel where project_id = %s and actief", (project,)).fetchall()}
     for a in body.aan:
@@ -814,6 +825,12 @@ def uitvragen(melding: uuid.UUID | None = None, incident: uuid.UUID | None = Non
     if not melding and not incident:
         raise HTTPException(422, {"fout": "Geef een melding of incident."})
     with pool().connection() as con:
+        for tabel, sleutel in (("sak.incident", incident), ("sak.melding", melding)):
+            if sleutel:
+                r = con.execute(f"select project_id from {tabel} where id = %s", (sleutel,)).fetchone()
+                if r is None:
+                    raise HTTPException(404, {"fout": "Dit bestaat niet."})
+                binnen(g, r["project_id"])
         return {"uitvragen": uitvragen_bij(con, incident=incident, melding=melding)}
 
 

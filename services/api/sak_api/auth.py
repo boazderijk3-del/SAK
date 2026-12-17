@@ -83,6 +83,7 @@ def _zet_koekje(response: Response, request: Request, token: str, duur: timedelt
 
 def gebruiker_publiek(r: dict) -> dict:
     return {"naam": r["naam"], "email": r["email"], "rollen": r["rollen"], "soort": r.get("soort", "vast"),
+            "superadmin": bool(r.get("superadmin")),
             "wachtwoordGewijzigd": r["wachtwoord_gewijzigd"].isoformat() if r.get("wachtwoord_gewijzigd") else None}
 
 
@@ -172,7 +173,7 @@ def code(body: Code, request: Request, response: Response, sak_sessie: str | Non
         raise HTTPException(401, {"fout": "Log opnieuw in."})
     th = _hash_token(sak_sessie)
     with pool().connection() as con:
-        s = con.execute("select s.*, g.totp_geheim, g.mislukt, g.geblokkeerd_tot, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd"
+        s = con.execute("select s.*, g.totp_geheim, g.mislukt, g.geblokkeerd_tot, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd, g.superadmin"
                         " from auth.sessie s join auth.gebruiker g on g.id = s.gebruiker_id"
                         " where s.token_hash = %s and s.stap = 'twofa' and s.verloopt > now()",
                         (th,)).fetchone()
@@ -207,7 +208,8 @@ def huidige_gebruiker(sak_sessie: str | None) -> dict | None:
                         " from auth.gebruiker g"
                         " where s.token_hash = %s and s.stap = 'klaar' and s.verloopt > now()"
                         "   and g.id = s.gebruiker_id and g.ingetrokken is null"
-                        " returning g.id, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd, g.soort, g.project_id",
+                        " returning g.id, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd, g.soort, g.project_id,"
+                        "   g.ruimte_id, g.superadmin",
                         (_hash_token(sak_sessie),)).fetchone()
     return r
 

@@ -555,9 +555,8 @@ def statusteksten(body: StatusTeksten, request: Request, g: dict = Depends(_behe
 # ---------------------------------------------------------------- contacten (meldkamer)
 
 def _mag_project(g: dict, project) -> None:
-    rp = g.get("routeProjecten")
-    if rp is not None and project not in rp:
-        raise HTTPException(403, {"fout": "Dit evenement is niet van jou."})
+    from .veld import binnen
+    binnen(g, project)
 
 
 def _contact_uit(con, r, nu) -> dict:
@@ -652,7 +651,10 @@ def starten(body: Starten, request: Request, g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
         bestaat = con.execute("select gesprek_id from sak.gesprek_bericht where id = %s", (body.id,)).fetchone()
         if bestaat:
-            return _uit(con, con.execute("select * from sak.gesprek where id = %s", (bestaat["gesprek_id"],)).fetchone())
+            gs = con.execute("select * from sak.gesprek where id = %s", (bestaat["gesprek_id"],)).fetchone()
+            if gs["project_id"] != body.project:
+                raise HTTPException(409, {"fout": "Dit bericht hoort bij een ander evenement."})
+            return _uit(con, gs)
         contact_id, melding_id, soort = None, None, "bericht"
         if body.contact:
             c = con.execute("select * from sak.whatsapp_contact where id = %s and project_id = %s",

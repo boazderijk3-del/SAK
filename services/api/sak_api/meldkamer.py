@@ -45,6 +45,10 @@ def sak_gebruiker(request: Request, sak_sessie: str | None = Cookie(default=None
     if rol not in MELDKAMER:
         raise HTTPException(403, {"fout": "Je rol geeft geen toegang tot de meldkamer."})
     g["sakRol"] = rol
+    # Elke centralist en beheerder zit in één ruimte (ruimte.py): de witte lijst
+    # daar zegt per route hoe de ruimte te vinden is, en weigert de rest.
+    from . import ruimte
+    ruimte.zet(request, g)
     return g
 
 
@@ -55,6 +59,8 @@ MELDKAMER = ("beheerder", "centralist")
 
 
 def sak_rol(g: dict) -> str | None:
+    if g.get("superadmin"):
+        return "beheerder"   # de superadmin is beheerder, plus de ruimtes (ruimte.py)
     rol = ((g.get("rollen") or {}).get("sak") or "").lower() or None
     # "meldkamer" is de rol van vóór beheer (de migratie maakte er beheerder van);
     # komt hij toch nog voor, dan is het een centralist.
@@ -75,7 +81,12 @@ def projecten(g: dict = Depends(sak_gebruiker)):
             continue
         o = uit.setdefault(str(r["oid"]), {"id": str(r["oid"]), "naam": r["onaam"], "projecten": []})
         o["projecten"].append({"id": str(r["pid"]), "naam": r["pnaam"], "pad": f"/{r['oslug']}/{r['pslug']}"})
-    return {"opdrachtgevers": list(uit.values())}
+    # In welke ruimte je zit (ruimte.py): de schermen tonen er Systeem en de noodtoegang mee.
+    ruimte = None if g.get("ruimte") is None else {
+        "naam": g["ruimteNaam"], "hoofd": g["hoofdruimte"], "superadmin": bool(g.get("superadmin")),
+        "systeem": bool(g.get("superadmin") or (g["hoofdruimte"] and g["sakRol"] == "beheerder")),
+        "noodtoegang": g.get("noodtoegang")}
+    return {"opdrachtgevers": list(uit.values()), "ruimte": ruimte}
 
 
 LIJST_VELDEN = """
@@ -168,6 +179,8 @@ def meldingen(project: uuid.UUID | None = None, opdrachtgever: uuid.UUID | None 
         waar.append("m.project_id = %s"); args.append(project)
     if opdrachtgever:
         waar.append("m.opdrachtgever_id = %s"); args.append(opdrachtgever)
+    if g.get("routeProjecten") is not None:   # de eigen ruimte (ruimte.py)
+        waar.append("m.project_id = any(%s)"); args.append(list(g["routeProjecten"]))
     sql = (f"select {LIJST_VELDEN} from sak.melding m left join auth.gebruiker g on g.id = m.door"
            + (" where " + " and ".join(waar) if waar else "")
            + " order by m.tijd desc limit 500")

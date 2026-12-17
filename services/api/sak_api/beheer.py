@@ -11,6 +11,12 @@ Personeel (beveiligers, EHBO, teamleider) maak je als account met
   python -m sak_api.beheer personeel --email jan@... --project minerva/sine-regno \
       --rol Beveiliger --post "Hoofdingang"
 
+De superadmin (ruimte.py): hooguit één account, alleen hier te zetten, nooit
+vanuit een scherm. Hij richt ruimtes in voor andere beveiligingsbedrijven en
+komt er met noodtoegang bij:
+
+  python -m sak_api.beheer superadmin --email boaz@...
+
 Het wachtwoord wordt gevraagd (niet als argument, dan staat het in je
 shellgeschiedenis). Je krijgt een otpauth-link terug: open die als QR in een
 authenticator-app.
@@ -37,6 +43,9 @@ def main(argv=None) -> int:
     q.add_argument("--uit", action="store_true", help="niet meer actief in dit project")
     t = sub.add_parser("testploeg", help="maak testmedewerkers in een project (alleen om te testen)")
     t.add_argument("--project", required=True, help="bv. minerva/sine-regno")
+    s = sub.add_parser("superadmin", help="maak een bestaand account superadmin (hooguit één)")
+    s.add_argument("--email", required=True)
+    s.add_argument("--vervang", action="store_true", help="haal de superadmin weg bij het huidige account")
     a = p.parse_args(argv)
 
     db.migreer()
@@ -60,6 +69,8 @@ def main(argv=None) -> int:
         print(uri)
     elif a.cmd == "testploeg":
         return testploeg(a.project)
+    elif a.cmd == "superadmin":
+        return superadmin(a.email, a.vervang)
     elif a.cmd == "personeel":
         return personeel(a.email, a.project, a.rol, a.post, not a.uit)
     return 0
@@ -81,8 +92,6 @@ def personeel(email: str, project: str, rol: str, post: str, actief: bool = True
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
 
 
 TESTPLOEG = [("Test Teamleider", "Teamleider", "Centrale Hal"), ("Test Beveiliger 1", "Beveiliger", "Hoofdingang / De Luifel"),
@@ -107,3 +116,30 @@ def testploeg(project: str) -> int:
         if personeel(email, project, rol, post) != 0:
             return 2
     return 0
+
+
+def superadmin(email: str, vervang: bool = False) -> int:
+    """Hooguit één superadmin (Boaz, 17-12-2026: "alleen voor mijzelf")."""
+    with db.pool().connection() as con:
+        g = con.execute("select id, naam, totp_geheim, ingetrokken from auth.gebruiker where lower(email) = lower(%s)",
+                        (email,)).fetchone()
+        if g is None:
+            print("geen account met dit e-mailadres; maak het eerst met nieuw-account", file=sys.stderr)
+            return 1
+        if g["ingetrokken"] or not g["totp_geheim"]:
+            print("dit account is ingetrokken of heeft geen tweestaps: dat kan geen superadmin zijn", file=sys.stderr)
+            return 1
+        ander = con.execute("select id, email from auth.gebruiker where superadmin and id <> %s", (g["id"],)).fetchone()
+        if ander and not vervang:
+            print(f"er is al een superadmin ({ander['email']}); gebruik --vervang om die weg te halen", file=sys.stderr)
+            return 1
+        if ander:
+            con.execute("update auth.gebruiker set superadmin = false where id = %s", (ander["id"],))
+        con.execute("update auth.gebruiker set superadmin = true,"
+                    " rollen = jsonb_set(rollen, '{sak}', '\"beheerder\"') where id = %s", (g["id"],))
+        auth._audit(con, g["id"], "superadmin.gezet", "opdrachtregel", vervangt=str(ander["id"]) if ander else None)
+    print(f"{g['naam']} is nu superadmin.")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
