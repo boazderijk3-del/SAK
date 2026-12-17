@@ -250,6 +250,13 @@ def _mag_onveilig(g) -> list:
     return projecten
 
 
+def _mag_melden(g) -> list:
+    """Melden mag iedereen die in een project werkt, ook zonder rol en ook extern (Boaz
+    17-12-2026: "alle beveiligers en personeel moeten onveilige situaties kunnen melden").
+    De lijst zien en afvinken blijft bij het recht onveilig (werkplekken.py)."""
+    return [p["project_id"] for p in g["plekken"]]
+
+
 class NieuwOnveilig(BaseModel):
     id: uuid.UUID                         # van het toestel: twee keer versturen is één melding
     project: uuid.UUID | None = None
@@ -283,8 +290,10 @@ def mobiel_lijst(g: dict = Depends(personeel_gebruiker_)):
 def mobiel_melden(body: NieuwOnveilig, g: dict = Depends(personeel_gebruiker_)):
     import base64
     import binascii
-    from . import opslag, soorten
-    projecten = _mag_onveilig(g)
+    from . import opslag, soorten, werkplekken
+    projecten = _mag_melden(g)
+    if not projecten:
+        raise HTTPException(403, {"fout": "Je werkt nu niet in een project."})
     project = body.project or projecten[0]
     if project not in projecten:
         raise HTTPException(403, {"fout": "Je werkt niet in dit project."})
@@ -314,7 +323,8 @@ def mobiel_melden(body: NieuwOnveilig, g: dict = Depends(personeel_gebruiker_)):
             if nieuw:
                 _log(con, body.id, g, "binnengekomen", via="app")
         r = con.execute("select nummer from sak.melding where id = %s", (body.id,)).fetchone()
-        return {"nummer": f"M-{r['nummer']:04d}", "situaties": _open_lijst(con, projecten)}
+        zien = [p["project_id"] for p in g["plekken"] if werkplekken.mag(p, "onveilig")]
+        return {"nummer": f"M-{r['nummer']:04d}", "situaties": _open_lijst(con, zien) if zien else []}
 
 
 class Afvinken(BaseModel):

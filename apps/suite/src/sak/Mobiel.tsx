@@ -604,7 +604,8 @@ export function Mobiel() {
               <div className="sak-kaart" style={{ padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' }}>Geen acties voor jou. Blijf op je post.</div>
             )}
           </>}
-          {recht('onveilig') && <OnveiligMobiel verstuur={wacht.verstuur} positie={plek?.post ?? ''} ververs={ververs} />}
+          {/* Melden mag iedereen (Boaz 17-12-2026); de lijst zien en afvinken alleen met het recht. */}
+          <OnveiligMobiel lijst={recht('onveilig')} verstuur={wacht.verstuur} positie={plek?.post ?? ''} ververs={ververs} />
           {recht('gevonden_toevoegen') && <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />}
           {recht('gevonden') && <GevondenLijst />}
           </>}

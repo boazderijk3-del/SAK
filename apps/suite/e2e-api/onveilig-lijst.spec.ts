@@ -68,14 +68,16 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await expect(page.getByRole('link', { name: 'Rapport maken en overdragen' })).toBeVisible();
 
   // 3. Er komt er een binnen via de portofoon: hier melden.
-  await page.getByRole('button', { name: '+ Onveilige situatie melden' }).click();
-  const meld = page.getByRole('form', { name: 'Onveilige situatie melden' });
+  // Het meldvak staat er meteen, in de stijl van "+ Melding" in de meldkamer (Boaz 17-12-2026).
+  const meld = page.getByRole('group', { name: 'Onveilige situatie melden' });
+  await expect(meld.getByRole('button', { name: 'Onveilige situatie', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(meld.getByRole('button', { name: 'Portofoon' })).toHaveAttribute('aria-pressed', 'true');
   await meld.getByLabel('Waar').fill(`Nooduitgang ${k}`);
   await meld.getByLabel('Wat is er onveilig').fill(`kratten voor de deur ${k}`);
-  await expect(meld.getByLabel('Hoe kwam het binnen')).toHaveValue('portofoon');
   await shot(page, 'onveilig-lijst-melden');
-  await meld.getByRole('button', { name: 'Melden' }).click();
-  await expect(page.getByRole('status')).toContainText(`Gemeld: Nooduitgang ${k}`);
+  await meld.getByRole('button', { name: 'Melding openen' }).click();
+  await expect(meld.getByRole('status')).toContainText(`Gemeld: Nooduitgang ${k}`);
+  await expect(meld.getByLabel('Waar')).toHaveValue('');                     // klaar voor de volgende
 
   // Beide staan erop (filter "Nog open"), en een klik toont de details.
   const glas = page.locator('[data-situatie]', { hasText: `Kapot glas op de trap ${k}` });
@@ -100,10 +102,26 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await expect(kaart2).toHaveCount(0);
   await tel2.close();
 
+  // 4b. Melden mag iedereen (Boaz 17-12-2026), ook extern: alleen melden, geen afvinklijst.
+  const agent = maakAccount('Agent Bakker', 'personeel'); inProject(agent.email, 'Politie', '');
+  const tel3 = await toestel(browser, agent);
+  const sectie3 = tel3.getByRole('region', { name: 'Onveilige situaties' });
+  await expect(sectie3.getByText('Onveilige situaties · afvinken')).toHaveCount(0);
+  await expect(sectie3.locator('[data-onveilig]')).toHaveCount(0);
+  await sectie3.getByRole('button', { name: 'Onveilige situatie melden' }).click();
+  const vorm3 = tel3.getByRole('form', { name: 'Onveilige situatie melden' });
+  await vorm3.getByLabel('Waar').fill(`Fietsenstalling ${k}`);
+  await vorm3.getByLabel('Wat is er onveilig').fill(`losse stoeptegel ${k}`);
+  await vorm3.getByRole('button', { name: 'Naar de meldkamer' }).click();
+  await expect(sectie3.getByRole('status')).toContainText(/staat bij de meldkamer/);
+  await shot(tel3, 'mobiel-onveilig-extern');
+  await tel3.close();
+
   // 5. In de lijst: weg onder "Nog open", opgelost onder "Alles".
   await page.reload();
   await expect(glas).toHaveCount(0);
   await expect(porto).toBeVisible();
+  await expect(page.locator('[data-situatie]', { hasText: `losse stoeptegel ${k}` })).toBeVisible();
   await page.getByRole('button', { name: /^Alles/ }).click();
   await expect(glas.locator('[data-status]')).toContainText('Opgelost');
   // De uitdraai blijft een eigen stap.

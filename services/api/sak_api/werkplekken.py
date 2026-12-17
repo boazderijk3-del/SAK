@@ -10,10 +10,10 @@ persoonsgegevens raakt, gaat alleen naar wie het voor zijn werk nodig heeft:
 - gevonden_toevoegen: een gevonden voorwerp registreren. Schoonmaak vindt het
   meest, dus alle facilitaire teams mogen dit (Boaz: "toevoegen uit de lijst,
   weggeven is niet nodig").
-- onveilig: een onveilige situatie melden vanaf de telefoon, de open situaties zien en
-  afvinken als hij is opgelost (Boaz 15-12-2026; specs/SAK Mobiel "Onveilige situaties
+- onveilig: de open onveilige situaties zien en afvinken als hij is opgelost (Boaz 15-12-2026; specs/SAK Mobiel "Onveilige situaties
   · afvinken"). Ook de facilitaire teams: schoonmaak ziet het glas, site crew de kabel.
-  Extern niet: dat is geen werk voor politie of handhaving.
+  Extern niet: dat is geen werk voor politie of handhaving. MELDEN mag iedereen met een
+  plek in het project, ook extern en zonder rol (Boaz 17-12-2026; onveilig.py).
 - iedereen: krijgt berichten aan "iedereen". Extern niet: politie of
   handhaving hoort de interne ruis niet te krijgen, alleen wat aan hen gericht is.
 - alarmen: ziet de noodknoppen (rood) van iedereen in het evenement als een
