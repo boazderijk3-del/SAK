@@ -98,6 +98,13 @@ export type Personeelslid = {
   werkplek: Werkplek | null;
 };
 export type Opdrachtgever = { id: string; naam: string; projecten: { id: string; naam: string; pad: string }[] };
+/** In welke ruimte je zit (ruimte.py). null: meldkamer vanuit het veld. */
+export type RuimteStand = {
+  naam: string; hoofd: boolean; superadmin: boolean;
+  /** Systeem, WhatsApp-nummer en website: superadmin of beheerder in de hoofdruimte. */
+  systeem: boolean;
+  noodtoegang: { ruimte: string; tot: string; reden: string } | null;
+};
 
 export type BeheerPersoon = {
   id: string; naam: string; email: string | null; soort: 'vast' | 'project'; rol: string | null;
@@ -160,6 +167,7 @@ export const api = {
   standaardZetten: (id: string, meldingId: string, toegewezen: string[] = []) =>
     vraag<MeldingDetail>(`/api/sak/standaardtaken/${id}/zetten`, post({ meldingId, toegewezen })),
   projecten: () => vraag<{ opdrachtgevers: Opdrachtgever[] }>('/api/sak/projecten').then(d => d.opdrachtgevers),
+  projectenEnRuimte: () => vraag<{ opdrachtgevers: Opdrachtgever[]; ruimte: RuimteStand | null }>('/api/sak/projecten'),
   meldingen: (filter: { project?: string; opdrachtgever?: string }) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);
     return vraag<{ meldingen: Melding[] }>(`/api/sak/meldingen?${q}`).then(d => d.meldingen);

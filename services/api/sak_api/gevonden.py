@@ -75,6 +75,8 @@ def _nieuw(con, body: NieuwVoorwerp, project, g) -> dict:
         raise HTTPException(422, {"fout": "Maak een foto of schrijf op wat het is."})
     al = con.execute(f"{VELDEN} where v.id = %s", (body.id,)).fetchone()
     if al:
+        if con.execute("select project_id from sak.gevonden where id = %s", (body.id,)).fetchone()["project_id"] != project:
+            raise HTTPException(409, {"fout": "Dit voorwerp hoort bij een ander evenement."})
         return _uit(al)
     p = con.execute("select opdrachtgever_id from ssot.project where id = %s", (project,)).fetchone()
     if p is None:
@@ -93,6 +95,8 @@ def _nieuw(con, body: NieuwVoorwerp, project, g) -> dict:
 def nieuw(body: NieuwVoorwerp, g: dict = Depends(sak_gebruiker)):
     if not body.project:
         raise HTTPException(422, {"fout": "Kies een project."})
+    from .veld import binnen
+    binnen(g, body.project)
     with pool().connection() as con:
         return _nieuw(con, body, body.project, g)
 

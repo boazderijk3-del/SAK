@@ -29,7 +29,24 @@ def _soorten(con) -> list[str]:
     return [r["naam"] for r in con.execute("select naam from sak.materiaal_soort order by volgorde, naam").fetchall()]
 
 
-def _overzicht(con, pid=None) -> dict:
+def _ruimte(con, g: dict, project=None, mid=None):
+    """Materiaal is van het bedrijf: van de ruimte (ruimte.py). De meldkamer heeft
+    zijn ruimte; vanuit het veld volgt hij uit het evenement of het ding zelf."""
+    if g.get("ruimte"):
+        return g["ruimte"]
+    if project:
+        r = con.execute("select o.ruimte_id from ssot.project p join ssot.opdrachtgever o on o.id = p.opdrachtgever_id"
+                        " where p.id = %s", (project,)).fetchone()
+        if r:
+            return r["ruimte_id"]
+    if mid:
+        r = con.execute("select ruimte_id from sak.materiaal where id = %s", (mid,)).fetchone()
+        if r:
+            return r["ruimte_id"]
+    raise HTTPException(422, {"fout": "Kies een evenement."})
+
+
+def _overzicht(con, ruimte_id, pid=None) -> dict:
     soorten = _soorten(con)
     rijen = con.execute("""
         select m.id, m.soort, m.code, m.omschrijving, m.staat,
@@ -44,7 +61,8 @@ def _overzicht(con, pid=None) -> dict:
         from sak.materiaal m
         left join sak.uitgifte u on u.materiaal_id = m.id and u.ingenomen_op is null
         left join auth.gebruiker g on g.id = u.gebruiker_id
-        order by array_position(%s::text[], m.soort), lower(m.code)""", (soorten,)).fetchall()
+        where m.ruimte_id = %s
+        order by array_position(%s::text[], m.soort), lower(m.code)""", (ruimte_id, soorten)).fetchall()
     return {"soorten": soorten, "materiaal": [{
         "id": str(r["id"]), "soort": r["soort"], "code": r["code"], "omschrijving": r["omschrijving"],
         "staat": r["staat"], "defecten": r["defecten"] or [],
@@ -58,7 +76,7 @@ def _overzicht(con, pid=None) -> dict:
 @router.get("/api/sak/materiaal")
 def overzicht(project: uuid.UUID | None = None, g: dict = Depends(beheer_gebruiker)):
     with pool().connection() as con:
-        return _overzicht(con, project)
+        return _overzicht(con, _ruimte(con, g, project), project)
 
 
 class Nieuw(BaseModel):
@@ -75,15 +93,16 @@ def toevoegen(body: Nieuw, request: Request, g: dict = Depends(beheer_gebruiker)
     with pool().connection() as con:
         if body.soort not in _soorten(con):
             raise HTTPException(422, {"fout": "Onbekende soort. Voeg de groep eerst toe."})
+        ruimte_id = _ruimte(con, g)
         bestaand = {r["code"].lower() for r in con.execute(
-            "select code from sak.materiaal where soort = %s and lower(code) = any(%s)",
-            (body.soort, [c.lower() for c in codes])).fetchall()}
+            "select code from sak.materiaal where ruimte_id = %s and soort = %s and lower(code) = any(%s)",
+            (ruimte_id, body.soort, [c.lower() for c in codes])).fetchall()}
         nieuw = [c for c in codes if c.lower() not in bestaand]
         for c in nieuw:
-            con.execute("insert into sak.materiaal (id, soort, code, omschrijving) values (%s, %s, %s, %s)",
-                        (uuid.uuid4(), body.soort, c, body.omschrijving.strip()))
+            con.execute("insert into sak.materiaal (id, soort, code, omschrijving, ruimte_id) values (%s, %s, %s, %s, %s)",
+                        (uuid.uuid4(), body.soort, c, body.omschrijving.strip(), ruimte_id))
         _audit(con, g["id"], "materiaal.toegevoegd", _ip(request), soort=body.soort, codes=nieuw)
-        uit = _overzicht(con)
+        uit = _overzicht(con, ruimte_id)
     uit["toegevoegd"] = len(nieuw)
     uit["bestondAl"] = sorted(c for c in codes if c.lower() in bestaand)
     return uit
@@ -105,7 +124,7 @@ def soort_toevoegen(body: NieuweSoort, request: Request, g: dict = Depends(behee
                     " (select coalesce(max(volgorde) filter (where volgorde < 1000), 0) + 1 from sak.materiaal_soort), %s)",
                     (naam, g["id"]))
         _audit(con, g["id"], "materiaal.soort_toegevoegd", _ip(request), soort=naam)
-        return _overzicht(con)
+        return _overzicht(con, _ruimte(con, g))
 
 
 def _ding(con, mid) -> dict:
@@ -126,6 +145,8 @@ def uitgeven(mid: uuid.UUID, body: Uitgeven, request: Request, g: dict = Depends
     binnen(g, body.project)   # service medewerker: alleen in zijn eigen evenement
     with pool().connection() as con:
         m = _ding(con, mid)
+        if m["ruimte_id"] != _ruimte(con, {}, body.project):
+            raise HTTPException(404, {"fout": "Dit materiaal bestaat niet."})
         if m["staat"] == "Defect":
             raise HTTPException(409, {"fout": f"{m['soort']} {m['code']} is kapot gemeld. Eerst repareren of vervangen."})
         if m["staat"] == "Weg":
@@ -142,7 +163,7 @@ def uitgeven(mid: uuid.UUID, body: Uitgeven, request: Request, g: dict = Depends
         _sein(con, mid)
         _audit(con, g["id"], "materiaal.uitgegeven", _ip(request), materiaal=str(mid), code=m["code"],
                aan=str(body.gebruiker), naam=p["naam"], project=str(body.project))
-        return _overzicht(con, body.project)
+        return _overzicht(con, m["ruimte_id"], body.project)
 
 
 class Innemen(BaseModel):
@@ -169,7 +190,7 @@ def innemen(mid: uuid.UUID, body: Innemen, request: Request, g: dict = Depends(b
         # precies de stiekeme inlevering waar Boaz voor waarschuwde.
         _audit(con, g["id"], "materiaal.ingenomen", _ip(request), materiaal=str(mid), code=m["code"],
                van=str(u["gebruiker_id"]), werkend=body.werkend)
-        return _overzicht(con, u["project_id"])
+        return _overzicht(con, m["ruimte_id"], u["project_id"])
 
 
 def _sein(con, mid) -> None:
@@ -197,11 +218,13 @@ class Kapot(BaseModel):
     opdrachtId: uuid.UUID | None = None
 
 
-def _melding_id(con, melding: str | None):
+def _melding_id(con, melding: str | None, g: dict):
     if not melding or not melding.strip():
         return None
     n = re.sub(r"\D", "", melding)
-    r = con.execute("select id from sak.melding where nummer = %s", (int(n),)).fetchone() if n else None
+    r = con.execute("select id, project_id from sak.melding where nummer = %s", (int(n),)).fetchone() if n else None
+    if r is not None and g.get("routeProjecten") is not None and r["project_id"] not in g["routeProjecten"]:
+        r = None   # een melding van een andere ruimte bestaat hier niet
     if r is None:
         raise HTTPException(422, {"fout": f"Melding {melding.strip()} bestaat niet."})
     return r["id"]
@@ -211,16 +234,18 @@ def _melding_id(con, melding: str | None):
 def kapot_meldkamer(mid: uuid.UUID, body: Kapot, request: Request, g: dict = Depends(beheer_gebruiker)):
     with pool().connection() as con:
         m = _ding(con, mid)
-        mel = _melding_id(con, body.melding)
+        mel = _melding_id(con, body.melding, g)
         opd = None
         if body.opdrachtId:
-            o = con.execute("select id, melding_id from sak.opdracht where id = %s", (body.opdrachtId,)).fetchone()
+            o = con.execute("select id, melding_id, project_id from sak.opdracht where id = %s", (body.opdrachtId,)).fetchone()
+            if o is not None and g.get("routeProjecten") is not None and o["project_id"] not in g["routeProjecten"]:
+                o = None
             if o is None:
                 raise HTTPException(422, {"fout": "Deze opdracht bestaat niet."})
             opd, mel = o["id"], mel or o["melding_id"]
         _defect(con, m, g, body.omschrijving.strip(), mel, opd)
         _audit(con, g["id"], "materiaal.kapot", _ip(request), materiaal=str(mid), code=m["code"])
-        return _overzicht(con)
+        return _overzicht(con, m["ruimte_id"])
 
 
 class Afhandelen(BaseModel):
@@ -245,7 +270,7 @@ def afhandelen(mid: uuid.UUID, body: Afhandelen, request: Request, g: dict = Dep
                     ("Weg" if body.afhandeling == "Afgeschreven" else "Werkend", mid))
         _audit(con, g["id"], "materiaal.afgehandeld", _ip(request), materiaal=str(mid), code=m["code"],
                afhandeling=body.afhandeling)
-        return _overzicht(con)
+        return _overzicht(con, m["ruimte_id"])
 
 
 # ================================================================ telefoon

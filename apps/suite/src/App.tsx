@@ -25,6 +25,7 @@ import { KlantRapport } from './sak/KlantRapport';
 import { Onveilig } from './sak/Onveilig';
 import { Website } from './sak/Website';
 import { Systeem } from './sak/Systeem';
+import { Ruimtes, NoodtoegangBalk } from './sak/Ruimtes';
 import { Voorpagina } from './schermen/Voorpagina';
 import { ArtikelPagina } from './voorpagina/Artikelen';
 import { Handboek, Spiekbriefje } from './handboek/Handboek';
@@ -39,7 +40,7 @@ function Beveiligd() {
   // elkaar halen stuurt iemand met een geldige sessie naar het inlogscherm.
   if (bezig) return null;
   if (!gebruiker) return <Navigate to="/inloggen" replace state={{ van: plek.pathname + plek.search }} />;
-  return <Outlet />;
+  return <><NoodtoegangBalk /><Outlet /></>;
 }
 
 /** De suite-schermen delen de kop; de meldkamer heeft een eigen kop (spec). */
@@ -95,6 +96,7 @@ export function App() {
         <Route path="/sak/onveilig" element={<Onveilig />} />
         <Route path="/sak/website" element={<Website />} />
         <Route path="/sak/systeem" element={<Systeem />} />
+        <Route path="/sak/ruimtes" element={<Ruimtes />} />
         <Route path="/sak/handboek" element={<Handboek />} />
         <Route path="/sak/handboek/spiekbriefje" element={<Spiekbriefje />} />
         <Route path="/klant" element={<Klant />} />

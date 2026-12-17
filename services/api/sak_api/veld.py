@@ -173,4 +173,7 @@ def binnen(g: dict, project) -> None:
     """Voor endpoints met het evenement in de body: een centralist mag alles."""
     mag = g.get("routeProjecten")
     if mag is not None and project not in mag:
+        if g.get("ruimte") is not None:
+            # Een evenement van een andere ruimte bestaat voor jou niet (ruimte.py).
+            raise HTTPException(404, {"fout": "Dit evenement bestaat niet."})
         raise HTTPException(403, {"fout": "Dit is niet jouw evenement."})

@@ -63,10 +63,12 @@ def _thema(naam: str, primair: str, plekken: list[str], font: str) -> dict:
             "kaartMidden": {"lat": 52.1601, "lng": 4.4970}, "bewaartermijn": "3 maanden"}
 
 
-def _overzicht(con) -> dict:
+def _overzicht(con, g: dict) -> dict:
+    """Alleen de eigen ruimte (ruimte.py)."""
     o = con.execute("select o.*, t.waarden, t.logo_id from ssot.opdrachtgever o left join sak.thema t"
-                    " on t.opdrachtgever_id = o.id order by o.naam").fetchall()
-    p = con.execute("select * from ssot.project order by naam").fetchall()
+                    " on t.opdrachtgever_id = o.id where o.ruimte_id = %s order by o.naam", (g["ruimte"],)).fetchall()
+    p = con.execute("select p.* from ssot.project p join ssot.opdrachtgever o on o.id = p.opdrachtgever_id"
+                    " where o.ruimte_id = %s order by p.naam", (g["ruimte"],)).fetchall()
     return {"opdrachtgevers": [{
         "id": str(x["id"]), "slug": x["slug"], "naam": x["naam"], "soort": x["soort"], "bron": x["bron"],
         "kleur": ((x["waarden"] or {}).get("kleur") or {}).get("primair"),
@@ -81,7 +83,7 @@ def _overzicht(con) -> dict:
 @router.get("/api/sak/opdrachtgevers")
 def lijst(g: dict = Depends(sak_gebruiker)):
     with pool().connection() as con:
-        return _overzicht(con)
+        return _overzicht(con, g)
 
 
 class NieuweOpdrachtgever(BaseModel):
@@ -115,13 +117,15 @@ def nieuwe_opdrachtgever(body: NieuweOpdrachtgever, request: Request, g: dict = 
         if con.execute("select 1 from ssot.opdrachtgever where slug = %s", (s,)).fetchone():
             raise HTTPException(409, {"fout": f"Het adres /{s} is al in gebruik."})
         oid = uuid.uuid4()
-        con.execute("insert into ssot.opdrachtgever (id, slug, naam, soort, bron) values (%s, %s, %s, %s, 'beheer')",
-                    (oid, s, body.naam.strip(), body.soort.strip()))
+        # In de ruimte waar je nu bent (ruimte.py): bij noodtoegang die van de andere.
+        con.execute("insert into ssot.opdrachtgever (id, slug, naam, soort, bron, ruimte_id)"
+                    " values (%s, %s, %s, %s, 'beheer', %s)",
+                    (oid, s, body.naam.strip(), body.soort.strip(), g["ruimte"]))
         con.execute("insert into sak.instelling (opdrachtgever_id, categorieen) values (%s, %s)", (oid, json.dumps(CATEGORIEEN)))
         con.execute("insert into sak.thema (opdrachtgever_id, waarden, logo_id) values (%s, %s, %s)",
                     (oid, json.dumps(_thema(body.naam.strip(), body.kleur.lower(), plekken, body.font)), _logo(con, body.logo)))
         _audit(con, g["id"], "opdrachtgever.nieuw", _ip(request), opdrachtgever=str(oid), slug=s)
-        return _overzicht(con)
+        return _overzicht(con, g)
 
 
 class Huisstijl(BaseModel):
@@ -150,7 +154,7 @@ def huisstijl(oid: uuid.UUID, body: Huisstijl, request: Request, g: dict = Depen
         if body.logo:
             con.execute("update sak.thema set logo_id = %s where opdrachtgever_id = %s", (_logo(con, body.logo), oid))
         _audit(con, g["id"], "opdrachtgever.huisstijl", _ip(request), opdrachtgever=str(oid))
-        return _overzicht(con)
+        return _overzicht(con, g)
 
 
 class NieuweOpdracht(BaseModel):
@@ -202,7 +206,7 @@ def nieuwe_opdracht(oid: uuid.UUID, body: NieuweOpdracht, request: Request, g: d
                     (pid, oid, s, body.naam.strip(), body.type.strip() or ("Doorlopend" if body.soort == "doorlopend" else "Evenement"),
                      json.dumps(info)))
         _audit(con, g["id"], "opdracht.nieuw", _ip(request), project=str(pid), meldpagina=f"/{o['slug']}/{s}")
-        uit = _overzicht(con)
+        uit = _overzicht(con, g)
         uit["nieuw"] = str(pid)
         return uit
 
@@ -220,4 +224,4 @@ def status(pid: uuid.UUID, body: Status, request: Request, g: dict = Depends(beh
         if con.execute("update ssot.project set status = %s where id = %s returning 1", (body.status, pid)).fetchone() is None:
             raise HTTPException(404, {"fout": "Deze opdracht bestaat niet."})
         _audit(con, g["id"], "opdracht.status", _ip(request), project=str(pid), status=body.status)
-        return _overzicht(con)
+        return _overzicht(con, g)

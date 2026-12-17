@@ -9,7 +9,7 @@
 import { KOP } from './stijl';
 import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever } from './api';
+import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type NieuwAccount, type Opdrachtgever, type RuimteStand } from './api';
 import { uuid7 } from './uuid7';
 import { WhatsappBeheer } from './Gesprek';
 import { AlgemeneTelling, EvenementGegevens } from './Evenement';
@@ -48,7 +48,8 @@ export function Beheer() {
   const projecten = useMemo(() => ogs?.flatMap(o => o.projecten.map(p => ({ ...p, og: o.naam }))) ?? [], [ogs]);
   const pid = zoek.get('project') ?? projecten[0]?.id ?? null;
 
-  useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); }, []);
+  const [ruimte, setRuimte] = useState<RuimteStand | null>(null);
+  useEffect(() => { api.projectenEnRuimte().then(x => { setOgs(x.opdrachtgevers); setRuimte(x.ruimte); }).catch((e: ApiFout) => setFout(e.message)); }, []);
   const laad = useCallback(() => {
     if (!pid) return;
     beheer.overzicht(pid).then(x => { setD(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
@@ -117,10 +118,16 @@ export function Beheer() {
         {d && !centralist && <a href="/sak/mobiel" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('badge', 17)}Mijn app</a>}
         {(!d || centralist) && <>
         <Link to="/sak/opdrachten" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('add_business', 17)}Opdrachten</Link>
-        <Link to="/sak/website" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('language', 17)}Website</Link>
+        {ruimte?.systeem && <Link to="/sak/website" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('language', 17)}Website</Link>}
         </>}
-        {rol === 'beheerder' && (
+        {/* Ruimtes (ruimte.py): Systeem geldt voor de hele installatie, dus niet voor elke beheerder. */}
+        {ruimte?.systeem && (
           <Link to="/sak/systeem" style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('key', 17)}Systeem</Link>
+        )}
+        {ruimte && (ruimte.superadmin || rol === 'beheerder' || !d) && (
+          <Link to="/sak/ruimtes" title={ruimte.naam} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>
+            {ms('domain', 17)}{ruimte.superadmin ? 'Ruimtes' : 'Ruimte'}
+          </Link>
         )}
         {rol !== 'service' && (
         <Link to={pid ? `/sak/materiaal?project=${pid}` : '/sak/materiaal'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>
@@ -485,7 +492,12 @@ export function Beheer() {
           </div>}
 
           {tab === 'koppelingen' && centralist && <div style={rooster}>
-              <WhatsappBeheer paneel={paneel} kop={kop} projecten={projecten.map(p => ({ id: p.id, naam: `${p.og} · ${p.naam}` }))} />
+              {ruimte?.systeem
+                ? <WhatsappBeheer paneel={paneel} kop={kop} projecten={projecten.map(p => ({ id: p.id, naam: `${p.og} · ${p.naam}` }))} />
+                : <section style={paneel} aria-label="WhatsApp">
+                    <span style={kop}>WhatsApp</span>
+                    <span style={{ fontSize: 13, color: '#9aa4ad' }}>Het WhatsApp-nummer en de sjablonen zijn van SAK zelf, niet van één bedrijf. Wil je ze aanpassen? Vraag het de beheerder van SAK.</span>
+                  </section>}
               <VerdiepingBeheer pid={d.project.id} personeel={d.personeel.filter(x => x.stand === 'Actief').map(x => ({ id: x.id, naam: x.naam }))} />
           </div>}
         </main>

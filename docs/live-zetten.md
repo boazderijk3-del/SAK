@@ -21,6 +21,15 @@ webapp. Eén adres, dus geen CORS, en het sessiekoekje kan `SameSite=Strict`.
    voer het `secret=` deel handmatig in je authenticator-app in, of zet de link
    om naar een QR-code.
 
+   Daarna, één keer, jezelf superadmin maken (ruimtes voor andere bedrijven,
+   noodtoegang; zie `services/api/sak_api/ruimte.py`). Er kan er maar één zijn:
+
+   ```bash
+   python -m sak_api.beheer superadmin --email jouw@adres.nl
+   ```
+
+   Log daarna opnieuw in; in Beheer staat dan de knop **Ruimtes**.
+
 4. Personeel regel je in **Beheer** (`/sak/beheer`, voor beheerder en
    centralist): maak een dienstcode, laat mensen de QR scannen (naam + pincode
    van 5 cijfers), en geef ze een rol en een positie. Vaste medewerkers voeg je

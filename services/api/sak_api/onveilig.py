@@ -173,6 +173,8 @@ def uitdraaien(pid: uuid.UUID, body: Uitdraai, request: Request, g: dict = Depen
     with pool().connection() as con:
         oud = con.execute(f"{VELDEN} where o.id = %s", (body.id,)).fetchone()
         if oud:   # opnieuw versturen (dubbele klik, slechte verbinding): dezelfde uitdraai
+            if oud["project_id"] != pid:
+                raise HTTPException(409, {"fout": "Deze uitdraai hoort bij een ander evenement."})
             return {**_kort(oud), "inhoud": oud["inhoud"]}
         p = _project(con, pid)
         d = _venster(con, body.dienst)
