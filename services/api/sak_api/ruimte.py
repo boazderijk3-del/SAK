@@ -318,8 +318,9 @@ def _controleer(con, request: Request, g: dict) -> None:
                 raise HTTPException(403, {"fout": "Alleen de superadmin richt ruimtes in."})
             continue
         if stuk == "systeem":
-            if not (g.get("superadmin") or (g.get("hoofdruimte") and g.get("sakRol") == "beheerder")):
-                raise HTTPException(403, {"fout": "Dit geldt voor de hele installatie: alleen de superadmin."})
+            # Een centralist weigert het endpoint zelf al, in zijn eigen woorden.
+            if g.get("sakRol") == "beheerder" and not (g.get("superadmin") or g.get("hoofdruimte")):
+                raise HTTPException(403, {"fout": "Dit geldt voor heel SAK, niet voor één bedrijf: alleen de beheerder van SAK."})
             continue
         if stuk in ("q", "q?"):
             waarde = request.query_params.get("project")
