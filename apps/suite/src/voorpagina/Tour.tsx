@@ -13,7 +13,7 @@ type Tab = { id: string; icoon: string; kort: string; kop: string; tekst: string
 const TABS: Tab[] = [
   {
     id: 'intake', icoon: 'settings_voice', kort: 'AI-intake & porto-log', kop: 'Elke melding komt binnen, langs elke weg',
-    tekst: 'Meldingen komen in één lijst, waar ze ook vandaan komen. De AI zet een voorstel klaar; de centralist beslist.',
+    tekst: 'Meldingen komen in één lijst in de meldkamer, waar ze ook vandaan komen. De AI zet een voorstel klaar; de centralist beslist.',
     punten: [
       'WhatsApp: de AI maakt er een melding van en de melder krijgt automatisch statusupdates',
       'Publieke meldpagina via QR-code, ook anoniem',
@@ -25,7 +25,7 @@ const TABS: Tab[] = [
   },
   {
     id: 'beeld', icoon: 'videocam', kort: 'Live beeld & drone', kop: 'Meekijken op het moment dat het ertoe doet',
-    tekst: 'Een beveiliger drukt op de opnameknop van de bodycam en het beeld staat direct groot in de meldkamer.',
+    tekst: 'Een beveiliger drukt op de opnameknop van de bodycam en het beeld staat direct groot in de meldkamer op locatie. De centralist ziet wat er speelt, een paar honderd meter verderop.',
     punten: [
       'Bodycams op trigger: knop in = beeld in de meldkamer',
       'Vaste en mobiele camera’s in hetzelfde scherm',

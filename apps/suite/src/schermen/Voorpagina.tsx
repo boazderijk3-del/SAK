@@ -21,7 +21,7 @@ import { I, naar } from '../voorpagina/gedeeld';
 
 const STAPPEN: [string, string][] = [
   ['Melding binnen', 'Via WhatsApp, de meldpagina (QR), de telefoonlijn van het evenement, de live porto-log of een fysieke noodknop.'],
-  ['AI-triage & uitgezet', 'De AI zet voorstelmeldingen klaar; de centralist kijkt mee via bodycam of drone en stuurt teams aan.'],
+  ['AI-triage & uitgezet', 'De AI zet voorstelmeldingen klaar; de centralist in de meldkamer op locatie kijkt mee via bodycam of drone en stuurt teams aan.'],
   ['Ter plaatse', 'De beveiliger bevestigt met één tik in de app en stuurt bevindingen of foto’s terug.'],
   ['Afgerond & gehasht', 'Vastgelegd met tijdstempel en digitale hash, en direct verwerkt in het eindrapport.'],
 ];
@@ -59,6 +59,7 @@ export function Voorpagina() {
             </div>
             <ul className="vp-drempels">
               <li><I n="handshake" s={20} />Je vaste beveiligingspartner blijft: instappen kan met alleen de software</li>
+              <li><I n="local_shipping" s={20} />De meldkamer zit op locatie: in de commandowagen of een post op of naast het terrein, dicht bij wat er gebeurt</li>
               <li><I n="smartphone" s={20} />Onze apparatuur is niet verplicht: SAK draait op eigen telefoons en laptops</li>
             </ul>
           </div>
@@ -109,6 +110,7 @@ export function Voorpagina() {
             <ul className="vp-contact-punten">
               <li><I n="schedule" s={20} />Een demo duurt 15 minuten, online of op locatie</li>
               <li><I n="handshake" s={20} />Je vaste beveiligingspartner kan blijven</li>
+              <li><I n="local_shipping" s={20} />Aansturing vanuit de meldkamer op locatie, niet van ver weg</li>
               <li><I n="smartphone" s={20} />Werkt op eigen apparatuur; onze apparatuur is optioneel</li>
               <li><I n="dns" s={20} />Gegevens op servers in de EU (Frankfurt)</li>
             </ul>

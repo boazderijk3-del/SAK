@@ -3,14 +3,14 @@ import { I } from './gedeeld';
 
 export const PAKKETTEN = [
   {
-    id: 'Pakket 1: Software', nummer: 1, naam: 'SAK Software', voor: 'Voor organisaties met eigen beveiliging en meldkamer.',
-    in: ['SAK-platform: meldkamer, app en rapportage', 'Publieke meldpagina met QR-code', 'Werkt op eigen apparatuur; dedicated apparatuur optioneel'],
+    id: 'Pakket 1: Software', nummer: 1, naam: 'SAK Software', voor: 'Voor beveiligingsbedrijven en organisaties die hun eigen meldkamer draaien.',
+    in: ['Je draait met SAK je eigen meldkamer, voor directe aansturing binnen je eigen operatie', 'De app voor je beveiligers en het eindrapport', 'Publieke meldpagina met QR-code', 'Werkt op eigen apparatuur; dedicated apparatuur optioneel'],
     optie: 'Optioneel, met meerprijs vanwege verbruikskosten: WhatsApp-koppeling, telefoonlijn voor het evenement, live porto-log.',
     knop: 'Kies dit pakket',
   },
   {
     id: 'Pakket 2: + Centralisten', nummer: 2, naam: 'SAK + Centralisten', voor: 'Voor strakke regie zonder van vaste beveiliger te wisselen.',
-    in: ['Alles uit Pakket 1', 'Ervaren centralisten in jouw meldkamer', 'Getraind in het aansturen van teams in drukke, hectische omgevingen'],
+    in: ['Alles uit Pakket 1', 'Ervaren centralisten in de meldkamer op locatie: vanuit onze commandowagen of een post op of naast het terrein', 'Getraind in het aansturen van teams in drukke, hectische omgevingen'],
     knop: 'Kies dit pakket', uitgelicht: 'Aanbevolen instap',
   },
   {
@@ -20,7 +20,7 @@ export const PAKKETTEN = [
   },
   {
     id: 'Pakket 4: Volledige Productie', nummer: 4, naam: 'Volledige Productie', voor: 'Eén aanspreekpunt voor veiligheid en service op en om het evenement.',
-    in: ['Levering én aansturing van beveiliging en toegang', 'Verkeersregelaars, EHBO en meldkamer', 'Drone en noodknoppen'],
+    in: ['Levering én aansturing van beveiliging en toegang', 'Verkeersregelaars, EHBO en de meldkamer op locatie', 'Drone en noodknoppen'],
     knop: 'Vraag demo aan',
   },
 ] as const;

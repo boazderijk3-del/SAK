@@ -79,7 +79,7 @@ export const ARTIKELEN: Artikel[] = [
       'Veel organisatoren huren veiligheid in per onderdeel. De beveiliging van de ene partij, EHBO van een vereniging, verkeersregelaars via een uitzendbureau en een meldkamer van weer iemand anders. Elk onderdeel apart is goed te begroten. De kosten zitten in wat ertussen valt.',
       'Vier partijen betekent vier aanspreekpunten, vier draaiboeken en vier manieren van communiceren. Op de avond zelf moet iemand die overdrachten bewaken. Bij een incident waar meerdere teams bij betrokken zijn, gaat tijd verloren aan de vraag wie wat doet en wie wie kan bereiken.',
       'Achteraf zie je het in het verslag, als dat er al is. Elke partij levert een eigen rapport aan, in een eigen vorm, met eigen tijden. Een volledig beeld van de avond moet de organisator zelf in elkaar puzzelen.',
-      'Dat hoeft niet te betekenen dat je alles bij één partij moet onderbrengen. Met SAK als gezamenlijk systeem werken teams van verschillende leveranciers in dezelfde meldkamer, met dezelfde app en hetzelfde logboek. Je vaste beveiligingspartner blijft, en externe teams als techniek of schoonmaak zijn via WhatsApp aan te sturen.',
+      'Dat hoeft niet te betekenen dat je alles bij één partij moet onderbrengen. Met SAK als gezamenlijk systeem werken teams van verschillende leveranciers vanuit dezelfde meldkamer op locatie, met dezelfde app en hetzelfde logboek. Je vaste beveiligingspartner blijft, en externe teams als techniek of schoonmaak zijn via WhatsApp aan te sturen.',
       'Wil je wel één aanspreekpunt, dan kan dat ook: van alleen de software tot de volledige productie van veiligheid en service op en om het evenement. Het verschil zit in wie de regie houdt. Het eindrapport is in alle gevallen één document.',
     ],
   },

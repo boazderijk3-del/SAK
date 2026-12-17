@@ -62,7 +62,7 @@ export function Sandbox() {
       <div className="vp-sandbox-raster">
         <section className="vp-mk" aria-label="Meldkamer (demo)">
           <header className="vp-mk-kop">
-            <span className="vp-mk-titel"><I n="shield" s={16} /> Meldkamer · Zomerfeest <em>(demo)</em></span>
+            <span className="vp-mk-titel"><I n="shield" s={16} /> Meldkamer op locatie · Zomerfeest <em>(demo)</em></span>
             <span className="vp-verbonden"><span aria-hidden="true" />Verbonden</span>
           </header>
 
