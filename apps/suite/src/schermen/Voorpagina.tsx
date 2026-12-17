@@ -1,202 +1,123 @@
-// Voorpagina van securityassistancekit.nl (Boaz, 15-12-2026): wat SAK is, met
-// echte schermen, en bovenin één knop Inloggen. Pas na die klik kies je:
-// tijdelijk (naam + pincode) of vast (e-mail, wachtwoord, authenticator).
-// Alleen voor wie NIET is ingelogd; ingelogd is "/" de programmakeuze.
+// Voorpagina van securityassistancekit.nl (Boaz, 17-12-2026): een verkoopsite
+// voor organisatoren, beveiligers, horeca en gemeenten. Alleen voor wie NIET
+// is ingelogd; ingelogd is "/" de programmakeuze. Inloggen en inchecken lopen
+// via dezelfde keuze als voorheen (voorpagina/Schil.tsx).
 //
-// Dit is ook wat Meta ziet naast de WhatsApp-weergavenaam
-// "SAK Security Assistance Kit"; die naam staat daarom letterlijk in beeld.
-// Licht, zoals de publieke site. De schermen zijn uit de e2e-tests, met
-// testgegevens: geen echte namen of meldingen.
-import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import schild from '../beeld/sak-schild-licht.svg';
-import meldkamer from '../beeld/voorpagina/meldkamer.webp';
-import uitgezet from '../beeld/voorpagina/meldkamer-uitgezet.webp';
-import taak from '../beeld/voorpagina/mobiel-taak.webp';
-import hulp from '../beeld/voorpagina/mobiel-hulp.webp';
-import noodbalk from '../beeld/voorpagina/noodbalk.webp';
-import gesprek from '../beeld/voorpagina/gesprek.webp';
-import rapport from '../beeld/voorpagina/klantrapport.webp';
-import { inchecken } from '../sak/api';
-import { onthoudenDienstcode, vergeetDienstcode } from '../sak/dienstcode';
-import '../stijl/voorpagina.css';
-
-type Dienst = { code: string; project: string; opdrachtgever: string } | null;
-
-type Onderdeel = {
-  id: string; kop: string; tekst: string; punten: string[];
-  beeld: { src: string; alt: string; telefoon?: boolean; extra?: { src: string; alt: string } };
-};
-
-const ONDERDELEN: Onderdeel[] = [
-  {
-    id: 'meldkamer', kop: 'Eén meldkamer voor alles wat binnenkomt',
-    tekst: 'Meldingen van bezoekers, beveiligers en de portofoon komen in één lijst. De centralist neemt aan, zet een taak uit en volgt de taak tot hij is afgerond.',
-    punten: ['Dubbele meldingen samenvoegen; vaker gemeld gaat hoger in de lijst', 'Elke stap met tijd vastgelegd, van binnen tot afgerond', 'Valt de verbinding weg, dan zie je dat meteen, niet een lege lijst'],
-    beeld: { src: uitgezet, alt: 'De meldkamer van SAK: een melding is uitgezet en wacht op ontvangst' },
-  },
-  {
-    id: 'app', kop: 'De app voor wie op de vloer staat',
-    tekst: 'Beveiligers krijgen hun taak op de telefoon, bevestigen met één tik en sturen een kort verslag met foto terug.',
-    punten: ['Werkt door als het bereik wegvalt en verstuurt later', 'Tijdelijke krachten checken in met naam en pincode', 'Einde shift met één knop, met de tijden in het rapport'],
-    beeld: { src: taak, alt: 'De SAK-app op een telefoon met een nieuwe taak', telefoon: true },
-  },
-  {
-    id: 'hulp', kop: 'Hulp vragen zonder te praten',
-    tekst: 'Vaste hulpknoppen in de app, zoals spoed en EHBO. In de meldkamer verschijnt meteen een balk met wie het is en waar.',
-    punten: ['Eén klik pakt alle signalen van één persoon op', 'Ook als het signaal pas later binnenkomt, zie je wanneer er gedrukt is'],
-    beeld: { src: hulp, alt: 'De hulpknoppen in de SAK-app', telefoon: true, extra: { src: noodbalk, alt: 'De alarmbalk in de meldkamer' } },
-  },
-  {
-    id: 'bezoekers', kop: 'Bezoekers melden, en je kunt terugpraten',
-    tekst: 'Via een meldpagina met QR-code of via WhatsApp. De melding staat direct in de meldkamer, en de melder krijgt antwoord en een update als het is afgehandeld.',
-    punten: ['Anoniem melden kan', 'Vaste antwoorden met knoppen, zodat het snel gaat'],
-    beeld: { src: gesprek, alt: 'Het gesprek met een melder in de meldkamer, met vaste antwoorden' },
-  },
-  {
-    id: 'rapport', kop: 'Achteraf laten zien wat er is gebeurd',
-    tekst: 'Het beveiligingsrapport bouwt zichzelf op uit wat er echt is vastgelegd. De opdrachtgever krijgt een eigen rapport en kan live meekijken.',
-    punten: ['Een apart klantrapport, zonder urenoverzicht', 'Geen verzonnen cijfers of risicoscores: alleen wat er is gebeurd'],
-    beeld: { src: rapport, alt: 'Het klantrapport van SAK' },
-  },
-];
+// Alle demo's draaien in de browser met vaste demodata: geen API, geen
+// websocket, geen database. Alleen het formulier onderaan verstuurt iets,
+// naar het bestaande /api/contact.
+//
+// "SAK Security Assistance Kit" staat letterlijk in beeld: Meta legt die naam
+// naast de WhatsApp-weergavenaam.
+import { useEffect, useState } from 'react';
+import { Schil } from '../voorpagina/Schil';
+import { Sandbox } from '../voorpagina/Sandbox';
+import { Tour } from '../voorpagina/Tour';
+import { Rapport } from '../voorpagina/Rapport';
+import { Pakketten, Praktijk, type PakketId } from '../voorpagina/Pakketten';
+import { ArtikelKaarten } from '../voorpagina/Artikelen';
+import { Contact } from '../voorpagina/Contact';
+import { I, naar } from '../voorpagina/gedeeld';
 
 const STAPPEN: [string, string][] = [
-  ['Melding binnen', 'Via de app, de meldpagina, WhatsApp of de portofoon.'],
-  ['Uitgezet', 'De centralist stuurt de juiste mensen erop af.'],
-  ['Ter plaatse', 'De beveiliger bevestigt en meldt wat hij aantreft.'],
-  ['Afgerond', 'Met afloop en verslag, en het staat in het rapport.'],
+  ['Melding binnen', 'Via WhatsApp, de meldpagina (QR), de telefoonlijn van het evenement, de live porto-log of een fysieke noodknop.'],
+  ['AI-triage & uitgezet', 'De AI zet voorstelmeldingen klaar; de centralist in de meldkamer op locatie kijkt mee via bodycam of drone en stuurt teams aan.'],
+  ['Ter plaatse', 'De beveiliger bevestigt met één tik in de app en stuurt bevindingen of foto’s terug.'],
+  ['Afgerond & gehasht', 'Vastgelegd met tijdstempel en digitale hash, en direct verwerkt in het eindrapport.'],
 ];
 
 export function Voorpagina() {
-  // null = geen onthouden dienst, undefined = nog aan het nakijken.
-  const [dienst, zetDienst] = useState<Dienst | undefined>(undefined);
-  const keuze = useRef<HTMLDialogElement>(null);
+  const [pakket, zetPakket] = useState<PakketId | ''>('');
+  const [voorbeeld, zetVoorbeeld] = useState(false);
 
   useEffect(() => {
     document.title = 'SAK Security Assistance Kit';
-    document.documentElement.classList.add('voorpagina');
-    return () => document.documentElement.classList.remove('voorpagina');
+    // Binnenkomen op /#pakketten (bijvoorbeeld vanaf een artikel): de sectie
+    // bestaat pas na de eerste render, dus de browser kon er niet heen.
+    const id = window.location.hash.slice(1);
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
   }, []);
 
-  useEffect(() => {
-    const code = onthoudenDienstcode();
-    if (!code) { zetDienst(null); return; }
-    inchecken.info(code)
-      .then(i => zetDienst({ code, project: i.project, opdrachtgever: i.opdrachtgever }))
-      // Code vervallen of onbekend: niet meer aanbieden. Een storing laat hem
-      // staan; dan valt hij hier alleen weg, de volgende keer komt hij terug.
-      .catch((e: { status?: number }) => { if (e.status === 404) vergeetDienstcode(); zetDienst(null); });
-  }, []);
-
-  const open = () => keuze.current?.showModal();
-  const dicht = () => keuze.current?.close();
+  const kies = (p: PakketId) => { zetPakket(p); naar('contact'); };
+  const vraagVoorbeeld = () => { zetVoorbeeld(true); naar('contact'); };
 
   return (
-    <div className="vp">
-      <header className="vp-kop">
-        <div className="vp-breed vp-kop-binnen">
-          <span className="vp-merk">
-            <img src={schild} alt="" aria-hidden="true" width={24} height={28} />
-            <span>SAK <span className="vp-merk-vol">Security Assistance Kit</span></span>
-          </span>
-          <nav className="vp-nav" aria-label="Op deze pagina">
-            <a href="#meldkamer">Meldkamer</a>
-            <a href="#app">App</a>
-            <a href="#rapport">Rapportage</a>
-          </nav>
-          <button className="vp-knop vp-knop-klein" onClick={open}>Inloggen</button>
-        </div>
-      </header>
-
-      <dialog ref={keuze} className="vp-keuze" aria-labelledby="vp-keuze-kop"
-              onClick={e => { if (e.target === e.currentTarget) dicht(); }}>
-        <div className="vp-keuze-binnen">
-          <div className="vp-keuze-top">
-            <h2 id="vp-keuze-kop">Inloggen</h2>
-            <button className="vp-sluit" onClick={dicht} aria-label="Sluiten">×</button>
-          </div>
-          <div className="vp-keuze-optie">
-            <h3>Ik werk een dienst mee</h3>
-            <p>Tijdelijke medewerker: je logt in met je naam en een pincode van vijf cijfers.</p>
-            {dienst === undefined ? null : dienst ? (
-              <>
-                <Link className="vp-knop" to={`/inchecken/${dienst.code}`}>Verder bij {dienst.project}</Link>
-                <p className="vp-klein">{dienst.opdrachtgever}. Je vult alleen je naam en pincode in. <Link to="/inchecken">Andere dienst</Link></p>
-              </>
-            ) : (
-              <>
-                <Link className="vp-knop" to="/inchecken">Dienstcode invullen</Link>
-                <p className="vp-klein">Of scan de QR-code bij de ingang: die opent meteen de goede dienst.</p>
-              </>
-            )}
-          </div>
-          <div className="vp-keuze-optie">
-            <h3>Vaste medewerker of beheerder</h3>
-            <p>Meldkamer, beheer en rapportage: met je e-mailadres, wachtwoord en de code uit je authenticator-app.</p>
-            <Link className="vp-knop vp-knop-rustig" to="/inloggen">Inloggen met e-mail</Link>
-          </div>
-        </div>
-      </dialog>
-
-      <main>
-        <section className="vp-held">
-          <div className="vp-breed vp-held-binnen">
-            <div>
-              <p className="vp-eyebrow">SAK · Security Assistance Kit</p>
-              <h1>De meldkamer en app voor beveiliging op evenementen</h1>
-              <p className="vp-lead">
-                SAK brengt meldkamer, beveiligers, bezoekers en opdrachtgever samen in één systeem.
-                Je ziet wat er gebeurt terwijl het gebeurt, en achteraf kun je laten zien wat je hebt gedaan.
-              </p>
-              <a className="vp-knop vp-knop-rustig" href="#meldkamer">Bekijk wat SAK doet</a>
+    <Schil opVoorpagina>
+      <section className="vp-held">
+        <div className="vp-breed vp-held-binnen">
+          <div className="vp-held-tekst">
+            <p className="vp-eyebrow">SAK · Security Assistance Kit</p>
+            <h1>Van reactief blussen naar proactief sturen.</h1>
+            <p className="vp-lead">
+              De meldkamer, app en operatie voor beveiliging op evenementen. Bundel bezoekersmeldingen,
+              AI portofoon-transcriptie, live bodycams en toegangscontrole op één scherm. Werk met je eigen
+              team en eigen apparatuur, of laat ons de volledige veiligheidsketen regelen.
+            </p>
+            <div className="vp-rij">
+              <a className="vp-knop vp-knop-oranje" href="#contact" onClick={e => { e.preventDefault(); naar('contact'); }}>Plan een live demo</a>
+              <a className="vp-knop vp-knop-rustig" href="#pakketten" onClick={e => { e.preventDefault(); naar('pakketten'); }}>Bekijk de 4 pakketten</a>
             </div>
-            <div className="vp-held-beeld">
-              <img className="vp-scherm" src={meldkamer} alt="De meldkamer van SAK" width={1440} height={900} />
-              <img className="vp-scherm vp-telefoon vp-held-telefoon" src={taak} alt="De SAK-app op een telefoon" width={390} height={844} />
-            </div>
+            <ul className="vp-drempels">
+              <li><I n="handshake" s={20} />Je vaste beveiligingspartner blijft: instappen kan met alleen de software</li>
+              <li><I n="local_shipping" s={20} />De meldkamer zit op locatie: in de commandowagen of een post op of naast het terrein, dicht bij wat er gebeurt</li>
+              <li><I n="smartphone" s={20} />Onze apparatuur is niet verplicht: SAK draait op eigen telefoons en laptops</li>
+            </ul>
           </div>
-        </section>
-
-        <section className="vp-zacht">
-          <div className="vp-breed vp-blok">
-            <h2>Zo loopt een melding</h2>
-            <ol className="vp-stappen">
-              {STAPPEN.map(([kop, tekst], i) => <li key={kop}><span>{i + 1}</span><strong>{kop}</strong>{tekst}</li>)}
-            </ol>
-          </div>
-        </section>
-
-        {ONDERDELEN.map((o, i) => (
-          <section key={o.id} id={o.id} className={i % 2 ? 'vp-onderdeel vp-omgekeerd' : 'vp-onderdeel'}>
-            <div className="vp-breed vp-onderdeel-binnen">
-              <div className="vp-onderdeel-tekst">
-                <h2>{o.kop}</h2>
-                <p>{o.tekst}</p>
-                <ul>{o.punten.map(p => <li key={p}>{p}</li>)}</ul>
-              </div>
-              <div className={'vp-onderdeel-beeld' + (o.beeld.telefoon ? ' vp-met-telefoon' : '') + (o.beeld.extra ? ' vp-met-extra' : '')}>
-                {o.beeld.extra && <img className="vp-scherm" src={o.beeld.extra.src} alt={o.beeld.extra.alt} />}
-                <img className={o.beeld.telefoon ? 'vp-scherm vp-telefoon' : 'vp-scherm'} src={o.beeld.src} alt={o.beeld.alt} />
-              </div>
-            </div>
-          </section>
-        ))}
-
-        <section className="vp-slot">
-          <div className="vp-breed vp-blok">
-            <h2>Werk je met SAK?</h2>
-            <p>Log in met je dienstcode of met je eigen account.</p>
-            <button className="vp-knop" onClick={open}>Inloggen</button>
-          </div>
-        </section>
-      </main>
-
-      <footer className="vp-voet">
-        <div className="vp-breed">
-          SAK Security Assistance Kit. Gegevens staan op servers in de EU (Frankfurt). Voor bezoekers: <a href="https://veiliguit-veiligthuis.nl">Veilig Uit, Veilig Thuis</a>.
+          <Sandbox />
         </div>
-      </footer>
-    </div>
+      </section>
+
+      <section className="vp-zacht" aria-labelledby="vp-stappen-kop">
+        <div className="vp-breed vp-blok">
+          <h2 id="vp-stappen-kop">Zo loopt een melding</h2>
+          <ol className="vp-stappen">
+            {STAPPEN.map(([kop, tekst], i) => <li key={kop}><span>{i + 1}</span><strong>{kop}</strong>{tekst}</li>)}
+          </ol>
+        </div>
+      </section>
+
+      <section id="systeem" className="vp-anker" aria-labelledby="vp-systeem-kop">
+        <div className="vp-breed vp-blok">
+          <p className="vp-eyebrow">Het Systeem</p>
+          <h2 id="vp-systeem-kop">Vijf onderdelen, één meldkamer</h2>
+          <p className="vp-intro">Klik door de onderdelen. Elke demo werkt, met voorbeeldgegevens.</p>
+          <Tour />
+        </div>
+      </section>
+
+      <section className="vp-zacht vp-anker" id="rapport">
+        <Rapport vraagVoorbeeld={vraagVoorbeeld} />
+      </section>
+
+      <section aria-label="Gebouwd voor de praktijk">
+        <Praktijk />
+      </section>
+
+      <section id="pakketten" className="vp-zacht vp-anker">
+        <Pakketten kies={kies} />
+      </section>
+
+      <section id="artikelen" className="vp-anker">
+        <ArtikelKaarten />
+      </section>
+
+      <section id="contact" className="vp-contact vp-anker" aria-labelledby="vp-contact-kop">
+        <div className="vp-breed vp-blok vp-contact-binnen">
+          <div className="vp-contact-tekst">
+            <p className="vp-pilot">Pilot februari 2027 · we zoeken lanceringspartners</p>
+            <h2 id="vp-contact-kop">Klaar om je volgende evenement strakker te draaien?</h2>
+            <p>Plan een live demo van 15 minuten of vraag een voorstel op maat aan — van losse softwarelicentie op eigen apparatuur tot volledige productie.</p>
+            <ul className="vp-contact-punten">
+              <li><I n="schedule" s={20} />Een demo duurt 15 minuten, online of op locatie</li>
+              <li><I n="handshake" s={20} />Je vaste beveiligingspartner kan blijven</li>
+              <li><I n="local_shipping" s={20} />Aansturing vanuit de meldkamer op locatie, niet van ver weg</li>
+              <li><I n="smartphone" s={20} />Werkt op eigen apparatuur; onze apparatuur is optioneel</li>
+              <li><I n="dns" s={20} />Gegevens op servers in de EU (Frankfurt)</li>
+            </ul>
+          </div>
+          <Contact pakket={pakket} zetPakket={zetPakket} voorbeeld={voorbeeld} zetVoorbeeld={zetVoorbeeld} />
+        </div>
+      </section>
+    </Schil>
   );
 }

@@ -439,3 +439,10 @@ export const gesprekApi = {
   sjablonenVernieuwen: () => vraag<WhatsappSjablonen>('/api/sak/whatsapp/sjablonen/vernieuwen', { method: 'POST' }),
   sjablonenAanvragen: () => vraag<WhatsappSjablonen>('/api/sak/whatsapp/sjablonen/aanvragen', { method: 'POST' }),
 };
+
+/** Het contactformulier op de voorpagina gebruikt hetzelfde adres als de
+ *  publieke site: de beheerder leest het in Beheer → Website. */
+export const contact = {
+  versturen: (b: { naam: string; organisatie: string; email: string; telefoon: string; bericht: string }) =>
+    vraag<{ ok: true }>('/api/contact', post({ ...b, rol: '' })),
+};

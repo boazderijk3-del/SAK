@@ -128,10 +128,7 @@ test('voorpagina · niet ingelogd op / → SAK-voorpagina met beide inlogwegen',
   await expect(page.getByText('SAK · Security Assistance Kit')).toBeVisible();
   // een kapot plaatje is ook "zichtbaar" (CLAUDE.md): het logo moet echt geladen zijn
   await expect.poll(() => page.locator('.vp-merk img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
-  // de schermen op de pagina moeten echt geladen zijn, niet alleen "zichtbaar"
-  for (const img of await page.locator('.vp-held-beeld img').all()) {
-    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
-  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Van reactief blussen naar proactief sturen.' })).toBeVisible();
   // bovenin één knop; pas na de klik de keuze tussen tijdelijk en vast
   await expect(page.getByRole('link', { name: 'Inloggen met e-mail' })).toBeHidden();
   await page.getByRole('banner').getByRole('button', { name: 'Inloggen' }).click();
@@ -183,8 +180,189 @@ test('voorpagina · de inlogkeuze sluit met Escape en met het kruisje', async ({
   await expect(keuze).toBeHidden();
 });
 
-test('voorpagina · op een telefoon steekt niets uit', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+// Verkoopsite (Boaz, 17-12-2026). De demo's draaien in de browser met vaste
+// demodata: ze mogen NOOIT de API, een websocket of de database raken.
+function apiVerkeer(page: import('@playwright/test').Page) {
+  const verzoeken: string[] = [];
+  page.on('request', r => { if (new URL(r.url()).pathname.startsWith('/api/')) verzoeken.push(r.url()); });
+  // de websocket van de Vite-ontwikkelserver (herladen) telt niet mee
+  page.on('websocket', w => { if (!/[?&]token=/.test(w.url())) verzoeken.push(w.url()); });
+  return verzoeken;
+}
+
+test('voorpagina · hero-demo: bodycam → versterking → app → onderweg met hashregel, zonder API', async ({ page }) => {
+  const fouten: string[] = [];
+  page.on('pageerror', e => fouten.push(e.message));
+  const verzoeken = apiVerkeer(page);
   await page.goto('/');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const demo = page.locator('[data-demo=hero]');
+  await expect(demo.getByText('Interactieve demo — klik om te testen')).toBeVisible();
+  await demo.getByRole('button', { name: 'Test Bodycam-trigger' }).click();
+  await expect(demo.getByText('LIVE · REC')).toBeVisible();
+  await expect(demo.locator('[data-timer]')).not.toHaveText('00:00', { timeout: 3000 });
+  await demo.getByRole('button', { name: 'Stuur direct versterking →' }).click();
+  const app = demo.getByRole('region', { name: 'SAK-app van een beveiliger (demo)' });
+  await expect(app.getByRole('button', { name: 'Alleen ontvangen, ik kan nog niet weg' })).toBeVisible();
+  await app.getByRole('button', { name: 'Ontvangen, ik ga' }).click();
+  await expect(demo.locator('[data-status]')).toHaveText('Onderweg');
+  // een echte SHA-256: 64 hextekens, en elke regel een andere
+  const hashes = await demo.locator('.vp-log-hash').evaluateAll(els => els.map(e => e.getAttribute('title')));
+  expect(hashes).toHaveLength(3);
+  for (const h of hashes) expect(h).toMatch(/^[0-9a-f]{64}$/);
+  expect(new Set(hashes).size).toBe(3);
+  await demo.getByRole('button', { name: 'Demo opnieuw beginnen' }).click();
+  await expect(demo.getByText('Logboek: nog niets vastgelegd.')).toBeVisible();
+  await expect(demo.getByRole('button', { name: 'Test Bodycam-trigger' })).toBeEnabled();
+  expect(verzoeken).toEqual([]);
+  expect(fouten).toEqual([]);
 });
+
+test('voorpagina · systeem-tour: vijf tabbladen, elk met een werkende demo, zonder API', async ({ page }) => {
+  const fouten: string[] = [];
+  page.on('pageerror', e => fouten.push(e.message));
+  const verzoeken = apiVerkeer(page);
+  await page.goto('/');
+  const tabs = page.getByRole('tablist', { name: 'Onderdelen van SAK' });
+  await expect(tabs.getByRole('tab')).toHaveCount(5);
+  const paneel = page.getByRole('tabpanel');
+
+  await paneel.getByRole('button', { name: 'Zet uit bij team' }).click();
+  await expect(paneel.getByText('Uitgezet aan Team Noord')).toBeVisible();
+  await paneel.getByRole('button', { name: 'Stuur statusupdate: onderweg' }).click();
+  await expect(paneel.getByText('Er is een beveiliger onderweg.')).toBeVisible();
+
+  // pijltje naar rechts gaat naar het volgende tabblad (ARIA-patroon)
+  await tabs.getByRole('tab', { selected: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.getByRole('tab', { name: 'Live beeld & drone' })).toHaveAttribute('aria-selected', 'true');
+  await paneel.getByRole('button', { name: 'Drone Periferie (Noordzijde)' }).click();
+  await expect(paneel.getByText('LIVE · IN DE LUCHT')).toBeVisible();
+
+  await tabs.getByRole('tab', { name: 'Noodknop met 4 knoppen' }).click();
+  // dezelfde namen en volgorde als de knoppen in de app (MobielNoodknop.tsx)
+  await expect(paneel.locator('.vp-fysiek strong')).toHaveText(['Spoed', 'Assistentie', 'Hulp', 'EHBO']);
+  await paneel.getByRole('button', { name: /^EHBO/ }).click();
+  await expect(paneel.getByText('EHBO · noodknop')).toBeVisible();
+
+  await tabs.getByRole('tab', { name: 'Poort, tickets & ontzeggingen' }).click();
+  await expect(paneel.getByText('Al gescand om 21:14')).toBeVisible();
+  await paneel.getByRole('button', { name: 'Bekijk historie' }).click();
+  await expect(paneel.getByText('Opnieuw aangeboden bij Ingang West')).toBeVisible();
+  await paneel.getByRole('button', { name: 'Los op & laat door' }).click();
+  await expect(paneel.getByText('Doorgelaten na controle')).toBeVisible();
+  await paneel.getByRole('button', { name: 'Ontzeggingen' }).click();
+  await expect(paneel.getByText('M. v. D.')).toBeVisible();
+  await paneel.getByRole('button', { name: 'Spoel door naar na het evenement' }).click();
+  await expect(paneel.getByText('automatisch van de lijst gehaald')).toBeVisible();
+
+  await tabs.getByRole('tab', { name: 'App & apparatuur' }).click();
+  await paneel.getByRole('button', { name: 'Kelder' }).click();
+  await expect(paneel.locator('.vp-baro-uitkomst dd')).toHaveText('Kelder');
+  // geen verbinding is een melding, geen lege lijst (architectuur, regel 2)
+  await paneel.getByText('Simuleer wegvallend bereik').click();
+  await expect(paneel.getByRole('status').filter({ hasText: 'Geen verbinding.' })).toBeVisible();
+  await paneel.getByRole('button', { name: 'Afvinken' }).first().click();
+  await expect(paneel.getByText('1 wacht op verbinding')).toBeVisible();
+  await expect(paneel.getByRole('listitem').filter({ hasText: 'Controle garderobe' })).toBeVisible();
+  await paneel.getByText('Simuleer wegvallend bereik').click();
+  await expect(paneel.getByText('Verbonden · 1 verstuurd')).toBeVisible();
+
+  expect(verzoeken).toEqual([]);
+  expect(fouten).toEqual([]);
+});
+
+test('voorpagina · pakket kiezen vult het formulier, en de aanvraag gaat naar /api/contact', async ({ page }) => {
+  let ontvangen: Record<string, string> | null = null;
+  await page.route('**/api/contact', async r => { ontvangen = r.request().postDataJSON(); await r.fulfill({ json: { ok: true } }); });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Kies dit pakket: Pakket 2, SAK + Centralisten' }).click();
+  const form = page.locator('#contact');
+  await expect(form.getByRole('radio', { name: 'Pakket 2: + Centralisten' })).toBeChecked();
+  await expect(form.getByRole('heading', { name: 'Klaar om je volgende evenement strakker te draaien?' })).toBeInViewport();
+
+  // leeg versturen: duidelijke fouten, de cursor in het eerste foute veld
+  await form.getByRole('button', { name: 'Aanvraag versturen' }).click();
+  await expect(form.getByText('Vul je naam in.')).toBeVisible();
+  await expect(form.getByText('Vul je e-mailadres in.')).toBeVisible();
+  await expect(form.getByLabel('Naam')).toBeFocused();
+  expect(ontvangen).toBeNull();
+
+  await form.getByLabel('Naam').fill('Test Organisator');
+  await form.getByLabel('Organisatie / evenement').fill('Stadsfestival (test)');
+  await form.getByLabel('E-mailadres').fill('test@voorbeeld.nl');
+  await form.getByRole('radio', { name: 'Eigen apparatuur' }).check();
+  await form.getByRole('checkbox', { name: 'Stuur mij ook een geanonimiseerd voorbeeld-eindrapport' }).check();
+  await form.getByLabel(/Korte toelichting/).fill('Drie dagen, 5.000 bezoekers.');
+  await form.getByRole('button', { name: 'Aanvraag versturen' }).click();
+  await expect(form.getByText('Je aanvraag is verstuurd')).toBeVisible();
+  expect(ontvangen!.naam).toBe('Test Organisator');
+  expect(ontvangen!.organisatie).toBe('Stadsfestival (test)');
+  expect(ontvangen!.rol).toBe('');
+  expect(ontvangen!.bericht).toContain('Interesse: Pakket 2: + Centralisten');
+  expect(ontvangen!.bericht).toContain('Apparatuur: Eigen apparatuur');
+  expect(ontvangen!.bericht).toContain('Voorbeeld-eindrapport: ja');
+  expect(ontvangen!.bericht).toContain('Drie dagen, 5.000 bezoekers.');
+});
+
+test('voorpagina · een mislukte aanvraag zegt dat, en de gegevens blijven staan', async ({ page }) => {
+  await page.route('**/api/contact', r => r.fulfill({ status: 429, json: { detail: { fout: 'Je hebt net al een paar berichten gestuurd. Probeer het later opnieuw.' } } }));
+  await page.goto('/#contact');
+  const form = page.locator('#contact');
+  await form.getByLabel('Naam').fill('Test');
+  await form.getByLabel('E-mailadres').fill('test@voorbeeld.nl');
+  await form.getByRole('button', { name: 'Aanvraag versturen' }).click();
+  await expect(form.getByRole('alert')).toContainText('Je hebt net al een paar berichten gestuurd.');
+  await expect(form.getByLabel('Naam')).toHaveValue('Test');
+});
+
+test('voorpagina · voorbeeld-eindrapport opent, en "eigen PDF" vinkt het formulier aan', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Bekijk voorbeeld-eindrapport' }).click();
+  const rapport = page.getByRole('dialog', { name: 'Voorbeeld-eindrapport' });
+  await expect(rapport.getByRole('heading', { name: 'Terugkerende knelpunten' })).toBeVisible();
+  await expect(rapport.getByText(/Controlegetal van dit voorbeeld: [0-9a-f]{10}…/)).toBeVisible();
+  await rapport.getByRole('button', { name: 'Vraag een eigen PDF-voorbeeld aan' }).click();
+  await expect(rapport).toBeHidden();
+  await expect(page.getByRole('checkbox', { name: 'Stuur mij ook een geanonimiseerd voorbeeld-eindrapport' })).toBeChecked();
+});
+
+test('voorpagina · artikelen hebben een eigen adres, met inloggen in de kop', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#artikelen').getByRole('link')).toHaveCount(6);
+  await page.getByRole('link', { name: /Nooit meer een melding missen door ruis op de portofoon/ }).click();
+  await expect(page).toHaveURL(/\/artikelen\/nooit-meer-een-melding-missen$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nooit meer een melding missen door ruis op de portofoon');
+  await expect(page).toHaveTitle(/^Nooit meer een melding missen/);
+  // ook hier werkt de inlogkeuze
+  await page.getByRole('banner').getByRole('button', { name: 'Inloggen' }).click();
+  await expect(page.getByRole('dialog', { name: 'Inloggen' }).getByRole('link', { name: 'Dienstcode invullen' })).toBeVisible();
+  // een onbekend artikel gaat terug naar de voorpagina
+  await page.goto('/artikelen/bestaat-niet');
+  await expect(page).toHaveURL(/\/#artikelen$/);
+});
+
+test('voorpagina · onderaan: inloggen met dienstcode of account', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('contentinfo').getByRole('button', { name: 'Werk je al met SAK? Inloggen met dienstcode of account →' }).click();
+  await expect(page.getByRole('dialog', { name: 'Inloggen' })).toBeVisible();
+});
+
+for (const breedte of [320, 390, 768]) {
+  test(`voorpagina · op ${breedte} breed steekt niets uit, ook niet met elke demo open`, async ({ page }) => {
+    await page.setViewportSize({ width: breedte, height: 844 });
+    await page.goto('/');
+    const breed = () => page.evaluate(() => document.documentElement.scrollWidth);
+    expect(await breed()).toBeLessThanOrEqual(breedte);
+    await page.getByRole('button', { name: 'Test Bodycam-trigger' }).click();
+    await page.getByRole('button', { name: 'Stuur direct versterking →' }).click();
+    await page.getByRole('button', { name: 'Ontvangen, ik ga' }).click();
+    expect(await breed()).toBeLessThanOrEqual(breedte);
+    for (const tab of ['Live beeld & drone', 'Noodknop met 4 knoppen', 'Poort, tickets & ontzeggingen', 'App & apparatuur']) {
+      await page.getByRole('tab', { name: tab }).click();
+      expect(await breed(), tab).toBeLessThanOrEqual(breedte);
+    }
+    // de tabbladen mogen zelf horizontaal scrollen, maar de pagina niet
+    await page.getByRole('button', { name: 'Bekijk voorbeeld-eindrapport' }).click();
+    expect(await breed()).toBeLessThanOrEqual(breedte);
+  });
+}

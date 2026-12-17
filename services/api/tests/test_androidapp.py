@@ -25,3 +25,10 @@ def test_qr_naar_de_downloadpagina_is_een_los_bruikbaar_svg(app_schoon):
 def test_app_is_geen_opdrachtgevernaam(app_schoon):
     from sak_api.klanten import GERESERVEERD
     assert "app" in GERESERVEERD
+
+
+def test_artikelen_is_geen_opdrachtgevernaam():
+    # /artikelen/<slug> zijn de artikelen van de voorpagina; een opdrachtgever
+    # met de slug "artikelen" zou ze als meldpagina opeten (twee delen in de URL).
+    from sak_api.klanten import GERESERVEERD
+    assert "artikelen" in GERESERVEERD
