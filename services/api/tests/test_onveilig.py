@@ -141,7 +141,12 @@ def test_personeel_meldt_een_onveilige_situatie_en_vinkt_hem_af(opzet, app_schoo
         assert mijn["omschrijving"] == "kratten voor de nooduitgang" and "contact" not in str(lijst)
         assert wie.get(mijn["fotos"][0]).headers["content-type"] == "image/jpeg"
     assert politie.get("/api/mobiel/onveilig").status_code == 403
-    assert politie.post("/api/mobiel/onveilig", json={**body, "id": str(uuid.uuid4())}).status_code == 403
+    # Melden mag iedereen met een plek, ook extern (Boaz 17-12-2026); de lijst zien en afvinken niet.
+    pm = str(uuid.uuid4())
+    r = politie.post("/api/mobiel/onveilig", json={**body, "id": pm, "fotos": []})
+    assert r.status_code == 200 and r.json()["situaties"] == []
+    assert pm in {x["id"] for x in mk.get(f"/api/sak/onveilig/{pid}").json()["situaties"]}
+    assert politie.post(f"/api/mobiel/onveilig/{pm}/opgelost", json={}).status_code == 403
 
     # Afvinken: weg uit de open lijst, opgelost in de meldkamer, met wie het deed.
     na = schoonmaak.post(f"/api/mobiel/onveilig/{mid}/opgelost", json={}).json()

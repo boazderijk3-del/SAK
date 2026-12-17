@@ -5,6 +5,8 @@ Twee soorten accounts:
 - project: voor de korte projecten (één feest van 3 à 4 dagen). Iemand scant
   de QR of tikt de dienstcode in, kiest zelf naam en pincode, en staat dan als
   "aangemeld" in de lijst. Beheer of centralist geeft een rol en een positie.
+  Of Beheer zet de accounts vooraf klaar uit een Excel-lijst (klaarzetten.py):
+  dan vult iemand dezelfde naam in, kiest een pincode, en is meteen ingedeeld.
 
 Beheerder en centralist mogen allebei toevoegen en intrekken: de centralist is
 verantwoordelijk voor de zuiverheid van de informatie. Alleen de beheerder
@@ -88,7 +90,11 @@ def _toegang(con, code: str) -> dict:
 def code_info(code: str):
     with pool().connection() as con:
         t = _toegang(con, code)
-    return {"project": t["project"], "opdrachtgever": t["opdrachtgever"], "open": t["open"]}
+        # Staan er nog klaargezette accounts (klaarzetten.py), dan kan wie op de lijst
+        # staat zich ook aanmelden als aanmelden dicht is.
+        lijst = bool(con.execute("select 1 from auth.gebruiker where soort = 'project' and project_id = %s"
+                                 " and klaargezet is not null and ingetrokken is null limit 1", (t["project_id"],)).fetchone())
+    return {"project": t["project"], "opdrachtgever": t["opdrachtgever"], "open": t["open"], "lijst": lijst}
 
 
 class Aanmelding(BaseModel):
@@ -120,10 +126,18 @@ def aanmelden(code: str, body: Aanmelding, request: Request, response: Response)
     pin_hash = ph.hash(body.pincode)
     with pool().connection() as con:
         t = _toegang(con, code)
+        bestaand = con.execute("select id, klaargezet, ingetrokken from auth.gebruiker where soort = 'project'"
+                               " and project_id = %s and lower(naam) = lower(%s) for update", (t["project_id"], naam)).fetchone()
+        if bestaand and bestaand["klaargezet"] and not bestaand["ingetrokken"]:
+            # Klaargezet uit de lijst (klaarzetten.py): dit account wordt nu van hem.
+            # Ook als aanmelden dicht staat: wie op de lijst staat, hoort erbij.
+            return _klaargezet_aanmelden(con, t, bestaand["id"], naam, pin_hash, request, response)
         if not t["open"]:
-            raise HTTPException(409, {"fout": "Aanmelden staat dicht. Vraag de centralist om het open te zetten."})
-        if con.execute("select 1 from auth.gebruiker where soort = 'project' and project_id = %s and lower(naam) = lower(%s)",
-                       (t["project_id"], naam)).fetchone():
+            raise HTTPException(409, {"fout": "Aanmelden staat dicht. Vraag de centralist om het open te zetten."
+                                              " Sta je op de lijst? Vul dan je naam in zoals hij bij ons bekend is."})
+        if bestaand and bestaand["ingetrokken"]:
+            raise HTTPException(403, {"fout": "Je toegang is ingetrokken. Meld je bij de centralist."})
+        if bestaand:
             raise HTTPException(409, {"fout": "Deze naam staat er al. Ben je al aangemeld? Kies dan Inloggen. "
                                               "Anders: zet je achternaam erbij."})
         n = con.execute("select count(*) as n from auth.gebruiker where soort = 'project' and project_id = %s",
@@ -140,6 +154,20 @@ def aanmelden(code: str, body: Aanmelding, request: Request, response: Response)
         begin_shift(con, t["project_id"], gid, "inchecken")
         _audit(con, gid, "projectaccount.aangemeld", _ip(request), project=str(t["project_id"]), naam=naam)
         _sessie(con, response, request, gid)
+    return {"ok": True}
+
+
+def _klaargezet_aanmelden(con, t, gid, naam: str, pin_hash: str, request: Request, response: Response) -> dict:
+    """Rol, groep, positie en roepnaam staan al; alleen de pincode en de plek komen erbij."""
+    con.execute("update auth.gebruiker set wachtwoord_hash = %s, klaargezet = null, mislukt = 0, geblokkeerd_tot = null,"
+                " wachtwoord_gewijzigd = now() where id = %s", (pin_hash, gid))
+    con.execute("update sak.personeel set actief = true, aangemeld = now() where project_id = %s and gebruiker_id = %s",
+                (t["project_id"], gid))
+    con.execute("insert into sak.incheck (project_id, gebruiker_id, soort, apparaat) values (%s, %s, 'aangemeld', %s)",
+                (t["project_id"], gid, request.headers.get("user-agent", "")[:200]))
+    begin_shift(con, t["project_id"], gid, "inchecken")
+    _audit(con, gid, "projectaccount.aangemeld", _ip(request), project=str(t["project_id"]), naam=naam, klaargezet=True)
+    _sessie(con, response, request, gid)
     return {"ok": True}
 
 
@@ -160,6 +188,8 @@ def inloggen(code: str, body: Aanmelding, request: Request, response: Response):
             except (VerifyMismatchError, InvalidHashError):
                 pass
             _weiger(con, 401, FOUT_PIN)
+        if g["klaargezet"] and not g["ingetrokken"]:
+            _weiger(con, 409, {"fout": "Je staat klaar, maar hebt nog geen pincode. Kies Eerste keer en kies een pincode."})
         if g["ingetrokken"]:
             _audit(con, g["id"], "inchecken.ingetrokken", ip)
             _weiger(con, 403, {"fout": "Je toegang is ingetrokken. Meld je bij de centralist."})
@@ -183,7 +213,7 @@ def inloggen(code: str, body: Aanmelding, request: Request, response: Response):
 
 def _personeel(con, pid) -> list[dict]:
     rijen = con.execute("""
-        select g.id, g.naam, g.email, g.soort, g.rollen->>'sak' as sakrol, g.ingetrokken,
+        select g.id, g.naam, g.email, g.soort, g.rollen->>'sak' as sakrol, g.ingetrokken, g.klaargezet,
                p.rol, p.positie_id, coalesce(pos.naam, p.post) as positie, p.actief, p.aangemeld, p.roepnaam,
                gr.id as groep_id, gr.naam as groep,
                (select max(tijd) from sak.incheck i where i.gebruiker_id = g.id and i.project_id = p.project_id) as gescand,
@@ -196,10 +226,13 @@ def _personeel(con, pid) -> list[dict]:
         left join sak.groep gr on gr.id = p.groep_id and gr.actief
         left join sak.toestel_stand ts on ts.gebruiker_id = g.id
         where p.project_id = %s
-        order by (g.ingetrokken is null and p.actief) desc, p.rol is null desc, g.naam""", (pid,)).fetchall()
+        order by (g.ingetrokken is null and (p.actief or g.klaargezet is not null)) desc,
+                 g.klaargezet is not null, p.rol is null desc, g.naam""", (pid,)).fetchall()
     uit = []
     for r in rijen:
-        stand = ("Ingetrokken" if r["ingetrokken"] or not r["actief"]
+        # Klaargezet (klaarzetten.py): staat op de lijst, heeft zich nog niet aangemeld.
+        stand = ("Ingetrokken" if r["ingetrokken"] or (not r["actief"] and not r["klaargezet"])
+                 else "Klaargezet" if r["klaargezet"]
                  else "Wacht op rol" if r["rol"] is None else "Actief")
         uit.append({"id": str(r["id"]), "naam": r["naam"], "email": r["email"], "soort": r["soort"],
                     "rol": r["rol"], "positieId": str(r["positie_id"]) if r["positie_id"] else None,
@@ -370,7 +403,9 @@ def intrekken(pid: uuid.UUID, gid: uuid.UUID, body: Intrekken, request: Request,
 def herstellen(pid: uuid.UUID, gid: uuid.UUID, request: Request, g: dict = Depends(beheer_gebruiker)):
     with pool().connection() as con:
         _niet_meldkamer(con, g, gid)
-        n = con.execute("update sak.personeel set actief = true where project_id = %s and gebruiker_id = %s",
+        # Een klaargezet account blijft na herstellen klaarstaan: actief pas na het aanmelden.
+        n = con.execute("update sak.personeel p set actief = g.klaargezet is null from auth.gebruiker g"
+                        " where g.id = p.gebruiker_id and p.project_id = %s and p.gebruiker_id = %s",
                         (pid, gid)).rowcount
         if not n:
             raise HTTPException(404, {"fout": "Deze persoon staat niet in dit project."})

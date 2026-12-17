@@ -109,7 +109,8 @@ export type RuimteStand = {
 export type BeheerPersoon = {
   id: string; naam: string; email: string | null; soort: 'vast' | 'project'; rol: string | null;
   positieId: string | null; positie: string; groepId: string | null; groep: string | null;
-  stand: 'Actief' | 'Wacht op rol' | 'Ingetrokken';
+  /** Klaargezet = uit de lijst klaargezet (klaarzetten.py), nog niet aangemeld: geen pincode, geen opdrachten. */
+  stand: 'Actief' | 'Wacht op rol' | 'Klaargezet' | 'Ingetrokken';
   /** Roepnaam voor de portofoon (roepnamen.py); null = nog niet toegewezen. */
   roepnaam: string | null;
   ingetrokken: { naam: string; tijd: string; reden: string } | null; aangemeld: string; laatstGescand: string | null; laatstVerbonden: string | null; online: boolean;
@@ -140,6 +141,11 @@ export type Beheer = {
   scans: { tijd: string; soort: 'aangemeld' | 'ingecheckt'; naam: string }[];
 };
 export type NieuwAccount = { wachtwoord: string; otpauth: string; qr: string };
+/** Eén regel uit een ingelezen lijst, zoals de server hem beoordeelt (klaarzetten.py). */
+export type LijstRegel = {
+  regel: number | null; naam: string; rol: string | null; groep: string | null; positie: string | null; roepnaam: string | null;
+  status: 'nieuw' | 'bijwerken' | 'fout'; meldingen: string[]; nieuweGroep: boolean; nieuwePositie: boolean;
+};
 
 export class ApiFout extends Error {
   status: number;
@@ -270,6 +276,13 @@ export const beheer = {
   positie: (pid: string, naam: string, soort: string) => vraag<Beheer>(`${B(pid)}/posities`, post({ naam, soort })),
   positiesVanMeldpagina: (pid: string) => vraag<Beheer>(`${B(pid)}/posities/van-meldpagina`, post()),
   positieWeg: (pid: string, id: string) => vraag<Beheer>(`${B(pid)}/posities/${id}`, { method: 'DELETE' }),
+  // Het bestand zelf als body: de server leest Excel en CSV, de browser niets.
+  lijstLezen: (pid: string, bestand: File) =>
+    vraag<{ rijen: LijstRegel[]; kolommen: Record<string, string>; genegeerd: string[] }>(`${B(pid)}/klaarzetten/lezen`,
+      { method: 'POST', body: bestand, headers: { 'Content-Type': 'application/octet-stream' } }),
+  klaarzetten: (pid: string, rijen: LijstRegel[]) =>
+    vraag<{ nieuw: number; bijgewerkt: number; personeel: BeheerPersoon[] }>(`${B(pid)}/klaarzetten`, post({ rijen })),
+  sjabloonAdres: (pid: string) => `${B(pid)}/klaarzetten/sjabloon.xlsx`,
 };
 
 export type Defect = { id: string; tijd: string; omschrijving: string; door: string; meldingId: string | null; opdrachtId: string | null; melding: string | null };
@@ -291,7 +304,8 @@ export const materiaal = {
 };
 
 export const inchecken = {
-  info: (code: string) => vraag<{ project: string; opdrachtgever: string; open: boolean }>(`/api/inchecken/${encodeURIComponent(code)}`),
+  /** lijst: er staan nog accounts klaar (klaarzetten.py); wie erop staat kan ook aanmelden als het dicht is. */
+  info: (code: string) => vraag<{ project: string; opdrachtgever: string; open: boolean; lijst?: boolean }>(`/api/inchecken/${encodeURIComponent(code)}`),
   aanmelden: (code: string, naam: string, pincode: string) =>
     vraag<{ ok: true }>(`/api/inchecken/${encodeURIComponent(code)}/aanmelden`, post({ naam, pincode })),
   inloggen: (code: string, naam: string, pincode: string) =>

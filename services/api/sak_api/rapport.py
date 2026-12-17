@@ -70,7 +70,8 @@ def _personeel(con, pid) -> list[dict]:
         "select p.gebruiker_id, g.naam, g.soort, p.rol, p.actief, p.aangemeld, g.ingetrokken,"
         " pos.naam as positie, gr.naam as groep from sak.personeel p join auth.gebruiker g on g.id = p.gebruiker_id"
         " left join sak.positie pos on pos.id = p.positie_id left join sak.groep gr on gr.id = p.groep_id"
-        " where p.project_id = %s order by g.naam", (pid,)).fetchall()
+        # Wie klaarstond (klaarzetten.py) maar zich nooit aanmeldde, was er niet.
+        " where p.project_id = %s and g.klaargezet is null order by g.naam", (pid,)).fetchall()
     ids = [r["gebruiker_id"] for r in rijen]
     scans = con.execute("select gebruiker_id, tijd, soort from sak.incheck where project_id = %s order by tijd", (pid,)).fetchall()
     # Plaatsingen (rol, positie, groep) uit audit.log: elke wissel met tijd en wie hem deed.
