@@ -74,6 +74,7 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | ik nam aan dat het logboek op Systeem vanzelf bijwerkte | alleen de sleutelvelden laadden de pagina opnieuw; na de werkinstructie of de stille test bleef het logboek oud. De e2e slaagde eerst toevallig, de tweede run niet. Nu roepen de AI-onderdelen `opGewijzigd` aan |
 | ik nam aan dat de server alles van `services/api` had | de Dockerfile kopieert alleen `sak_api` en `klanten`; `ai/testset.json` stond niet in de container, dus de stille test gaf live een 500 (lokaal en in de tests bestond het bestand wel). Boaz zag het op productie. Nu staat de testset in de Dockerfile en controleert `test_de_container_krijgt_de_testset_mee` dat |
 | ik nam aan dat Playwright `toBeDisabled()` een uitgeschakelde `<option>` herkent | de P3-keuze in Testset aanvullen had `disabled`, de e2e zei "enabled". Gevangen door de test zelf. Nu leest de test `option.disabled` met `evaluate` |
+| ik nam aan dat de enige websocket op de voorpagina van de app zelf kwam | de test "demo's raken nooit API of websocket" ving `ws://…?token=` van de Vite-ontwikkelserver (herladen). Gevangen door de test zelf. Nu telt de test die ene niet mee; elke andere websocket blijft een fout |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -122,6 +123,7 @@ docs/architectuur.md   de keten, de twee helften, de vier soorten opslag
 docs/opslag.md         waar bestanden heen gaan, en de val met het bewaarslot
 docs/native.md         waarom native, en wat er zonder Apple-account kan
 docs/beslissingen.md   wat besloten is en wat bewust OPEN staat
+apps/suite/src/voorpagina  verkoopsite op "/" (niet ingelogd): demo's alleen in de browser, artikelen, aanvraagformulier
 apps/website           publieke website (missie, meldkaart, contact), zie docs/website.md
 apps/suite/src/handboek  handboek (markdown) + rondleiding op de telefoon; verandert een scherm, werk dan de tekst bij
 ```

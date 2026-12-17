@@ -59,7 +59,10 @@ Besloten 14-12-2026: de SAK-app (dienst `sak`) staat ook op
 door naar het hoofddomein). `securityassistancekit.online` stuurt TransIP door
 naar .nl: het Render-plan heeft twee eigen domeinen, en de tweede is voor
 veiliguit-veiligthuis.nl. Wie niet is ingelogd, ziet op `/` de voorpagina
-(`schermen/Voorpagina.tsx`): wat SAK is, en de weg naar Inloggen (e-mail,
+(`schermen/Voorpagina.tsx`, onderdelen in `src/voorpagina/`): een verkoopsite
+met demo's die alleen in de browser draaien (nooit API, websocket of database),
+de pakketten, artikelen op `/artikelen/<slug>` en een aanvraagformulier dat
+naar `/api/contact` gaat (te lezen in Beheer → Website), en de weg naar Inloggen (e-mail,
 wachtwoord, authenticator) en naar Inchecken (naam en pincode; het toestel
 onthoudt de laatste dienstcode, `sak/dienstcode.ts`). Ingelogd blijft `/` de
 programmakeuze. Dit is ook de site die Meta naast de
