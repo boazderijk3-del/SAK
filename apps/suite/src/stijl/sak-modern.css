@@ -31,3 +31,13 @@
 @media (prefers-reduced-motion: no-preference) {
   :where(.sak-app) :where(button) { transition: background-color .12s, border-color .12s, color .12s; }
 }
+
+/* Nieuwe berichten (17-12-2026): kort laten oplichten, daarna rustig goud.
+   Wie minder beweging wil, ziet alleen het goud. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes sak-oplichten { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,179,61,0); } 50% { box-shadow: 0 0 0 4px rgba(242,179,61,.45); } }
+  @keyframes sak-binnen { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sak-puls { animation: sak-oplichten 1.6s ease-in-out infinite; }
+  .sak-nieuw-bericht { animation: sak-oplichten 1s ease-in-out 3; }
+  .sak-nieuw-kaartje { animation: sak-binnen .25s ease-out, sak-oplichten 1.2s ease-in-out .25s 3; }
+}

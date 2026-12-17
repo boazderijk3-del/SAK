@@ -15,12 +15,13 @@ import { snelKeuzes, TSC, UitgezetNaar } from './Uitzetten';
 import { Registreren } from './Registreren';
 import { Standaardtaken } from './Standaardtaken';
 import { Link } from 'react-router-dom';
-import { api, ApiFout, duur, gesprekApi, geleden, getiktBinnen, tijdSec, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio, type HulpPositie } from './api';
+import { api, ApiFout, duur, geleden, getiktBinnen, tijdSec, useStroom, wanneer, type Afloop, type Bericht, type Berichtenstand, type Gesprek, type Melding, type Samenvoeging, type Categorie, type MeldingDetail, type Herkomst, type Opdrachtgever, type OpdrachtStatus, type Personeelslid, type Prio, type HulpPositie } from './api';
 import { BerichtenPaneel, type Ontvanger } from './Berichten';
 import { GesprekBlok, GesprekkenPaneel, MelderAppen, WhatsappTakenBlok } from './Gesprek';
 
 import { uuid7 } from './uuid7';
 import { useGeluid } from './geluid';
+import { BerichtKaartjes, useNieuweBerichten } from './NieuweBerichten';
 import { SakSchild } from '../onderdelen/SakSchild';
 
 export const MEDISCH = '#5cc8ff';
@@ -199,7 +200,7 @@ export function Meldkamer() {
   const projectId = keuze !== 'all' && !keuze.startsWith('o:') ? keuze : null;
   const [berOpen, setBerOpen] = useState(() => localStorage.getItem('sak-berichten-open') === '1');
   const [gesOpen, setGesOpen] = useState(false);
-  const [gesNieuw, setGesNieuw] = useState(0);
+  const [toonGesprek, setToonGesprek] = useState<{ id: string; n: number } | null>(null);
   const [berichten, setBerichten] = useState<Bericht[] | null>(null);
   const [samen, setSamen] = useState<Samenvoeging[]>([]);
   const [personeel, setPersoneel] = useState<Personeelslid[]>([]);
@@ -236,11 +237,6 @@ export function Meldkamer() {
     if (soort === 'hallo') laadBerichten();
     laad(); setVerversDetail(x => x + 1);
   }, '/api/sak/stroom', ['melding', 'bericht']);
-  // Ongelezen in gesprekken (melders, WhatsApp): op de knop links, ook als het paneel dicht is.
-  useEffect(() => {
-    if (!projectId) { setGesNieuw(0); return; }
-    gesprekApi.lijst(projectId).then(d => setGesNieuw(d.gesprekken.reduce((n, g) => n + g.ongelezen, 0))).catch(() => {});
-  }, [projectId, verversDetail]);
 
   useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); }, []);
   // Een onthouden keuze die er voor dit account niet (meer) is: terug naar alles.
@@ -259,8 +255,32 @@ export function Meldkamer() {
   // één mens die hulp nodig heeft. Opgepakt blijft de balk staan, maar rustig.
   const nood = useMemo(() => noodPerPersoon(lijst ?? []), [lijst]);
   const noodNieuw = nood.filter(n => !n.opgepakt).length;
-  useEffect(() => { document.title = (noodNieuw ? '(SPOED) ' : '') + (pubN ? `(${pubN}) ` : '') + 'SAK · Meldkamer'; }, [pubN, noodNieuw]);
   const geluid = useGeluid(lijst);
+  // Nieuwe berichten in gesprekken (WhatsApp, meldpagina) laten opvallen (Boaz 17-12-2026).
+  const zichtbareProjecten = useMemo(() => {
+    if (!ogs) return null;
+    const og = keuze.startsWith('o:') ? ogs.filter(o => 'o:' + o.id === keuze) : ogs;
+    return new Set(og.flatMap(o => o.projecten.map(p => p.id)));
+  }, [ogs, keuze]);
+  const projectNaam = (id: string) => ogs?.flatMap(o => o.projecten).find(p => p.id === id)?.naam ?? 'een ander evenement';
+  function openGesprek(g: Gesprek) {
+    if (g.projectId && g.projectId !== projectId) { localStorage.setItem('sak-mk-project', g.projectId); zet('project', g.projectId); }
+    if (g.meldingId) { zet('m', g.meldingId); return; }
+    setGesOpen(true); setToonGesprek({ id: g.id, n: Date.now() });
+  }
+  const berichtenIn = useNieuweBerichten({ projecten: zichtbareProjecten, ververs: verversDetail, speel: geluid.speel, geluidAan: geluid.aan, open: openGesprek });
+  // Ongelezen in gesprekken: op de knop links, ook als het paneel dicht is.
+  const gesNieuw = projectId ? berichtenIn.ongelezenPer(projectId) : 0;
+  const [knipAan, setKnipAan] = useState(false);
+  useEffect(() => {
+    if (!berichtenIn.knipper) { setKnipAan(false); return; }
+    const t = setInterval(() => setKnipAan(x => !x), 1000);
+    return () => clearInterval(t);
+  }, [berichtenIn.knipper]);
+  useEffect(() => {
+    document.title = knipAan && berichtenIn.knipper ? `✉ ${berichtenIn.knipper}`
+      : (noodNieuw ? '(SPOED) ' : '') + (pubN ? `(${pubN}) ` : '') + (berichtenIn.totaal ? `✉${berichtenIn.totaal} ` : '') + 'SAK · Meldkamer';
+  }, [pubN, noodNieuw, knipAan, berichtenIn.knipper, berichtenIn.totaal]);
   const [oppakFout, setOppakFout] = useState<string | null>(null);
   async function oppakken(n: Nood) {
     setOppakFout(null);
@@ -344,11 +364,21 @@ export function Meldkamer() {
           </button>
         ))}
         <button onClick={geluid.wissel} aria-pressed={geluid.aan} aria-label={geluid.aan ? 'Geluid uitzetten' : 'Geluid aanzetten'}
-          title={!geluid.aan ? 'Geluid staat uit' : geluid.toegestaan ? 'Geluid bij SPOED, EHBO en nieuwe publieke meldingen' : 'Klik ergens op de pagina om geluid toe te staan'}
+          title={!geluid.aan ? 'Geluid staat uit' : geluid.toegestaan ? 'Geluid bij SPOED, EHBO, nieuwe publieke meldingen en nieuwe berichten' : 'Klik ergens op de pagina om geluid toe te staan'}
           style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${geluid.aan && !geluid.toegestaan ? '#f2b33d' : '#2c343c'}`, background: 'transparent', color: !geluid.aan ? '#8a949e' : geluid.toegestaan ? '#c3cad1' : '#f2b33d', padding: '5px 8px', cursor: 'pointer', fontSize: 12 }}>
           <Icoon n={geluid.aan ? 'volume_up' : 'volume_off'} s={18} />
           {!geluid.aan ? 'Geluid uit' : geluid.toegestaan ? 'Geluid aan' : 'Klik voor geluid'}
         </button>
+        {berichtenIn.bureaublad !== 'kan-niet' && (
+          <button onClick={() => void berichtenIn.wisselBureaublad()} aria-pressed={berichtenIn.bureaublad === 'aan'} disabled={berichtenIn.bureaublad === 'geweigerd'}
+            title={berichtenIn.bureaublad === 'aan' ? 'Een nieuw bericht geeft ook een melding op de computer als de meldkamer niet in beeld is'
+              : berichtenIn.bureaublad === 'geweigerd' ? 'De browser blokkeert meldingen voor deze site. Zet ze aan bij het slotje naast het adres.'
+              : 'Ook een melding op de computer als de meldkamer niet in beeld is'}
+            style={{ display: 'flex', alignItems: 'center', gap: 5, border: '1px solid #2c343c', background: 'transparent', color: berichtenIn.bureaublad === 'aan' ? '#c3cad1' : '#8a949e', padding: '5px 8px', cursor: berichtenIn.bureaublad === 'geweigerd' ? 'default' : 'pointer', fontSize: 12 }}>
+            <Icoon n={berichtenIn.bureaublad === 'aan' ? 'notifications_active' : 'notifications_off'} s={18} />
+            {berichtenIn.bureaublad === 'aan' ? 'Pop-up aan' : berichtenIn.bureaublad === 'geweigerd' ? 'Pop-up geblokkeerd' : berichtenIn.bureaublad === 'vraag' ? 'Pop-up aanzetten' : 'Pop-up uit'}
+          </button>
+        )}
         <button onClick={() => window.open(location.pathname + location.search, 'sak-scherm-2', 'width=1920,height=1080')}
           title="Open een tweede venster (blijft gesynchroniseerd)"
           style={{ border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: 6, cursor: 'pointer' }}>
@@ -428,7 +458,7 @@ export function Meldkamer() {
             style={{ display: 'flex', alignItems: 'center', gap: 10, border: 0, borderLeft: `2px solid ${gesOpen ? '#f2b33d' : 'transparent'}`, background: gesOpen ? 'rgba(242,179,61,.08)' : 'transparent', color: !projectId ? '#5b646d' : gesOpen ? '#f2b33d' : '#c3cad1', padding: 10, cursor: projectId ? 'pointer' : 'default', textAlign: 'left', fontSize: 14 }}>
             <Icoon n="chat" s={19} />
             <span style={{ flex: 1 }}>Gesprekken</span>
-            {gesNieuw > 0 && <span style={{ minWidth: 20, padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{gesNieuw}</span>}
+            {gesNieuw > 0 && <span className="sak-puls" data-ongelezen-gesprekken={gesNieuw} style={{ minWidth: 20, padding: '1px 5px', background: '#f2b33d', color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{gesNieuw}</span>}
           </button>
           {projectId && (
             <Link to={`/sak/rapport?project=${projectId}`}
@@ -575,9 +605,11 @@ export function Meldkamer() {
             splitsen={id => berDoe(() => api.splitsen(id))} />
         )}
         {gesOpen && projectId && (
-          <GesprekkenPaneel project={projectId} meldingen={lijst ?? []} ververs={verversDetail} kies={id => zet('m', id)} sluit={() => setGesOpen(false)} />
+          <GesprekkenPaneel project={projectId} meldingen={lijst ?? []} ververs={verversDetail} kies={id => zet('m', id)} sluit={() => setGesOpen(false)} toon={toonGesprek} />
         )}
       </div>
+      <BerichtKaartjes kaartjes={berichtenIn.kaartjes} projectId={projectId} projectNaam={projectNaam} open={openGesprek} later={berichtenIn.later}
+        paneelOpen={gesOpen && !!projectId} rechts={16 + (gesOpen && projectId ? 380 : 0) + (berOpen && projectId ? 380 : 0)} />
     </div>
   );
 }

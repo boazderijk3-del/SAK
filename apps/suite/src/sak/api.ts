@@ -373,6 +373,10 @@ export type Gesprek = {
   eerder?: { id: string; evenement: string; gemaakt: string; bewaard: boolean; berichten: GesprekBericht[] }[];
   /** AI-voorstel (17-12-2026): alleen bij een WhatsApp-gesprek dat nog niet is ingedeeld, en alleen als het evenement het aan heeft. */
   ai?: AiVoorstel | null;
+  /** Bij welk evenement het gesprek hoort. */
+  projectId?: string | null;
+  /** Alleen in de lijst: het laatste binnengekomen bericht, kort (een nieuw bericht laten opvallen, 17-12-2026). */
+  laatsteIn?: { id: string; tijd: string; tekst: string } | null;
 };
 export type AiVoorstel = {
   id: string; stand: 'bezig' | 'klaar' | 'geen' | 'fout' | 'limiet' | 'uit'; fout: string; model: string; gemaakt: string;

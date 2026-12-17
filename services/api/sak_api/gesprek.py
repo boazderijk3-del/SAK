@@ -120,6 +120,7 @@ def _uit(con, gs, met_berichten=True) -> dict:
         "select count(*) as n from sak.gesprek_bericht where gesprek_id = %s and richting = 'in'"
         " and tijd > coalesce(%s, '-infinity'::timestamptz)", (gs["id"], gs["gelezen_tot"])).fetchone()["n"]
     d = {"id": str(gs["id"]), "kanaal": gs["kanaal"], "meldingId": str(gs["melding_id"]) if gs["melding_id"] else None,
+         "projectId": str(gs["project_id"]) if gs.get("project_id") else None,
          "soort": gs["soort"], "naam": gs["naam"], "gemaakt": gs["gemaakt"].isoformat(),
          "laatstIn": gs["laatst_in"].isoformat() if gs["laatst_in"] else None,
          "gesloten": gs["gesloten"].isoformat() if gs["gesloten"] else None, "ongelezen": ongelezen,
@@ -275,6 +276,17 @@ def _gesprek(con, gid, lock=False):
     return gs
 
 
+def _laatste_in(con, gid) -> dict | None:
+    """Het laatste binnengekomen bericht, kort: de meldkamer laat er een nieuw
+    bericht mee opvallen (geluid, kaartje met de tekst) zonder elk gesprek op te halen."""
+    r = con.execute("select id, tijd, tekst from sak.gesprek_bericht where gesprek_id = %s and richting = 'in'"
+                    " order by tijd desc, id desc limit 1", (gid,)).fetchone()
+    if not r:
+        return None
+    tekst = r["tekst"] or ""
+    return {"id": str(r["id"]), "tijd": r["tijd"].isoformat(), "tekst": tekst[:140] + ("…" if len(tekst) > 140 else "")}
+
+
 @router.get("/api/sak/gesprekken")
 def gesprekken(project: uuid.UUID | None = None, g: dict = Depends(sak_gebruiker)):
     """Elk gesprek dat nog bestaat (BESTAAT). Bovenaan wat open is en nog ingedeeld
@@ -287,7 +299,8 @@ def gesprekken(project: uuid.UUID | None = None, g: dict = Depends(sak_gebruiker
             " and (%s::uuid is null or gs.project_id = %s)"
             " and (gs.kanaal = 'whatsapp' or exists (select 1 from sak.gesprek_bericht b where b.gesprek_id = gs.id))"
             " order by gs.gesloten is not null, gs.soort is not null, laatst desc nulls last limit 500", (project, project)).fetchall()
-        return {"gesprekken": [_uit(con, r, met_berichten=False) | {"laatst": r["laatst"].isoformat() if r["laatst"] else None}
+        return {"gesprekken": [_uit(con, r, met_berichten=False) | {"laatst": r["laatst"].isoformat() if r["laatst"] else None,
+                                                                     "laatsteIn": _laatste_in(con, r["id"])}
                                for r in rijen],
                 "snel": [{"sleutel": k, **v} for k, v in SNEL.items()],
                 # Voor "Nieuwe melding": de soorten van dit evenement (ook voor het AI-voorstel).
