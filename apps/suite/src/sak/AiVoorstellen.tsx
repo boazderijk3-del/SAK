@@ -132,22 +132,29 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek, groot
       </div>
       {fout && <div role="alert" style={{ fontSize: 12, color: '#ff5f57' }}>{fout}</div>}
       {lijst.map(a => {
-        const v = a.voorstel!, wa = a.bron === 'whatsapp';
+        const v = a.voorstel!, wa = a.bron === 'whatsapp', po = a.bron === 'porto';
         const nu = bezig === a.id;
         return (
           <article key={a.id} data-ai-open={a.id} data-ai-bron={a.bron} style={{ border: `1px solid ${GOUD}`, background: 'rgba(242,179,61,.06)', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#8a949e' }}>
-              <Icoon n={wa ? 'chat' : 'campaign'} s={14} st={{ color: wa ? WA : '#c792ea' }} />
-              <span>{wa ? `WhatsApp${a.wie ? ' · ' + a.wie : ''}` : `Meldpagina · ${a.melding ?? ''}`}</span>
+              <Icoon n={wa ? 'chat' : po ? 'settings_voice' : 'campaign'} s={14} st={{ color: wa ? WA : po ? GOUD : '#c792ea' }} />
+              <span>{wa ? `WhatsApp${a.wie ? ' · ' + a.wie : ''}` : po ? `Portofoon${a.wie ? ' · ' + a.wie : ''}` : `Meldpagina · ${a.melding ?? ''}`}</span>
               <span style={{ flex: 1 }} />
               <span>{new Date(a.gemaakt).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
             <div data-ai-wat style={{ fontSize: 13, color: '#e6e9ec' }}><Wat v={v} /></div>
             {v.samenvatting && <div style={{ fontSize: 12, color: '#c3cad1' }}>{v.samenvatting}</div>}
+            {po && a.uitzendingen && a.uitzendingen.length > 0 && (
+              <div data-ai-portolog style={{ fontSize: 12, color: '#c3cad1', borderLeft: '2px solid #2c343c', paddingLeft: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {a.uitzendingen.map(u => (
+                  <div key={u.id}><span style={{ fontFamily: "'JetBrains Mono',monospace", color: '#8a949e' }}>{new Date(u.begin).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span> {u.tekst}</div>
+                ))}
+              </div>
+            )}
             <Citaten v={v} />
             <EerderVals n={a.eerderVals} />
             {aan === a.id && v.indeling === 'melding' ? (
-              <Aanpassen v={v} soorten={d.soorten} bezig={nu} groot={groot} knopTekst={wa ? 'Maak melding' : 'Neem over'} annuleer={() => setAan(null)}
+              <Aanpassen v={v} soorten={d.soorten} bezig={nu} groot={groot} knopTekst={wa || po ? 'Maak melding' : 'Neem over'} annuleer={() => setAan(null)}
                 bevestig={w => doe(a.id, async () => {
                   if (wa) {
                     const t = d.soorten.find(s => s.sleutel === w.soort);
@@ -180,18 +187,19 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek, groot
                     kies(v.dubbel_id!);
                   })}>Voeg toe aan {v.dubbel}</button>
               )}
-              {!wa && (
-                <button style={goudKnop} disabled={nu}
-                  onClick={() => doe(a.id, async () => { const m = await aiApi.overnemen(a.id); kies(m.id); })}>Neem over</button>
+              {!wa && (!po || v.indeling === 'melding') && (
+                <button style={goudKnop} disabled={nu || (po && v.soort === 'geen')} title={po && v.soort === 'geen' ? 'De AI wist de soort niet: kies hem met Pas aan' : undefined}
+                  onClick={() => doe(a.id, async () => { const m = await aiApi.overnemen(a.id); kies(m.id); })}>{po ? 'Maak melding' : 'Neem over'}</button>
               )}
               {v.indeling === 'melding' && <button style={knop} disabled={nu} onClick={() => setAan(a.id)}>Pas aan</button>}
+              {po ? <a href={`/sak/portoverkeer?project=${project}`} target="_blank" rel="noreferrer" style={{ ...knop, textDecoration: 'none' }}>Luister terug</a> : (
               <button style={knop} disabled={nu} onClick={() => wa ? openGesprek(a.gesprekId!) : kies(a.meldingId!)}>
                 {wa ? 'Bekijk gesprek' : 'Bekijk melding'}
-              </button>
+              </button>)}
               <button style={knop} disabled={nu} onClick={() => doe(a.id, () => aiApi.negeren(a.id))}>Niet nodig</button>
-              <button style={{ ...knop, color: ROOD, borderColor: 'rgba(255,95,87,.5)' }} disabled={nu}
+              {!po && <button style={{ ...knop, color: ROOD, borderColor: 'rgba(255,95,87,.5)' }} disabled={nu}
                 title="Een grap of valse melding: telt als waarschuwing bij dit nummer en als voorbeeld voor de AI"
-                onClick={() => doe(a.id, () => aiApi.negeren(a.id, 'vals'))}>Valse melding</button>
+                onClick={() => doe(a.id, () => aiApi.negeren(a.id, 'vals'))}>Valse melding</button>}
             </div>
             )}
           </article>
