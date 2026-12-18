@@ -11,13 +11,20 @@
 // bekijken, en de link naar de publieke meldpagina. Ook voor een teamleider of de hoofd
 // beveiliging die de meldkamer is (veld.py): die ziet alleen zijn eigen evenement.
 //
-// Bewust NIET hier: incidenten, samenvoegen, herkomst, gesprekken met melders,
-// herverdelen. Daarvoor is de grote meldkamer; de knop staat bovenaan.
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+// Uitgebreid (Boaz 17-12-2026): "De mobiele meldkamer moet ook whatsapp gesprekken
+// binnen krijgen en pushmeldingen met geluid kunnen sturen en kunnen communiceren."
+// Dus: een tabblad Gesprekken (WhatsApp en de meldpagina, zelfde paneel als de grote
+// meldkamer), een geluid en een goud strookje bij een nieuw bericht, het gesprek met de
+// melder in de melding zelf, reageren op een bericht van het personeel, en
+// pushmeldingen per evenement (MeldkamerPush) zodat het ook met het scherm uit binnenkomt.
+//
+// Bewust NIET hier: incidenten, samenvoegen, herkomst, herverdelen. Daarvoor is de
+// grote meldkamer; de knop staat bovenaan.
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   api, ApiFout, geleden, getiktBinnen, mmss, tijd, tijdSec, useStroom, wanneer,
-  type Afloop, type Bericht, type Categorie, type Melding, type MeldingDetail, type Opdrachtgever, type Personeelslid, type Prio,
+  type Afloop, type Bericht, type Categorie, type Gesprek, type Melding, type MeldingDetail, type Opdrachtgever, type Personeelslid, type Prio,
 } from './api';
 import {
   doorTekst, isMedisch, isOpen, MEDISCH, noodPerPersoon, opBelang, PositieRegel, PRC, randKleur, RST, SanitairAntwoord,
@@ -30,6 +37,9 @@ import { uuid7 } from './uuid7';
 import { SakSchild } from '../onderdelen/SakSchild';
 import { useSessie } from '../sessie/sessie';
 import { Standaardtaken } from './Standaardtaken';
+import { GesprekBlok, GesprekkenPaneel, kanaalNaam, MelderAppen } from './Gesprek';
+import { useNieuweBerichten } from './NieuweBerichten';
+import { MeldkamerPush } from './MeldkamerPush';
 
 const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -46,14 +56,15 @@ const invoer: CSSProperties = {
 };
 const kop: CSSProperties = { font: "700 15px Barlow, sans-serif", color: '#a3acb5', margin: '0 0 8px' };
 
-type Tab = 'meldingen' | 'berichten' | 'taken';
+type Tab = 'meldingen' | 'gesprekken' | 'berichten' | 'taken';
+const TABS: Tab[] = ['meldingen', 'gesprekken', 'berichten', 'taken'];
 
 export function MeldkamerMobiel() {
   const [zoek, setZoek] = useSearchParams();
   // Zelfde keuze als de grote meldkamer: wie wisselt van scherm, ziet hetzelfde evenement.
   const keuze = zoek.get('project') ?? localStorage.getItem('sak-mk-project') ?? 'all';
   const gekozen = zoek.get('m');
-  const tab: Tab = zoek.get('tab') === 'berichten' ? 'berichten' : zoek.get('tab') === 'taken' ? 'taken' : 'meldingen';
+  const tab: Tab = TABS.find(t => t === zoek.get('tab')) ?? 'meldingen';
   // Teamleider of hoofd beveiliging als meldkamer: alleen de eigen evenementen, geen "alles".
   const { gebruiker } = useSessie();
   const centralist = ['beheerder', 'centralist', 'meldkamer'].includes(gebruiker?.rollen.sak ?? '');
@@ -120,8 +131,41 @@ export function MeldkamerMobiel() {
   const nood = useMemo(() => noodPerPersoon(lijst ?? []), [lijst]);
   const noodNieuw = nood.filter(n => !n.opgepakt).length;
   const openN = lijst?.filter(isOpen).length ?? 0;
-  useEffect(() => { document.title = (noodNieuw ? '(SPOED) ' : '') + (openN ? `(${openN}) ` : '') + 'SAK · Meldkamer mobiel'; }, [openN, noodNieuw]);
+  useEffect(() => {
+    document.title = berichtenIn.knipper ? `✉ ${berichtenIn.knipper}` : (noodNieuw ? '(SPOED) ' : '') + (openN ? `(${openN}) ` : '') + 'SAK · Meldkamer mobiel';
+  });
   const geluid = useGeluid(lijst);
+
+  // Een nieuw bericht van het personeel aan de meldkamer: hetzelfde tikje als bij een gesprek.
+  const laatsteIn = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!berichten) return;
+    const nieuwste = berichten.find(b => !b.vanMeldkamer)?.id ?? null;
+    if (laatsteIn.current !== undefined && nieuwste && nieuwste !== laatsteIn.current && geluid.aan) geluid.speel('bericht');
+    laatsteIn.current = nieuwste;
+  }, [berichten]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { laatsteIn.current = undefined; }, [projectId]);
+
+  // Gesprekken (WhatsApp, meldpagina): geluid en een goud strookje bij een nieuw bericht.
+  const [toonGesprek, setToonGesprek] = useState<{ id: string; n: number } | null>(null);
+  const zichtbareProjecten = useMemo(() => {
+    if (!ogs) return null;
+    const og = keuze.startsWith('o:') ? ogs.filter(o => 'o:' + o.id === keuze) : ogs;
+    const alle = og.flatMap(o => o.projecten.map(p => p.id));
+    return new Set(projectId ? [projectId] : alle);
+  }, [ogs, keuze, projectId]);
+  function openGesprek(g: Gesprek) {
+    setZoek(p => {
+      const x = new URLSearchParams(p);
+      if (g.projectId && g.projectId !== projectId) { localStorage.setItem('sak-mk-project', g.projectId); x.set('project', g.projectId); }
+      if (g.meldingId) { x.delete('tab'); x.set('m', g.meldingId); } else { x.set('tab', 'gesprekken'); x.delete('m'); }
+      return x;
+    }, { replace: false });
+    if (!g.meldingId) setToonGesprek({ id: g.id, n: Date.now() });
+  }
+  const berichtenIn = useNieuweBerichten({ projecten: zichtbareProjecten, ververs, speel: geluid.speel, geluidAan: geluid.aan, open: openGesprek });
+  const gesNieuw = projectId ? berichtenIn.ongelezenPer(projectId) : berichtenIn.totaal;
+  const strookje = tab === 'gesprekken' ? null : berichtenIn.kaartjes[0] ?? null;
 
   const [oppakFout, setOppakFout] = useState<string | null>(null);
   async function oppakken(n: Nood) {
@@ -224,11 +268,28 @@ export function MeldkamerMobiel() {
       })}
       {oppakFout && <div role="alert" style={{ padding: '6px 12px', color: '#ff5f57', fontSize: 14 }}>Oppakken lukte niet: {oppakFout}</div>}
 
+      {/* Nieuw bericht in een gesprek: goud, tot iemand het opent of op Later drukt. */}
+      {strookje && (
+        <div data-nieuw-gesprek={strookje.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderBottom: '2px solid #f2b33d', background: 'rgba(242,179,61,.12)' }}>
+          <Icoon n={strookje.kanaal === 'whatsapp' ? 'chat' : 'language'} s={20} st={{ color: strookje.kanaal === 'whatsapp' ? '#25d366' : '#f2b33d' }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ font: "700 12px 'Barlow Condensed',sans-serif", letterSpacing: '.1em', textTransform: 'uppercase', color: '#f2b33d' }}>
+              {strookje.kanaal === 'whatsapp' ? 'Nieuw WhatsApp-bericht' : 'Nieuw bericht van een melder'}
+              {berichtenIn.kaartjes.length > 1 ? ` · +${berichtenIn.kaartjes.length - 1}` : ''}
+            </div>
+            <div style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{kanaalNaam(strookje)}: {strookje.laatsteIn?.tekst}</div>
+          </div>
+          <button onClick={() => openGesprek(strookje)} style={{ ...knop('#f2b33d', true), padding: '0 12px' }}>Openen</button>
+          <button onClick={() => berichtenIn.later(strookje)} aria-label="Later" style={{ ...knop(), padding: '0 8px', border: 0, color: '#8a949e' }}><Icoon n="close" s={18} /></button>
+        </div>
+      )}
+
       <main style={{ flex: 1, minHeight: 0, paddingBottom: 72 }}>
         {tab === 'meldingen' && gekozen
           ? <MobielDetail key={gekozen} id={gekozen} ververs={ververs} opGewijzigd={laad} terug={() => zet('m', null)} />
           : tab === 'meldingen' ? (
             <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {projectId && <MeldkamerPush project={projectId} />}
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 {([['open', 'Open', lijst?.filter(isOpen).length], ['alle', 'Alle', lijst?.length]] as const).map(([k, label, n]) => {
                   const on = (k === 'alle') === alles;
@@ -256,6 +317,14 @@ export function MeldkamerMobiel() {
               )}
               {rijen.map(m => <MeldingRij key={m.id} m={m} nu={nu} kies={() => zet('m', m.id, true)} />)}
             </div>
+          ) : tab === 'gesprekken' ? (
+            projectId
+              ? <div data-mobiel-gesprekken style={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100dvh - 190px)' }}>
+                  <GesprekkenPaneel project={projectId} meldingen={lijst ?? []} ververs={ververs} toon={toonGesprek}
+                    kies={id => setZoek(p => { const x = new URLSearchParams(p); x.delete('tab'); x.set('m', id); return x; })}
+                    sluit={() => setZoek(p => { const x = new URLSearchParams(p); x.delete('tab'); return x; }, { replace: true })} />
+                </div>
+              : <div style={{ padding: '16px 12px', color: '#8a949e' }}>Gesprekken horen bij één evenement. Kies er bovenaan een.</div>
           ) : tab === 'taken' ? (
             <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <h2 style={{ ...kop, margin: 0 }}>Standaardtaken</h2>
@@ -269,14 +338,14 @@ export function MeldkamerMobiel() {
           )}
       </main>
 
-      {/* Onderbalk: twee tabbladen en snel melden. */}
-      <nav aria-label="Meldkamer mobiel" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 6, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', background: '#0d1013', borderTop: '1px solid #232a31', paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        {([['meldingen', 'notifications', 'Meldingen', openN, '#f2d64b'], ['berichten', 'forum', 'Berichten', ongelezen, '#f2b33d'], ['taken', 'event_repeat', 'Standaard', 0, '#f2b33d']] as const).map(([t, ic, label, n, kl]) => (
+      {/* Onderbalk: vier tabbladen en snel melden. */}
+      <nav aria-label="Meldkamer mobiel" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 6, display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', background: '#0d1013', borderTop: '1px solid #232a31', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        {([['meldingen', 'notifications', 'Meldingen', openN, '#f2d64b'], ['gesprekken', 'chat', 'Gesprekken', gesNieuw, '#f2b33d'], ['berichten', 'forum', 'Berichten', ongelezen, '#f2b33d'], ['taken', 'event_repeat', 'Standaard', 0, '#f2b33d']] as const).map(([t, ic, label, n, kl]) => (
           <button key={t} onClick={() => setZoek(p => { const x = new URLSearchParams(p); if (t !== 'meldingen') x.set('tab', t); else x.delete('tab'); x.delete('m'); return x; }, { replace: true })}
             aria-current={tab === t ? 'page' : undefined}
             style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minHeight: 58, border: 0, borderRadius: 0, borderTop: `2px solid ${tab === t ? '#f2b33d' : 'transparent'}`, background: 'transparent', color: tab === t ? '#f2b33d' : '#c3cad1', cursor: 'pointer', fontSize: 12, justifyContent: 'center' }}>
             <Icoon n={ic} s={24} />{label}
-            {n > 0 && <span style={{ position: 'absolute', top: 6, left: 'calc(50% + 8px)', minWidth: 18, padding: '0 4px', background: kl, color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{n}</span>}
+            {n > 0 && <span data-teller={t} style={{ position: 'absolute', top: 6, left: 'calc(50% + 8px)', minWidth: 18, padding: '0 4px', background: kl, color: '#0a0c0e', font: "700 11px 'JetBrains Mono',monospace", textAlign: 'center' }}>{n}</span>}
           </button>
         ))}
         <button onClick={() => { setZoek(p => { const x = new URLSearchParams(p); x.delete('tab'); x.delete('m'); return x; }, { replace: true }); openMelden(); }}
@@ -604,8 +673,15 @@ function MobielDetail({ id, ververs, opGewijzigd, terug }: { id: string; ververs
           </button>
         </Blok>
       )}
+      {(r.gesprekken?.length || (r.bron !== 'medewerker' && 'naam' in c && c.telefoon)) ? (
+        <div data-mobiel-gesprek style={{ padding: '12px', borderTop: '1px solid #232a31', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <GesprekBlok gesprekken={r.gesprekken ?? []} sectiekop={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }} sectietitel={kop}
+            ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
+          {r.bron !== 'medewerker' && <MelderAppen r={r} ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />}
+        </div>
+      ) : null}
       <div style={{ padding: '12px', fontSize: 13, color: '#8a949e', borderTop: '1px solid #232a31' }}>
-        Incident, samenvoegen, soort, foto's, herkomst en gesprekken met de melder:{' '}
+        Incident, samenvoegen, herkomst en herverdelen:{' '}
         <Link to={`/sak/meldkamer?project=${r.projectId}&m=${r.id}`} style={{ color: '#f2b33d' }}>open in de grote meldkamer</Link>.
       </div>
     </div>
@@ -650,6 +726,7 @@ function MobielBerichten({ projectId, berichten, fout, personeel, gezien, klaar 
   const [tekst, setTekst] = useState('');
   const [bezig, setBezig] = useState(false);
   const [stuurFout, setStuurFout] = useState<string | null>(null);
+  const [reageer, setReageer] = useState<{ op: string; bij: string; tekst: string } | null>(null);
   const groepen = useMemo(() => {
     const g = new Map<string, string>();
     for (const p of personeel) if (p.groepId && p.groep) g.set(p.groepId, p.groep);
@@ -665,6 +742,16 @@ function MobielBerichten({ projectId, berichten, fout, personeel, gezien, klaar 
     try {
       const b = await api.stuurBericht({ id: uuid7(), project: projectId, aan: soort as 'iedereen' | 'groep' | 'persoon', aanId: id, tekst: tekst.trim(), prioriteit: prio });
       klaar(b.berichten); setTekst(''); setPrio(null); setStuurFout(null);
+    } catch (e) { setStuurFout((e as ApiFout).message); }
+    finally { setBezig(false); }
+  }
+  /** Reageren op een bericht van het personeel: de server stuurt het naar wie het schreef, in dezelfde draad. */
+  async function antwoord() {
+    if (!reageer?.tekst.trim() || !projectId) return;
+    setBezig(true);
+    try {
+      const b = await api.stuurBericht({ id: uuid7(), project: projectId, aan: 'persoon', aanId: null, tekst: reageer.tekst.trim(), prioriteit: null, antwoordOp: reageer.op });
+      klaar(b.berichten); setReageer(null); setStuurFout(null);
     } catch (e) { setStuurFout((e as ApiFout).message); }
     finally { setBezig(false); }
   }
@@ -701,6 +788,19 @@ function MobielBerichten({ projectId, berichten, fout, personeel, gezien, klaar 
           </div>
           <div style={{ fontSize: 15, marginTop: 2, overflowWrap: 'anywhere' }}>{b.tekst}</div>
           {b.media.length > 0 && <div style={{ fontSize: 12, color: '#8a949e' }}>{b.media.length} bijlage(n): te zien op de grote meldkamer</div>}
+          {!b.vanMeldkamer && (reageer?.bij === b.id && reageer ? (
+            <form aria-label="Reactie" onSubmit={e => { e.preventDefault(); antwoord(); }} style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+              <input aria-label="Reactie" autoFocus value={reageer.tekst} maxLength={1000} placeholder={`Reactie aan ${b.van}`}
+                onChange={e => setReageer({ ...reageer, tekst: e.target.value })} style={{ ...invoer, flex: 1 }} />
+              <button type="submit" aria-label="Reactie versturen" disabled={bezig || !reageer.tekst.trim()} style={{ ...knop('#f2b33d', !!reageer.tekst.trim()), padding: '0 10px' }}><Icoon n="send" s={18} /></button>
+              <button type="button" aria-label="Annuleer" onClick={() => setReageer(null)} style={{ ...knop(), border: 0, padding: '0 6px', color: '#8a949e' }}><Icoon n="close" s={18} /></button>
+            </form>
+          ) : (
+            <button onClick={() => setReageer({ op: b.antwoordOp ?? b.id, bij: b.id, tekst: '' })}
+              style={{ ...knop(), minHeight: 36, marginTop: 6, padding: '0 10px', fontSize: 13, color: '#f2b33d', borderColor: '#2c343c' }}>
+              <Icoon n="reply" s={16} />Reageer
+            </button>
+          ))}
         </div>
       ))}
     </div>

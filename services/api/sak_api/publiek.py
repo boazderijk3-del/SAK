@@ -231,4 +231,6 @@ def melden(org: str, proj: str, m: NieuweMelding, request: Request):
             # De sleutel staat alleen op zijn telefoon; wij bewaren een hash.
             from .gesprek import nieuw_web
             gesprek = nieuw_web(con, p["project_id"], m.id)
+            from . import push
+            push.meldkamer_melding(con, m.id)   # de mobiele meldkamer, ook met het scherm uit
     return {"nummer": f"M-{r['nummer']:04d}", **({"gesprek": gesprek} if gesprek else {})}
