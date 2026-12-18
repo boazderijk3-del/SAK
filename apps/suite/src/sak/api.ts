@@ -21,7 +21,7 @@ export type Melding = {
   standaardtaakId?: string | null;
   inBehandeling: { naam: string; tijd: string } | null;
   opgelost: { naam: string; tijd: string; notitie: string; via?: 'medewerker' } | null;
-  afgewezen: { naam: string; tijd: string } | null;
+  afgewezen: { naam: string; tijd: string; reden?: 'geen' | 'vals' } | null;
   afloop: string | null; afloopNaam: string | null;
   ongelezen?: number;
   /** Verdieping bij een hulpknop (verdieping.py). null: niet van toepassing. */
@@ -50,6 +50,8 @@ export type MeldingDetail = Melding & {
   gesprekken?: Gesprek[];
   whatsappTaken?: WhatsappTaak[];
   erbij?: Melding[];
+  /** Melding van een meldpagina: het AI-voorstel voor soort, plek en prioriteit (18-12-2026). */
+  ai?: AiVoorstel | null;
 };
 export type Verslag = {
   id: string; opdrachtId: string; tijd: string; door: string; niets: boolean; tekst: string;
@@ -189,7 +191,8 @@ export const api = {
   heropenen: (id: string, reden: string) =>
     vraag<MeldingDetail>(`/api/sak/meldingen/${id}/heropenen`, { method: 'POST', body: JSON.stringify({ reden }) }),
   afloop: () => vraag<{ afloop: Afloop[] }>('/api/sak/afloop').then(d => d.afloop),
-  afwijzen: (id: string) => vraag<MeldingDetail>(`/api/sak/meldingen/${id}/afwijzen`, { method: 'POST' }),
+  afwijzen: (id: string, reden: 'geen' | 'vals' = 'geen') =>
+    vraag<MeldingDetail>(`/api/sak/meldingen/${id}/afwijzen`, { method: 'POST', body: JSON.stringify({ reden }) }),
   personeel: (project: string) =>
     vraag<{ personeel: Personeelslid[] }>(`/api/sak/personeel?project=${project}`).then(d => d.personeel),
   uitzetten: (melding: string, o: { id: string; titel: string; toegewezen: string[] }) =>
@@ -409,11 +412,27 @@ export type Gesprek = {
 export type AiVoorstel = {
   id: string; stand: 'bezig' | 'klaar' | 'geen' | 'fout' | 'limiet' | 'uit'; fout: string; model: string; gemaakt: string;
   gebruikt: string | null; berichten: number; verouderd: boolean;
+  /** Waar het voorstel over gaat (18-12-2026): een WhatsApp-gesprek, een melding van een meldpagina, later de portolog. */
+  bron?: 'whatsapp' | 'meldpagina' | 'porto'; gesprekId?: string | null; meldingId?: string | null; genegeerd?: string | null;
+  /** Niet nodig, of een valse melding (grap). */
+  genegeerdReden?: 'niet_nodig' | 'vals' | null;
+  /** Hoe vaak de meldkamer eerder een melding van dit nummer afwees als vals (laatste 90 dagen). Een feit, geen score. */
+  eerderVals?: number;
   voorstel: null | {
     indeling: 'melding' | 'informatie' | 'bericht' | 'routine'; soort: string; soort_naam: string | null; type: string | null;
     plek: string; plek_detail: string; prioriteit: Prio; samenvatting: string; ontbreekt: string[]; vervolgvraag: string;
     dubbel: string; dubbel_reden: string; dubbel_id?: string | null; citaten: { soort: string; plek: string; prioriteit: string };
   };
+};
+/** Bovenaan de meldingenlijst: open voorstellen, met wie appte of welke melding het is. */
+export type AiOpenVoorstel = AiVoorstel & { wie: string | null; melding: string | null };
+export const aiApi = {
+  open: (project: string) => vraag<{ aan: boolean; voorstellen: AiOpenVoorstel[]; bezig: number; soorten: GesprekSoort[] }>(`/api/sak/ai/voorstellen?project=${project}`),
+  /** Per veld: true = zoals voorgesteld, false = laten, of een eigen (ter plekke aangepaste) waarde. */
+  overnemen: (id: string, b: { soort?: boolean | string; prioriteit?: boolean | Prio; plek?: boolean | string } = {}) =>
+    vraag<MeldingDetail>(`/api/sak/ai/voorstellen/${id}/overnemen`, { method: 'POST', body: JSON.stringify(b) }),
+  negeren: (id: string, reden: 'niet_nodig' | 'vals' = 'niet_nodig') =>
+    vraag<{ ok: boolean }>(`/api/sak/ai/voorstellen/${id}/negeren`, { method: 'POST', body: JSON.stringify({ reden }) }),
 };
 export type GesprekSoort = { sleutel: string; naam: string; type: string; standaard_prioriteit: Prio };
 export type WhatsappTaakStatus = 'Verstuurd' | 'Opgepakt' | 'Afgerond' | 'Lukt niet' | 'Ingetrokken';

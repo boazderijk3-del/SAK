@@ -7,6 +7,7 @@ melding (sak.melding_log). Dat vervangt de operatorkeuze uit het prototype
 import asyncio
 import json
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -217,6 +218,10 @@ def _detail(con, mid: uuid.UUID) -> dict:
     d["erbij"] = [_rij(x) for x in con.execute(
         f"select {LIJST_VELDEN} from sak.melding m left join auth.gebruiker g on g.id = m.door"
         " where m.hoort_bij = %s order by m.tijd", (mid,)).fetchall()]
+    # Een melding van een meldpagina kan een AI-voorstel hebben (ai_voorstel.py, 18-12-2026).
+    if r["bron"] == "publiek":
+        from .ai_voorstel import bij_melding as ai_bij_melding
+        d["ai"] = ai_bij_melding(con, mid, r["project_id"])
     d["serverTijd"] = con.execute("select now() as t").fetchone()["t"].isoformat()
     return d
 
@@ -319,8 +324,15 @@ def heropenen(mid: uuid.UUID, body: Heropenen, g: dict = Depends(sak_gebruiker))
         return _detail(con, mid)
 
 
+class Afwijzen(BaseModel):
+    # "vals": een valse melding of grap (Boaz 18-12-2026). Telt als waarschuwing bij het
+    # nummer en als voorbeeld voor het AI-voorstel (ai_voorstel.py, ai_leren.py).
+    reden: Literal["geen", "vals"] = "geen"
+
+
 @router.post("/meldingen/{mid}/afwijzen")
-def afwijzen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
+def afwijzen(mid: uuid.UUID, body: Afwijzen | None = None, g: dict = Depends(sak_gebruiker)):
+    reden = (body or Afwijzen()).reden
     with pool().connection() as con:
         r = _open(con, mid)
         if r["status"] not in ("Nieuw", "In behandeling"):
@@ -329,9 +341,9 @@ def afwijzen(mid: uuid.UUID, g: dict = Depends(sak_gebruiker)):
         if bron not in ("publiek", "whatsapp"):
             raise HTTPException(409, {"fout": "Alleen een publieke melding kan worden afgewezen."})
         con.execute("update sak.melding set status = 'Afgewezen',"
-                    " afgewezen = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now())"
-                    " where id = %s", (str(g["id"]), g["naam"], mid))
-        _log(con, mid, g, "afgewezen")
+                    " afgewezen = jsonb_build_object('id', %s::text, 'naam', %s::text, 'tijd', now(), 'reden', %s::text)"
+                    " where id = %s", (str(g["id"]), g["naam"], reden, mid))
+        _log(con, mid, g, "afgewezen", **({"reden": "vals"} if reden == "vals" else {}))
         return _detail(con, mid)
 
 

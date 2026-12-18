@@ -22,6 +22,7 @@ import { GesprekBlok, GesprekkenPaneel, MelderAppen, WhatsappTakenBlok } from '.
 import { uuid7 } from './uuid7';
 import { useGeluid } from './geluid';
 import { BerichtKaartjes, useNieuweBerichten } from './NieuweBerichten';
+import { AiVoorstellenStrook, MeldingAiKaart } from './AiVoorstellen';
 import { SakSchild } from '../onderdelen/SakSchild';
 
 export const MEDISCH = '#5cc8ff';
@@ -517,6 +518,10 @@ export function Meldkamer() {
               <Icoon n="event_repeat" s={16} />Standaard
             </button>
           </div>
+          {isProject && projectId && (
+            <AiVoorstellenStrook project={projectId} ververs={verversDetail} kies={id => zet('m', id)}
+              openGesprek={id => openGesprek({ id, projectId, meldingId: null } as Gesprek)} />
+          )}
           {standaard && isProject && (
             <div style={{ padding: '8px 10px', borderBottom: '1px solid #232a31', maxHeight: '45vh', overflowY: 'auto' }}>
               <Standaardtaken project={keuze} plekken={standaard} gezet={id => { laad(); zet('m', id); }} />
@@ -672,8 +677,9 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
   const open = r.status === 'Nieuw' || r.status === 'In behandeling';
   const start = new Date(r.tijd).getTime();
   const tl = r.logboek.map(l => {
+    const ai = l.details.ai_voorstel ? ' · uit het AI-voorstel' : '';
     const map: Record<string, [string, string, string, string]> = {
-      binnengekomen: ['campaign', '#f2d64b', l.details.knop ? `Hulpknop ${KNOPNAAM[String(l.details.knop)] ?? String(l.details.knop)}` : 'Melding gedaan', `${r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')}${l.details.kanaal ? ` · via ${(r.kanaal === l.details.kanaal && r.kanaalNaam ? r.kanaalNaam : String(l.details.kanaal)).toLowerCase()}` : ''}`],
+      binnengekomen: ['campaign', '#f2d64b', l.details.knop ? `Hulpknop ${KNOPNAAM[String(l.details.knop)] ?? String(l.details.knop)}` : 'Melding gedaan', `${r.bron === 'publiek' ? 'Publiek' : (l.door ?? '')}${l.details.kanaal ? ` · via ${(r.kanaal === l.details.kanaal && r.kanaalNaam ? r.kanaalNaam : String(l.details.kanaal)).toLowerCase()}` : ''}${ai}`],
       overgedragen: ['handshake', '#c792ea', `Overgedragen aan ${String(l.details.aan ?? '')}`, `${l.door ?? ''}${l.details.notitie ? ': ' + String(l.details.notitie) : ''}`],
       'sanitair.akkoord': ['check_circle', '#4fd18b', 'Akkoord gegeven', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       'sanitair.wachten': ['hourglass_top', '#ff9f43', 'Even wachten', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
@@ -692,7 +698,7 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
       opgelost: ['task_alt', '#4fd18b', l.details.via === 'medewerker' ? 'Afgerond door medewerker' : 'Opgelost',
         `${l.door ?? ''}${l.details.afloop ? ': ' + (keuzes.find(k => k.sleutel === l.details.afloop)?.naam ?? String(l.details.afloop)) : ''}${l.details.notitie && l.details.via !== 'medewerker' ? ': ' + String(l.details.notitie) : ''}${!l.details.notitie && !l.details.afloop ? ' · zonder toelichting' : ''}`],
       heropend: ['restart_alt', '#f2b33d', 'Heropend', `${l.door ?? ''}${l.details.reden ? ': ' + String(l.details.reden) : ''}`],
-      afgewezen: ['block', '#5b646d', 'Afgewezen', l.door ?? ''],
+      afgewezen: ['block', l.details.reden === 'vals' ? '#ff5f57' : '#5b646d', l.details.reden === 'vals' ? 'Afgewezen: valse melding (grap)' : 'Afgewezen', `${l.door ?? ''}${ai}`],
       notitie: ['sticky_note_2', '#e6e9ec', 'Notitie', `${l.door ?? ''}${l.details.via ? ' · via ' + String(l.details.via).toLowerCase() : ''}: ${String(l.details.tekst ?? '')}`],
       // Goud bij vervolg: daar moet nog een mens naar kijken.
       'opdracht.verslag': l.details.niets ? ['done_all', '#4fd18b', `Niets aan de hand: ${String(l.details.titel ?? '')}`, l.door ?? '']
@@ -718,12 +724,13 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
       incident: ['create_new_folder', '#f2b33d', `Omgezet naar ${String(l.details.nummer ?? 'incident')}`, l.door ?? ''],
       uitvraag: ['rate_review', '#f2b33d', 'Verslag gevraagd', l.door ?? ''],
       'uitvraag.antwoord': ['rate_review', '#4fd18b', 'Verslag ontvangen', l.door ?? ''],
-      soort: ['category', '#e6e9ec', 'Soort gewijzigd', `${l.door ?? ''}: ${String(l.details.van ?? 'geen')} → ${String(l.details.naar ?? '')}`],
+      soort: ['category', '#e6e9ec', 'Soort gewijzigd', `${l.door ?? ''}: ${String(l.details.van ?? 'geen')} → ${String(l.details.naar ?? '')}${ai}`],
+      locatie: ['location_on', '#e6e9ec', 'Plek gewijzigd', `${l.door ?? ''}: ${String(l.details.van || 'geen')} → ${String(l.details.naar ?? '')}${ai}`],
       samengevoegd: ['call_merge', '#8a949e', `Hoort bij ${String(l.details.nummer ?? '')}`, `${l.door ?? ''}${l.details.via ? ' · via ' + String(l.details.via) : ''}`],
       erbij: ['call_merge', '#f2b33d', `${String(l.details.nummer ?? '')} erbij gevoegd${Number(l.details.mee) ? ` (met ${String(l.details.mee)} die daarbij hoorden)` : ''}`, l.door ?? ''],
       losgemaakt: ['call_split', '#e6e9ec', `Losgemaakt van ${String(l.details.van ?? '')}`, l.door ?? ''],
       eraf: ['call_split', '#8a949e', `${String(l.details.nummer ?? '')} losgemaakt`, l.door ?? ''],
-      prioriteit: ['priority_high', '#ff9f43', `Prioriteit ${String(l.details.van ?? '')} → ${String(l.details.naar ?? '')}`, `${l.door ?? ''}${l.details.door_melding ? ' · door ' + String(l.details.door_melding) : ''}`],
+      prioriteit: ['priority_high', '#ff9f43', `Prioriteit ${String(l.details.van ?? '')} → ${String(l.details.naar ?? '')}`, `${l.door ?? ''}${l.details.door_melding ? ' · door ' + String(l.details.door_melding) : ''}${ai}`],
       'opdracht.persoon_ingetrokken': ['person_off', '#ff5f57', `${String(l.details.wie ?? '')} ingetrokken`,
         `Stond op: ${String(l.details.titel ?? '')}. Zet de opdracht opnieuw uit.`],
     };
@@ -768,6 +775,7 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
             <span style={{ flex: 1 }}>{contact.text}</span>
           </div>
         )}
+        {r.ai && <MeldingAiKaart r={r} bezig={bezig} doe={doe} />}
         {r.bron === 'publiek' && (
           <MelderAppen r={r} ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
         )}
@@ -1153,10 +1161,13 @@ function Actiebalk({ r, open, bezig, doe, team, keuzes, menu, setMenu, notitie, 
             ))}
             <button disabled={bezig} onClick={() => sluit(null)}
               style={{ border: 0, background: 'transparent', color: '#c3cad1', padding: '8px 10px', cursor: 'pointer', fontSize: 14, textAlign: 'left' }}>Zonder afloop sluiten</button>
-            {r.bron === 'publiek' && (
+            {(r.bron === 'publiek' || r.bron === 'whatsapp') && (<>
               <button disabled={bezig} onClick={() => doe(() => api.afwijzen(r.id)).then(() => setMenu(false))}
                 style={{ border: 0, borderTop: '1px solid #2c343c', background: 'transparent', color: '#8a949e', padding: '8px 10px', cursor: 'pointer', fontSize: 14, textAlign: 'left' }}>Afwijzen: geen echte melding</button>
-            )}
+              {/* Grappenmakers (Boaz 18-12-2026): telt als waarschuwing bij het nummer en als voorbeeld voor de AI. */}
+              <button disabled={bezig} onClick={() => doe(() => api.afwijzen(r.id, 'vals')).then(() => setMenu(false))}
+                style={{ border: 0, background: 'transparent', color: '#ff5f57', padding: '8px 10px', cursor: 'pointer', fontSize: 14, textAlign: 'left' }}>Afwijzen: valse melding (grap)</button>
+            </>)}
           </div>
         </div>
       )}

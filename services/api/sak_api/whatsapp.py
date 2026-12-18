@@ -366,7 +366,12 @@ def _binnen(con, m: dict, naam: str, kanaal_tekst: tuple[str, str | None] | None
     gs = con.execute("select * from sak.gesprek where kanaal = 'whatsapp' and telefoon = %s and gesloten is null"
                      " and geanonimiseerd is null order by gemaakt desc limit 1", (van,)).fetchone()
     from . import whatsapp_taken
-    from .gesprek import heropen_voor_nummer
+    from .gesprek import heropen_voor_nummer, sluit_na_afhandeling
+    # Hoort het open gesprek bij een melding die al is afgehandeld, dan is dit een nieuw
+    # verhaal: dat gesprek gaat dicht en er komt een nieuw (Boaz 18-12-2026: met hetzelfde
+    # nummer opnieuw appen moet weer een voorstel geven). Het oude staat bij "Eerder".
+    if gs is not None and sluit_na_afhandeling(con, gs):
+        gs = None
     nieuw = gs is None
     # Een groepscode (Beheer → Groepen): naam en nummer in die groep, in het evenement van die groep.
     aanmelding = whatsapp_taken.met_code(con, van, tekst, naam) if knop is None else None

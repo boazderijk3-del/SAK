@@ -217,6 +217,10 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("DELETE", "/api/sak/systeem/ai/testset/{tid}"): "systeem",
     ("GET", "/api/sak/systeem/ai/voorstellen"): ("systeem", "q"),
     ("PUT", "/api/sak/systeem/ai/voorstellen"): ("systeem", "body"),
+    # ai_voorstel.py: de voorstellen in de meldkamer
+    ("GET", "/api/sak/ai/voorstellen"): "q",
+    ("POST", "/api/sak/ai/voorstellen/{vid}/overnemen"): "ai_voorstel:vid",
+    ("POST", "/api/sak/ai/voorstellen/{vid}/negeren"): "ai_voorstel:vid",
     # ruimte.py zelf
     ("GET", "/api/sak/ruimte"): "vrij",                 # de eigen ruimte en wie er binnenkwam
     ("GET", "/api/sak/ruimtes"): "superadmin",
@@ -240,6 +244,7 @@ _ZOEK = {
     "opdrachtgever": "select ruimte_id from ssot.opdrachtgever where id = %s",
     "materiaal": "select ruimte_id from sak.materiaal where id = %s",
     "melding": _VIA_PROJECT.format(t="sak.melding"),
+    "ai_voorstel": _VIA_PROJECT.format(t="sak.ai_voorstel"),
     "opdracht": _VIA_PROJECT.format(t="sak.opdracht"),
     "bericht": _VIA_PROJECT.format(t="sak.bericht"),
     "samenvoeging": _VIA_PROJECT.format(t="sak.samenvoeging"),

@@ -1,0 +1,242 @@
+/**
+ * AI-voorstellen in de meldkamer (Boaz, 18-12-2026): "zodat ik kan laten zien dat er
+ * voorstelmeldingen worden gedaan vanuit whatsapp", en ook bij meldingen van de meldpagina's.
+ *
+ * Goud = een mens moet ernaar kijken. De AI maakt niets aan en verstuurt niets: met één klik
+ * maakt de centralist er een melding van (WhatsApp) of neemt hij soort, plek en prioriteit
+ * over (meldpagina). "Niet nodig" haalt hem uit de lijst. Geen zekerheidsscore; wel per veld
+ * het stukje tekst waarop het voorstel steunt.
+ */
+import { useEffect, useState, type CSSProperties } from 'react';
+import { aiApi, ApiFout, api, gesprekApi, type AiOpenVoorstel, type AiVoorstel, type GesprekSoort, type MeldingDetail, type Prio } from './api';
+
+const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
+  ({ fontFamily: "'Material Symbols Sharp'", fontSize: size, lineHeight: 1, fontFeatureSettings: "'liga'", ...extra });
+const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) => <span aria-hidden="true" style={ms(s, st)}>{n}</span>;
+const GOUD = '#f2b33d', WA = '#25d366', ROOD = '#ff5f57';
+const knop: CSSProperties = { border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: '3px 8px', cursor: 'pointer', fontSize: 12 };
+const goudKnop: CSSProperties = { ...knop, borderColor: GOUD, color: GOUD, fontWeight: 700 };
+
+type V = NonNullable<AiVoorstel['voorstel']>;
+const plek = (v: V) => v.plek !== 'onbekend' ? v.plek : v.plek_detail || 'plek onbekend';
+
+function Wat({ v }: { v: V }) {
+  return v.indeling === 'informatie'
+    ? <>Hoort bij <b>{v.dubbel}</b>{v.dubbel_reden ? `: ${v.dubbel_reden}` : ''}</>
+    : <><b>{v.soort_naam ?? 'geen soort (te vaag)'}</b> · {plek(v)} · <b>{v.prioriteit}</b></>;
+}
+
+function Citaten({ v }: { v: V }) {
+  const regel = (wat: string, c: string) => c ? <span key={wat}>{wat}: <q style={{ color: '#c3cad1' }}>{c}</q></span> : null;
+  if (!v.citaten.soort && !v.citaten.plek && !v.citaten.prioriteit) return null;
+  return (
+    <div style={{ fontSize: 11, color: '#8a949e', display: 'flex', flexWrap: 'wrap', gap: '2px 10px' }}>
+      {regel('soort', v.citaten.soort)}{regel('plek', v.citaten.plek)}{regel('prioriteit', v.citaten.prioriteit)}
+    </div>
+  );
+}
+
+/** Eerder vals van dit nummer: een feit uit het logboek, in rood, zodat de centralist het ziet. */
+function EerderVals({ n }: { n?: number }) {
+  if (!n) return null;
+  return (
+    <div data-eerder-vals={n} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: ROOD }}>
+      <Icoon n="report" s={14} />Van dit nummer wees de meldkamer eerder {n === 1 ? 'een melding' : `${n} meldingen`} af als vals (grap).
+    </div>
+  );
+}
+
+type Waarden = { soort: string; plek: string; prioriteit: Prio };
+const beginWaarden = (v: V): Waarden => ({ soort: v.soort, plek: v.plek !== 'onbekend' ? v.plek : v.plek_detail, prioriteit: v.prioriteit });
+
+/** Ter plekke aanpassen (Boaz 18-12-2026): wat de centralist anders kiest, staat bij het
+ *  voorstel en wordt een voorbeeld voor de volgende keer. */
+function Aanpassen({ v, soorten, knopTekst, bezig, bevestig, annuleer }: {
+  v: V; soorten: { sleutel: string; naam: string }[]; knopTekst: string; bezig: boolean;
+  bevestig: (w: Waarden) => void; annuleer: () => void;
+}) {
+  const [w, setW] = useState<Waarden>(() => beginWaarden(v));
+  const veld: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '4px 6px', fontSize: 12, minWidth: 0 };
+  return (
+    <div data-ai-aanpassen style={{ display: 'flex', flexDirection: 'column', gap: 5, borderTop: '1px dashed #2c343c', paddingTop: 5 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#8a949e' }}>Soort
+        <select aria-label="Soort" value={w.soort} onChange={e => setW({ ...w, soort: e.target.value })} style={{ ...veld, flex: 1 }}>
+          <option value="geen">Geen soort (een mens kiest later)</option>
+          {soorten.map(s => <option key={s.sleutel} value={s.sleutel}>{s.naam}</option>)}
+        </select>
+      </label>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#8a949e' }}>Plek
+        <input aria-label="Plek" value={w.plek} maxLength={200} onChange={e => setW({ ...w, plek: e.target.value })} style={{ ...veld, flex: 1 }} />
+      </label>
+      <div role="group" aria-label="Prioriteit" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#8a949e' }}>Prioriteit
+        {(['P1', 'P2', 'P3'] as Prio[]).map(p => (
+          <button key={p} aria-pressed={w.prioriteit === p} onClick={() => setW({ ...w, prioriteit: p })}
+            style={{ ...knop, ...(w.prioriteit === p ? { borderColor: '#e6e9ec', background: '#e6e9ec', color: '#0a0c0e', fontWeight: 700 } : {}) }}>{p}</button>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 4 }}>
+        <button style={goudKnop} disabled={bezig} onClick={() => bevestig(w)}>{knopTekst}</button>
+        <button style={knop} disabled={bezig} onClick={annuleer}>Annuleren</button>
+      </div>
+    </div>
+  );
+}
+
+/** Bovenaan de meldingenlijst. Ververst bij elk seintje van de meldkamer, en elke 5 s. */
+export function AiVoorstellenStrook({ project, ververs, kies, openGesprek }: {
+  project: string; ververs: number; kies: (meldingId: string) => void;
+  openGesprek: (gesprekId: string) => void;
+}) {
+  const [d, setD] = useState<{ aan: boolean; voorstellen: AiOpenVoorstel[]; bezig: number; soorten: GesprekSoort[] } | null>(null);
+  const [aan, setAan] = useState<string | null>(null);   // welk voorstel staat open om aan te passen
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState<string | null>(null);
+  const [alles, setAlles] = useState(false);
+  const laad = () => aiApi.open(project).then(x => { setD(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+  useEffect(() => { setD(null); void laad(); }, [project, ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setInterval(() => { void laad(); }, 5000); return () => clearInterval(t); }, [project]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function doe(id: string, f: () => Promise<unknown>) {
+    setBezig(id);
+    try { await f(); setFout(null); await laad(); } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(null); }
+  }
+  // Stuk: zeggen, niet leeg laten lijken.
+  if (fout && !d) {
+    return <div role="alert" data-ai-strook="stuk" style={{ padding: '6px 12px', borderBottom: '1px solid #232a31', fontSize: 12, color: '#ff5f57' }}>AI-voorstellen niet geladen: {fout}</div>;
+  }
+  if (!d) return null;
+  if (!d.aan) {
+    return (
+      <div data-ai-strook="uit" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderBottom: '1px solid #232a31', fontSize: 12, color: '#8a949e' }}>
+        <Icoon n="auto_awesome" s={14} />AI-voorstellen staan uit voor dit evenement (aanzetten: Systeem › AI-agent › Inleren).
+      </div>
+    );
+  }
+  const lijst = alles ? d.voorstellen : d.voorstellen.slice(0, 3);
+  return (
+    <section data-ai-strook="aan" aria-label="AI-voorstellen" style={{ borderBottom: `1px solid ${d.voorstellen.length ? GOUD : '#232a31'}`, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 6, flex: 'none', maxHeight: '45%', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: d.voorstellen.length ? GOUD : '#8a949e' }}>
+        <Icoon n="auto_awesome" s={14} />AI-voorstellen
+        <span style={{ flex: 1 }} />
+        <span style={{ textTransform: 'none', letterSpacing: 0, color: '#8a949e' }}>
+          {d.bezig > 0 ? 'AI leest mee…' : d.voorstellen.length ? `${d.voorstellen.length} open` : 'geen open voorstellen'}
+        </span>
+      </div>
+      {fout && <div role="alert" style={{ fontSize: 12, color: '#ff5f57' }}>{fout}</div>}
+      {lijst.map(a => {
+        const v = a.voorstel!, wa = a.bron === 'whatsapp';
+        const nu = bezig === a.id;
+        return (
+          <article key={a.id} data-ai-open={a.id} data-ai-bron={a.bron} style={{ border: `1px solid ${GOUD}`, background: 'rgba(242,179,61,.06)', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#8a949e' }}>
+              <Icoon n={wa ? 'chat' : 'campaign'} s={14} st={{ color: wa ? WA : '#c792ea' }} />
+              <span>{wa ? `WhatsApp${a.wie ? ' · ' + a.wie : ''}` : `Meldpagina · ${a.melding ?? ''}`}</span>
+              <span style={{ flex: 1 }} />
+              <span>{new Date(a.gemaakt).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span>
+            </div>
+            <div data-ai-wat style={{ fontSize: 13, color: '#e6e9ec' }}><Wat v={v} /></div>
+            {v.samenvatting && <div style={{ fontSize: 12, color: '#c3cad1' }}>{v.samenvatting}</div>}
+            <Citaten v={v} />
+            <EerderVals n={a.eerderVals} />
+            {aan === a.id && v.indeling === 'melding' ? (
+              <Aanpassen v={v} soorten={d.soorten} bezig={nu} knopTekst={wa ? 'Maak melding' : 'Neem over'} annuleer={() => setAan(null)}
+                bevestig={w => doe(a.id, async () => {
+                  if (wa) {
+                    const t = d.soorten.find(s => s.sleutel === w.soort);
+                    const x = await gesprekApi.indelen(a.gesprekId!, {
+                      soort: 'melding', type: t?.type ?? v.type ?? 'Overig', prioriteit: w.prioriteit, locatie: w.plek.trim(),
+                      ...(w.soort !== 'geen' ? { categorie: w.soort } : {}), ai_voorstel: a.id });
+                    if (x.meldingId) kies(x.meldingId);
+                  } else {
+                    const m = await aiApi.overnemen(a.id, { soort: w.soort === 'geen' ? false : w.soort, prioriteit: w.prioriteit, plek: w.plek.trim() || false });
+                    kies(m.id);
+                  }
+                  setAan(null);
+                })} />
+            ) : (
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              {wa && v.indeling === 'melding' && (
+                <button style={goudKnop} disabled={nu}
+                  onClick={() => doe(a.id, async () => {
+                    const x = await gesprekApi.indelen(a.gesprekId!, {
+                      soort: 'melding', type: v.type ?? 'Overig', prioriteit: v.prioriteit,
+                      locatie: v.plek !== 'onbekend' ? v.plek : v.plek_detail,
+                      ...(v.soort !== 'geen' ? { categorie: v.soort } : {}), ai_voorstel: a.id });
+                    if (x.meldingId) kies(x.meldingId);
+                  })}>Maak melding</button>
+              )}
+              {wa && v.indeling === 'informatie' && v.dubbel_id && (
+                <button style={goudKnop} disabled={nu}
+                  onClick={() => doe(a.id, async () => {
+                    await gesprekApi.indelen(a.gesprekId!, { soort: 'informatie', melding: v.dubbel_id!, ai_voorstel: a.id });
+                    kies(v.dubbel_id!);
+                  })}>Voeg toe aan {v.dubbel}</button>
+              )}
+              {!wa && (
+                <button style={goudKnop} disabled={nu}
+                  onClick={() => doe(a.id, async () => { const m = await aiApi.overnemen(a.id); kies(m.id); })}>Neem over</button>
+              )}
+              {v.indeling === 'melding' && <button style={knop} disabled={nu} onClick={() => setAan(a.id)}>Pas aan</button>}
+              <button style={knop} disabled={nu} onClick={() => wa ? openGesprek(a.gesprekId!) : kies(a.meldingId!)}>
+                {wa ? 'Bekijk gesprek' : 'Bekijk melding'}
+              </button>
+              <button style={knop} disabled={nu} onClick={() => doe(a.id, () => aiApi.negeren(a.id))}>Niet nodig</button>
+              <button style={{ ...knop, color: ROOD, borderColor: 'rgba(255,95,87,.5)' }} disabled={nu}
+                title="Een grap of valse melding: telt als waarschuwing bij dit nummer en als voorbeeld voor de AI"
+                onClick={() => doe(a.id, () => aiApi.negeren(a.id, 'vals'))}>Valse melding</button>
+            </div>
+            )}
+          </article>
+        );
+      })}
+      {d.voorstellen.length > 3 && (
+        <button style={{ ...knop, alignSelf: 'flex-start' }} onClick={() => setAlles(!alles)}>
+          {alles ? 'Minder tonen' : `Nog ${d.voorstellen.length - 3} voorstel${d.voorstellen.length - 3 === 1 ? '' : 'len'}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** In het detail van een melding van een meldpagina: het voorstel, met overnemen. */
+export function MeldingAiKaart({ r, bezig, doe }: {
+  r: MeldingDetail; bezig: boolean; doe: (f: () => Promise<MeldingDetail>) => Promise<unknown>;
+}) {
+  const ai = r.ai;
+  const [aanpassen, setAanpassen] = useState(false);
+  const [soorten, setSoorten] = useState<{ sleutel: string; naam: string }[] | null>(null);
+  if (!ai) return null;
+  if (ai.stand === 'bezig') return <div data-ai-voorstel="bezig" role="status" style={{ fontSize: 12, color: '#8a949e' }}>AI leest de melding…</div>;
+  const v = ai.voorstel;
+  if (ai.stand !== 'klaar' || !v) {
+    return <div data-ai-voorstel="geen" role="status" style={{ fontSize: 12, color: '#8a949e' }}>Geen AI-voorstel{ai.fout ? `: ${ai.fout}` : ''}.</div>;
+  }
+  const klaar = ai.gebruikt || ai.genegeerd;
+  return (
+    <section data-ai-voorstel="klaar" aria-label="AI-voorstel" style={{ border: `1px solid ${klaar ? '#2c343c' : GOUD}`, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 5 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: klaar ? '#8a949e' : GOUD }}>
+        <Icoon n="auto_awesome" s={14} />AI-voorstel
+        <span style={{ flex: 1 }} />
+        <span style={{ textTransform: 'none', letterSpacing: 0 }}>{ai.gebruikt ? 'overgenomen' : ai.genegeerd ? (ai.genegeerdReden === 'vals' ? 'valse melding' : 'niet nodig') : ''}</span>
+      </div>
+      <div data-ai-wat style={{ fontSize: 13, color: '#e6e9ec' }}><Wat v={{ ...v, indeling: 'melding' }} /></div>
+      {v.samenvatting && <div style={{ fontSize: 12, color: '#c3cad1' }}>{v.samenvatting}</div>}
+      <Citaten v={v} />
+      {v.dubbel !== 'geen' && <div style={{ fontSize: 12, color: GOUD }}>Mogelijk dezelfde als {v.dubbel}{v.dubbel_reden ? `: ${v.dubbel_reden}` : ''}</div>}
+      <EerderVals n={ai.eerderVals} />
+      {!klaar && (aanpassen && soorten ? (
+        <Aanpassen v={v} soorten={soorten} bezig={bezig} knopTekst="Neem over" annuleer={() => setAanpassen(false)}
+          bevestig={w => doe(() => aiApi.overnemen(ai.id, { soort: w.soort === 'geen' ? false : w.soort, prioriteit: w.prioriteit, plek: w.plek.trim() || false }))} />
+      ) : (
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          <button style={goudKnop} disabled={bezig} onClick={() => doe(() => aiApi.overnemen(ai.id))}>Neem over</button>
+          <button style={knop} disabled={bezig} onClick={() => { setAanpassen(true); if (!soorten) api.soorten(r.id).then(setSoorten).catch(() => setSoorten([])); }}>Pas aan</button>
+          <button style={knop} disabled={bezig} onClick={() => doe(async () => { await aiApi.negeren(ai.id); return api.melding(r.id); })}>Niet nodig</button>
+          <button style={{ ...knop, color: ROOD, borderColor: 'rgba(255,95,87,.5)' }} disabled={bezig}
+            title="Een grap of valse melding: de melding wordt afgewezen, en het telt als waarschuwing bij dit nummer"
+            onClick={() => doe(async () => { await aiApi.negeren(ai.id, 'vals'); return api.melding(r.id); })}>Valse melding</button>
+        </div>
+      ))}
+    </section>
+  );
+}
