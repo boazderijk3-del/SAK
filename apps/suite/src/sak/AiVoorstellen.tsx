@@ -14,8 +14,12 @@ const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
   ({ fontFamily: "'Material Symbols Sharp'", fontSize: size, lineHeight: 1, fontFeatureSettings: "'liga'", ...extra });
 const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) => <span aria-hidden="true" style={ms(s, st)}>{n}</span>;
 const GOUD = '#f2b33d', WA = '#25d366', ROOD = '#ff5f57';
-const knop: CSSProperties = { border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', padding: '3px 8px', cursor: 'pointer', fontSize: 12 };
-const goudKnop: CSSProperties = { ...knop, borderColor: GOUD, color: GOUD, fontWeight: 700 };
+/** Klein in de grote meldkamer; groot (duimformaat) in de mobiele meldkamer. */
+function knoppen(groot = false): { knop: CSSProperties; goudKnop: CSSProperties } {
+  const knop: CSSProperties = { border: '1px solid #2c343c', background: 'transparent', color: '#c3cad1', cursor: 'pointer',
+    ...(groot ? { padding: '8px 12px', fontSize: 14, minHeight: 40 } : { padding: '3px 8px', fontSize: 12 }) };
+  return { knop, goudKnop: { ...knop, borderColor: GOUD, color: GOUD, fontWeight: 700 } };
+}
 
 type V = NonNullable<AiVoorstel['voorstel']>;
 const plek = (v: V) => v.plek !== 'onbekend' ? v.plek : v.plek_detail || 'plek onbekend';
@@ -51,12 +55,13 @@ const beginWaarden = (v: V): Waarden => ({ soort: v.soort, plek: v.plek !== 'onb
 
 /** Ter plekke aanpassen (Boaz 18-12-2026): wat de centralist anders kiest, staat bij het
  *  voorstel en wordt een voorbeeld voor de volgende keer. */
-function Aanpassen({ v, soorten, knopTekst, bezig, bevestig, annuleer }: {
+function Aanpassen({ v, soorten, knopTekst, bezig, bevestig, annuleer, groot }: {
   v: V; soorten: { sleutel: string; naam: string }[]; knopTekst: string; bezig: boolean;
-  bevestig: (w: Waarden) => void; annuleer: () => void;
+  bevestig: (w: Waarden) => void; annuleer: () => void; groot?: boolean;
 }) {
+  const { knop, goudKnop } = knoppen(groot);
   const [w, setW] = useState<Waarden>(() => beginWaarden(v));
-  const veld: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '4px 6px', fontSize: 12, minWidth: 0 };
+  const veld: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: groot ? '8px' : '4px 6px', fontSize: groot ? 16 : 12, minWidth: 0 };
   return (
     <div data-ai-aanpassen style={{ display: 'flex', flexDirection: 'column', gap: 5, borderTop: '1px dashed #2c343c', paddingTop: 5 }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#8a949e' }}>Soort
@@ -83,10 +88,13 @@ function Aanpassen({ v, soorten, knopTekst, bezig, bevestig, annuleer }: {
 }
 
 /** Bovenaan de meldingenlijst. Ververst bij elk seintje van de meldkamer, en elke 5 s. */
-export function AiVoorstellenStrook({ project, ververs, kies, openGesprek }: {
+export function AiVoorstellenStrook({ project, ververs, kies, openGesprek, groot }: {
   project: string; ververs: number; kies: (meldingId: string) => void;
   openGesprek: (gesprekId: string) => void;
+  /** In de mobiele meldkamer: knoppen op duimformaat. */
+  groot?: boolean;
 }) {
+  const { knop, goudKnop } = knoppen(groot);
   const [d, setD] = useState<{ aan: boolean; voorstellen: AiOpenVoorstel[]; bezig: number; soorten: GesprekSoort[] } | null>(null);
   const [aan, setAan] = useState<string | null>(null);   // welk voorstel staat open om aan te passen
   const [fout, setFout] = useState<string | null>(null);
@@ -139,7 +147,7 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek }: {
             <Citaten v={v} />
             <EerderVals n={a.eerderVals} />
             {aan === a.id && v.indeling === 'melding' ? (
-              <Aanpassen v={v} soorten={d.soorten} bezig={nu} knopTekst={wa ? 'Maak melding' : 'Neem over'} annuleer={() => setAan(null)}
+              <Aanpassen v={v} soorten={d.soorten} bezig={nu} groot={groot} knopTekst={wa ? 'Maak melding' : 'Neem over'} annuleer={() => setAan(null)}
                 bevestig={w => doe(a.id, async () => {
                   if (wa) {
                     const t = d.soorten.find(s => s.sleutel === w.soort);
@@ -199,9 +207,10 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek }: {
 }
 
 /** In het detail van een melding van een meldpagina: het voorstel, met overnemen. */
-export function MeldingAiKaart({ r, bezig, doe }: {
-  r: MeldingDetail; bezig: boolean; doe: (f: () => Promise<MeldingDetail>) => Promise<unknown>;
+export function MeldingAiKaart({ r, bezig, doe, groot }: {
+  r: MeldingDetail; bezig: boolean; doe: (f: () => Promise<MeldingDetail>) => Promise<unknown>; groot?: boolean;
 }) {
+  const { knop, goudKnop } = knoppen(groot);
   const ai = r.ai;
   const [aanpassen, setAanpassen] = useState(false);
   const [soorten, setSoorten] = useState<{ sleutel: string; naam: string }[] | null>(null);
@@ -225,7 +234,7 @@ export function MeldingAiKaart({ r, bezig, doe }: {
       {v.dubbel !== 'geen' && <div style={{ fontSize: 12, color: GOUD }}>Mogelijk dezelfde als {v.dubbel}{v.dubbel_reden ? `: ${v.dubbel_reden}` : ''}</div>}
       <EerderVals n={ai.eerderVals} />
       {!klaar && (aanpassen && soorten ? (
-        <Aanpassen v={v} soorten={soorten} bezig={bezig} knopTekst="Neem over" annuleer={() => setAanpassen(false)}
+        <Aanpassen v={v} soorten={soorten} bezig={bezig} groot={groot} knopTekst="Neem over" annuleer={() => setAanpassen(false)}
           bevestig={w => doe(() => aiApi.overnemen(ai.id, { soort: w.soort === 'geen' ? false : w.soort, prioriteit: w.prioriteit, plek: w.plek.trim() || false }))} />
       ) : (
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
