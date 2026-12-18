@@ -57,7 +57,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", ""))`
   await page.goto(`/sak/meldkamer?project=${pid}`);
   const nav = page.getByRole('button', { name: /^Berichten/ });
   if ((await nav.getAttribute('aria-pressed')) !== 'true') await nav.click();
-  const paneel = page.getByRole('region', { name: 'Berichten' });
+  const paneel = page.getByRole('region', { name: 'Berichten', exact: true });
   await paneel.getByRole('button', { name: 'Groepen samenvoegen' }).click();
   const voeg = paneel.getByRole('group', { name: 'Groepen samenvoegen' });
   await voeg.getByRole('button', { name: `Deur ${k}` }).click();

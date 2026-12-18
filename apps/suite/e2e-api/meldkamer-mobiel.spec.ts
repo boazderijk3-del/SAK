@@ -162,3 +162,93 @@ test('beheerder zonder plek als personeel krijgt in de beveiligersapp de weg naa
   await expect(p.getByRole('navigation', { name: 'Meldkamer mobiel' })).toBeVisible();
   await expect(p.locator('[data-verbinding="ok"]')).toBeVisible({ timeout: 15_000 });
 });
+
+// Boaz 17-12-2026: "De mobiele meldkamer moet ook whatsapp gesprekken binnen krijgen en
+// pushmeldingen met geluid kunnen sturen en kunnen communiceren." Hier het gesprek via de
+// meldpagina (WhatsApp gaat door hetzelfde paneel; de push daarvan staat in test_push_meldkamer).
+test('mobiele meldkamer: nieuw gesprek valt op, antwoorden, gesprekken-tab, reageren op personeel, push-knop', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const fouten: string[] = [];
+  const k = randomUUID().slice(0, 4);
+  const BAS = `Bas Gesprek ${k}`;
+  const bas = maakAccount(BAS, 'personeel');
+  python(`
+import sys
+from sak_api import beheer
+sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Hoofdingang"))`, bas.email);
+
+  const ctx = await browser.newContext(TELEFOON);
+  const mk = await ctx.newPage();
+  mk.on('pageerror', e => fouten.push(e.message));
+  await mk.addInitScript(() => { (window as unknown as { __sakGeluid: string[] }).__sakGeluid = []; });
+  await inloggen(mk, maakAccount('Sam Centralist', 'centralist'), '/sak/meldkamer/mobiel');
+  await expect(mk).toHaveURL(/\/sak\/meldkamer\/mobiel/);
+  const pid = await sineRegno(mk);
+  await mk.goto(`/sak/meldkamer/mobiel?project=${pid}`);
+  await expect(mk.locator('[data-verbinding="ok"]')).toBeVisible({ timeout: 15_000 });
+  await mk.locator('header').click({ position: { x: 200, y: 10 } });   // een tik: daarna mag de browser geluid maken
+  // Pushmeldingen: per evenement aan te zetten, bovenaan de lijst.
+  await expect(mk.locator('[data-mk-push]')).toBeVisible();
+  await mk.waitForTimeout(800);
+  const geluiden = () => mk.evaluate(() => (window as unknown as { __sakGeluid: string[] }).__sakGeluid.filter(s => s === 'bericht').length);
+
+  // ---- melder schrijft via de meldpagina: geluid en een goud strookje
+  const mid = randomUUID();
+  const j = await (await mk.request.post('/api/publiek/minerva/sine-regno/melding', { headers: eigenAfzender(), data: {
+    id: mid, sub: 'Lastiggevallen', plaats: 'club', locatie: 'Dansvloer', wanneer: 'nu', tekst: `mobiel gesprek ${k}`, contact: { anon: true } } })).json();
+  const schrijf = await mk.request.post('/api/publiek/gesprek', { headers: { 'x-gesprek': j.gesprek, ...eigenAfzender() },
+    data: { id: randomUUID(), tekst: `Hij staat nu bij de bar ${k}` } });
+  expect(schrijf.ok(), await schrijf.text()).toBe(true);
+  const strook = mk.locator('[data-nieuw-gesprek]').filter({ hasText: `bij de bar ${k}` });
+  await expect(strook).toContainText('Nieuw bericht van een melder', { timeout: 15_000 });
+  await expect.poll(geluiden).toBeGreaterThan(0);
+  await expect(mk.locator('[data-teller="gesprekken"]')).toBeVisible();
+  expect(await steektUit(mk)).toBe(false);
+  await shot(mk, 'mk-mobiel-nieuw-gesprek');
+
+  // ---- openen: de melding, met het gesprek; antwoorden vanaf de telefoon
+  await strook.getByRole('button', { name: 'Openen' }).click();
+  const detail = mk.locator(`[data-mobiel-detail="${j.nummer}"]`);
+  const blok = detail.locator('[data-mobiel-gesprek]');
+  await expect(blok).toContainText(`Hij staat nu bij de bar ${k}`);
+  await blok.getByLabel('Antwoord aan de melder').fill(`We komen eraan ${k}`);
+  await blok.getByRole('button', { name: 'Stuur' }).click();
+  await expect(blok.locator('[data-richting="uit"]').last()).toContainText(`We komen eraan ${k}`);
+  await expect(mk.locator('[data-nieuw-gesprek]').filter({ hasText: `bij de bar ${k}` })).toHaveCount(0);   // gelezen
+  const melder = await (await mk.request.get('/api/publiek/gesprek', { headers: { 'x-gesprek': j.gesprek } })).json();
+  expect(melder.berichten.map((b: { tekst: string }) => b.tekst).join('|')).toContain(`We komen eraan ${k}`);
+  expect(await steektUit(mk)).toBe(false);
+  await blok.scrollIntoViewIfNeeded();
+  await shot(mk, 'mk-mobiel-gesprek-in-melding');
+
+  // ---- het tabblad Gesprekken: hetzelfde paneel als de grote meldkamer, past op 402
+  await mk.getByRole('navigation', { name: 'Meldkamer mobiel' }).getByRole('button', { name: /Gesprekken/ }).click();
+  const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
+  await expect(paneel.locator('[data-gesprek-rij]').first()).toBeVisible({ timeout: 10_000 });
+  expect(await steektUit(mk)).toBe(false);
+  await shot(mk, 'mk-mobiel-gesprekken');
+  await paneel.getByRole('button', { name: 'Sluit gesprekken' }).click();
+  await expect(mk.locator('[data-mk-push]')).toBeVisible();
+
+  // ---- personeel stuurt de meldkamer een bericht: geluid, en reageren in dezelfde draad
+  const voor = await geluiden();
+  const ctxTel = await browser.newContext(TELEFOON);
+  const tel = await ctxTel.newPage();
+  await inloggen(tel, bas, '/');
+  await expect(tel).toHaveURL(/\/sak\/mobiel/);
+  const vraag = `Mag ik pauze nemen ${k}`;
+  const r = await tel.request.post('/api/mobiel/berichten', { data: { id: randomUUID(), tekst: vraag } });
+  expect(r.ok(), await r.text()).toBe(true);
+  await expect.poll(geluiden, { timeout: 15_000 }).toBeGreaterThan(voor);
+  await mk.getByRole('navigation', { name: 'Meldkamer mobiel' }).getByRole('button', { name: /Berichten/ }).click();
+  const rij = mk.locator('[data-bericht]', { hasText: vraag });
+  await rij.getByRole('button', { name: 'Reageer' }).click();
+  await rij.getByRole('textbox', { name: 'Reactie' }).fill(`Ja, tien minuten ${k}`);
+  await rij.getByRole('button', { name: 'Reactie versturen' }).click();
+  await expect(mk.locator('[data-bericht]', { hasText: `Ja, tien minuten ${k}` })).toContainText(`→ ${BAS}`);
+  const bij = await (await tel.request.get('/api/mobiel/berichten')).json();
+  expect(JSON.stringify(bij)).toContain(`Ja, tien minuten ${k}`);
+  expect(await steektUit(mk)).toBe(false);
+  await shot(mk, 'mk-mobiel-reageren');
+  expect(fouten).toEqual([]);
+});
