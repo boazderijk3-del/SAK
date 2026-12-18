@@ -75,6 +75,11 @@ def verstuur(con, bid, project, g, aan, aan_id, tekst, prioriteit, antwoord_op=N
         " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
         (bid, project, g["id"], aan != "meldkamer", aan, aan_id, aan_werkplek, tekst, prioriteit, antwoord_op, list(media),
          getikt() if wachtte() else None)).fetchone()
+    if nieuw and aan == "meldkamer":
+        # De mobiele meldkamer hoort het ook met het scherm uit (Boaz 17-12-2026).
+        from . import push
+        push.meldkamer(project, f"Bericht van {g['naam']}", tekst or ("Foto of film" if media else ""),
+                       tag=f"bericht-{bid}", soort="bericht", ttl=3600, tab="berichten")
     if nieuw and aan != "meldkamer":
         from . import push
         wie = ontvangers(con, project, aan, aan_id, aan_werkplek)

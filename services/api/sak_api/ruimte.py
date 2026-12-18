@@ -56,6 +56,11 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     # meldkamer.py
     ("GET", "/api/sak/projecten"): "lijst",
     ("GET", "/api/sak/afloop"): "vrij",
+    # push.py: meldingen voor de mobiele meldkamer, per evenement
+    ("GET", "/api/sak/push/sleutel"): "vrij",
+    ("POST", "/api/sak/push"): "body",
+    ("POST", "/api/sak/push/uit"): "body",
+    ("POST", "/api/sak/push/proef"): "body",
     ("GET", "/api/sak/meldingen"): "q?",
     ("GET", "/api/sak/stroom"): "lijst",
     ("GET", "/api/sak/meldingen/{mid}"): "melding:mid",

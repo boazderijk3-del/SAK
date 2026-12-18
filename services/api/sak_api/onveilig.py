@@ -322,6 +322,8 @@ def mobiel_melden(body: NieuwOnveilig, g: dict = Depends(personeel_gebruiker_)):
                  plek, f"[{ONVEILIG}] " + (tekst or "(alleen foto)"), fids, cat["sleutel"])).fetchone()
             if nieuw:
                 _log(con, body.id, g, "binnengekomen", via="app")
+                from . import push
+                push.meldkamer_melding(con, body.id)
         r = con.execute("select nummer from sak.melding where id = %s", (body.id,)).fetchone()
         zien = [p["project_id"] for p in g["plekken"] if werkplekken.mag(p, "onveilig")]
         return {"nummer": f"M-{r['nummer']:04d}", "situaties": _open_lijst(con, zien) if zien else []}

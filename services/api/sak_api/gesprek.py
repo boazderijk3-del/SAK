@@ -97,6 +97,15 @@ def _sein(con, gs) -> None:
         con.execute("select pg_notify('melding', json_build_object('gesprek', %s::text)::text)", (str(gs["id"]),))
 
 
+def push_binnen(gs, tekst: str) -> None:
+    """Een nieuw bericht in een gesprek: ook als pushmelding naar de mobiele meldkamer
+    (Boaz 17-12-2026). Geen naam of nummer van de afzender, alleen het begin van de tekst."""
+    from . import push
+    kop = "Nieuw WhatsApp-bericht" if gs["kanaal"] == "whatsapp" else "Nieuw bericht van een melder"
+    push.meldkamer(gs["project_id"], kop, tekst[:100], tag=f"gesprek-{gs['id']}", soort="bericht",
+                   melding=gs["melding_id"], tab=None if gs["melding_id"] else "gesprekken")
+
+
 def _berichten(con, gid, voor_melder=False) -> list[dict]:
     rijen = con.execute("select b.*, g.naam from sak.gesprek_bericht b left join auth.gebruiker g on g.id = b.door"
                         " where b.gesprek_id = %s order by b.tijd, b.id", (gid,)).fetchall()
@@ -260,6 +269,7 @@ def melder_schrijven(body: MelderBericht, x_gesprek: str | None = Header(default
         con.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, tekst, status) values (%s, %s, 'in', %s, 'ontvangen')",
                     (body.id, gs["id"], tekst))
         con.execute("update sak.gesprek set laatst_in = now() where id = %s", (gs["id"],))
+        push_binnen(gs, tekst)
         if gs["melding_id"]:
             # Het logboek draagt alleen het id; de tekst staat in het gesprek (regel 3).
             con.execute("insert into sak.melding_log (melding_id, actie, details) values (%s, 'gesprek.in', %s)",
