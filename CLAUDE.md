@@ -86,6 +86,9 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | mijn test liet een push-abonnement van de meldkamer staan | `test_push_meldkamer` liet een abonnement met een nep-sleutel achter; daarna kreeg `test_rood_oranje_en_ehbo…` (test_push) een push extra naar de meldkamer en telde 2 in plaats van 1. Gevangen in dezelfde run. Nu ruimt een autouse-fixture de abonnementen na elke test op |
 | ik nam aan dat elk Material-icoon op de meldpagina werkte | de meldpagina heeft een eigen kleine iconenfont met alleen de iconen uit `apps/sak-public/iconen/lijst.txt`; het nieuwe `info` stond er als het woord "INFO". Gezien op de schermafdruk. Nu in de lijst en de font opnieuw gemaakt; de e2e meet de breedte van het icoon |
 | een nieuwe regio maakte een oude zoekopdracht dubbelzinnig | de kaartjes "Nieuwe berichten" (PR 57) zijn een `region`; `getByRole('region', { name: 'Berichten' })` in hulp/rapport/werkplekken vond er twee zodra er een ongelezen gesprek in de database stond. Alleen in de volledige run (shift-gesprek laat er een achter). Nu `exact: true` |
+| ik importeerde `sleutels` bovenaan `spraak.py`, terwijl `sleutels.py` de AANBIEDERS uit `spraak.py` leest | kringimport: werd `porto` als eerste geladen, dan faalde de import. De volledige app laadde toevallig in de goede volgorde. Gevangen door `test_portoverkeer.py` (los gedraaid). Nu importeert `spraak.instelling()` sleutels pas binnen de functie |
+| ik nam aan dat een vaste testdatum (18-12 22:00 UTC) in het verleden lag | het kastje stuurde hem als begintijd; de server weigert een begin in de toekomst (422). Gevangen door `test_porto_kastje.py`. Nu kiest de test een tijd vlak voor nu |
+| ik liet een aanvinkvakje pas omslaan na het antwoord van de server | `checked={stand.aan}` zonder meteen bij te werken: React zet het vakje na de klik terug tot de server antwoordt, dus Playwright `check()` zag "did not change its state" (alleen in de volledige run, met een drukke server). Nu zet de klik de stand meteen, en de e2e wacht op `toBeChecked` |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -136,6 +139,7 @@ docs/native.md         waarom native, en wat er zonder Apple-account kan
 docs/beslissingen.md   wat besloten is en wat bewust OPEN staat
 apps/suite/src/voorpagina  verkoopsite op "/" (niet ingelogd): demo's alleen in de browser, artikelen, aanvraagformulier
 apps/website           publieke website (missie, meldkaart, contact), zie docs/website.md
+tools/porto-kastje     het kastje dat portoverkeer naar SAK stuurt (alleen standaard-Python), zie de README
 apps/suite/src/handboek  handboek (markdown) + rondleiding op de telefoon; verandert een scherm, werk dan de tekst bij
 ```
 

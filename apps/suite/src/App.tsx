@@ -18,6 +18,7 @@ import { Rapport } from './sak/Rapport';
 import { Incidenten } from './sak/Incidenten';
 import { IncidentRapport } from './sak/IncidentRapport';
 import { Gevonden } from './sak/Gevonden';
+import { Portoverkeer } from './sak/Portoverkeer';
 import { Sancties } from './sak/Sancties';
 import { Opdrachten } from './sak/Opdrachten';
 import { Klant } from './sak/Klant';
@@ -88,6 +89,7 @@ export function App() {
         <Route path="/sak/incidenten" element={<Incidenten />} />
         <Route path="/sak/incidenten/rapport" element={<IncidentRapport />} />
         <Route path="/sak/gevonden" element={<Gevonden />} />
+        <Route path="/sak/portoverkeer" element={<Portoverkeer />} />
         <Route path="/sak/sancties" element={<Sancties />} />
         <Route path="/sak/opdrachten" element={<Opdrachten />} />
         <Route path="/sak/beheer" element={<Beheer />} />

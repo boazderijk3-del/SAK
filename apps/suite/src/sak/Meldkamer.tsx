@@ -468,6 +468,12 @@ export function Meldkamer() {
             </Link>
           )}
           {projectId && (
+            <Link to={`/sak/portoverkeer?project=${projectId}`} data-link-porto
+              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+              <Icoon n="settings_voice" s={19} /><span>Portoverkeer</span>
+            </Link>
+          )}
+          {projectId && (
             <Link to={`/sak/onveilig?project=${projectId}`} data-link-onveilig
               style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
               <Icoon n="warning" s={19} /><span>Onveilige situaties</span>

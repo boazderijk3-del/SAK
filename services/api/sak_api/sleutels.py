@@ -119,6 +119,27 @@ DIENSTEN.append(
          {"naam": "AI_EIGEN_ADRES", "label": "Adres eigen server", "geheim": False, "patroon": r"^https?://\S{3,300}$",
           "voorbeeld": "https://…/v1", "uitleg": "Alleen bij aanbieder eigen: het adres tot en met /v1."},
      ]})
+# Spraakherkenning voor het portoverkeer (porto.py, spraak.py; Boaz 18-12-2026).
+from .spraak import AANBIEDERS as _SPRAAK  # noqa: E402
+
+DIENSTEN.append(
+    {"id": "spraak", "naam": "Spraakherkenning (portoverkeer)", "test": True,
+     "uitleg": "Schrijft elke opgenomen porto-uitzending uit voor de live log; de tekst blijft goud tot iemand hem "
+               "naleest. Leeg = niet uitschrijven (de opnames komen wel binnen). Waar de audio heen gaat: "
+               + "; ".join(f"{a['naam']}: {a['waar']}" for a in _SPRAAK.values()) + ".",
+     "nodig": ["SPRAAK_AANBIEDER"],
+     "velden": [
+         {"naam": "SPRAAK_AANBIEDER", "label": "Spraakherkenner", "geheim": False, "keuzes": list(_SPRAAK),
+          "uitleg": "openai (gebruikt de OpenAI-sleutel van de AI-agent hierboven) of eigen (een server die de "
+                    "OpenAI-vorm spreekt, bv. Whisper op de laptop in de meldkamer)."},
+         {"naam": "SPRAAK_MODEL", "label": "Model", "geheim": False, "patroon": r"^[A-Za-z0-9._:/@-]{2,100}$",
+          "voorbeeld": "gpt-4o-transcribe", "uitleg": "Leeg = gpt-4o-transcribe bij OpenAI, whisper-1 bij eigen."},
+         {"naam": "SPRAAK_ADRES", "label": "Adres eigen spraakserver", "geheim": False,
+          "patroon": r"^https?://\S{3,300}$", "voorbeeld": "http://192.168.1.20:8000/v1",
+          "uitleg": "Alleen bij eigen: het adres tot en met /v1."},
+         {"naam": "SPRAAK_EIGEN_SLEUTEL", "label": "Sleutel eigen spraakserver", "geheim": True,
+          "uitleg": "Alleen als je eigen server een sleutel vraagt."},
+     ]})
 VELDEN: dict[str, dict] = {v["naam"]: v | {"dienst": d["id"]} for d in DIENSTEN for v in d["velden"]}
 MAX = 4096
 VERS = 15.0               # seconden dat de ontsleutelde waarden in het geheugen blijven
@@ -405,6 +426,10 @@ def _test(dienst: str) -> str:
     if dienst == "ai":
         from . import ai_beheer
         return ai_beheer.proefbericht()
+    if dienst == "spraak":
+        from . import spraak
+        tekst, door = spraak.schrijf_uit(spraak.stilte(), "audio/wav", [])
+        return f"De spraakherkenner antwoordt ({door})" + (f": \"{tekst[:80]}\"." if tekst else ", en hoorde stilte.")
     raise HTTPException(404, {"fout": "Voor deze dienst is er geen test."})
 
 
