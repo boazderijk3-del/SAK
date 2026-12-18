@@ -84,8 +84,15 @@ test('een onbekende meldpagina zegt dat, en is geen lege pagina', async ({ page 
   expect(r.status()).toBe(404);
 });
 
-test('Minerva · 36 plekken als keuzelijst in de volgorde van Boaz, niets steekt uit', async ({ page }) => {
-  await page.goto('/minerva/sine-regno');
+test('36 plekken als keuzelijst in de volgorde van Boaz, niets steekt uit', async ({ page }) => {
+  // Sinds 18-12-2026 toont Minerva geen "In de club" meer. De keuzelijst (meer dan
+  // acht plekken) blijft bestaan: de demo krijgt hier de 36 plekken van Minerva.
+  const minerva = await (await page.request.get('/api/publiek/minerva/sine-regno')).json();
+  await page.route('**/api/publiek/voorbeeld/demo', async r => {
+    const d = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...d, thema: { ...d.thema, plekken: minerva.thema.plekken } } });
+  });
+  await page.goto(PAD);
   await page.getByRole('button', { name: /^Ruzie of agressie/ }).click();
   const lijst = page.getByRole('combobox', { name: 'Plek' });
   await expect(lijst).toBeVisible();
@@ -105,4 +112,33 @@ test('Minerva · noemt de beveiliging; de demo zonder beveiliging houdt de crew-
   await expect(page.getByText(/Beveiliging: Time Allround Security, voor Minerva\./)).toBeVisible();
   await page.goto(PAD);
   await expect(page.getByText(/De crew van .* leest elke melding/)).toBeVisible();
+});
+
+test('Minerva · alleen voor de buurt: geen "In de club", verwijzing naar veiliguit-veiligthuis.nl (Boaz 18-12-2026)', async ({ page }) => {
+  await page.goto('/minerva/sine-regno');
+  await expect(page.getByRole('button', { name: 'Melding versturen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'In de club', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Op straat', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Iets in een drankje/ })).toHaveCount(0);
+  await expect(page.getByText(/garderobe of de bar/)).toHaveCount(0);
+  const v = page.locator('[data-verwijzing]');
+  await expect(v).toContainText('Deze meldpagina is voor de buurt. Wil je iets anders melden? Dat kan op veiliguit-veiligthuis.nl.');
+  await expect(v.getByRole('link', { name: 'veiliguit-veiligthuis.nl' })).toHaveAttribute('href', 'https://veiliguit-veiligthuis.nl');
+  // Buiten de feestlocatie: 112 en de kaart staan er meteen.
+  await expect(page.locator('a[href="tel:112"]')).toHaveCount(1);
+  await expect(page.getByPlaceholder('Straat of herkenningspunt (mag)')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  // Het icoon staat in de eigen kleine iconenfont (iconen/lijst.txt); anders staat er het woord "INFO".
+  expect((await v.locator('[aria-hidden="true"]').boundingBox())!.width).toBeLessThan(30);
+  await page.screenshot({ path: 'test-results/minerva-buurt.png', fullPage: true });
+
+  await page.getByRole('button', { name: /^Overlast in de buurt/ }).click();
+  await page.getByPlaceholder('Straat of herkenningspunt (mag)').fill('Breestraat 50');
+  await page.getByPlaceholder(/Wat gebeurde er/).fill('Groep staat te schreeuwen voor de deur');
+  await page.getByRole('button', { name: 'Liever anoniem' }).click();
+  await geenHorizontaleScroll(page);
+  await page.getByRole('button', { name: 'Melding versturen' }).click();
+  await expect(page.getByText('Dankjewel voor je melding')).toBeVisible();
+  await expect(page.getByText(/Je melding telt anoniem mee op de meldkaart/)).toBeVisible();
+  await expect(page.getByText(/Ben je nog in de club/)).toHaveCount(0);
 });

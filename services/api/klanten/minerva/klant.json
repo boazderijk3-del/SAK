@@ -1,5 +1,5 @@
 {
-  "_uitleg": "Pilot februari 2027, feest Sine Regno. Logo: Minerva (wit gemaakt uit het navy logo). Kleuren afgeleid van het navy van het logo. Plekken van Boaz (08-12-2026), in zijn volgorde. Categorieën van Boaz (08-12-2026); Hoe een melding binnenkwam (website, WhatsApp, portofoon) staat apart als kanaal. Info: datum en tijden nog invullen. 'publiek' per categorie: welke knoppen van de meldpagina als die soort tellen (audit punt 4, mijn voorstel 10-12-2026); de andere knoppen tellen als eigen soort.",
+  "_uitleg": "Pilot februari 2027, feest Sine Regno. Logo: Minerva (wit gemaakt uit het navy logo). Kleuren afgeleid van het navy van het logo. Plekken van Boaz (08-12-2026), in zijn volgorde. Categorieën van Boaz (08-12-2026); Hoe een melding binnenkwam (website, WhatsApp, portofoon) staat apart als kanaal. Info: datum en tijden nog invullen. 'publiek' per categorie: welke knoppen van de meldpagina als die soort tellen (audit punt 4, mijn voorstel 10-12-2026); de andere knoppen tellen als eigen soort. 'plaatsen', 'soorten', 'verwijzing' (Boaz, 18-12-2026): bij Sine Regno is de meldpagina alleen voor de buurt, dus geen 'In de club' en geen soorten die alleen binnen spelen (drankje, onveilige situatie); de QR gaat alleen naar buurtbewoners; voor al het andere verwijst de pagina naar veiliguit-veiligthuis.nl.",
   "slug": "minerva",
   "naam": "L.S.V. Minerva",
   "soort": "Studentenvereniging",
@@ -76,7 +76,20 @@
       "lng": 4.48794416
     },
     "bewaartermijn": "3 maanden",
-    "beveiliging": "Time Allround Security"
+    "beveiliging": "Time Allround Security",
+    "plaatsen": ["onderweg"],
+    "soorten": [
+      "Overlast in de buurt",
+      "Lastiggevallen",
+      "Nageroepen of gevolgd",
+      "Ruzie of agressie",
+      "Onwel",
+      "Iets anders"
+    ],
+    "verwijzing": {
+      "tekst": "veiliguit-veiligthuis.nl",
+      "url": "https://veiliguit-veiligthuis.nl"
+    }
   },
   "categorieen": [
     {

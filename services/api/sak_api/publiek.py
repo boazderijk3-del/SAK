@@ -102,7 +102,8 @@ def pagina(org: str, proj: str):
         "thema": p["waarden"],
         "logo": f"/api/publiek/media/{p['logo_id']}" if p["logo_id"] else None,
         "sfeerfoto": f"/api/publiek/media/{p['sfeerfoto_id']}" if p["sfeerfoto_id"] else None,
-        "soorten": [{"sub": k, "titel": v[0]} for k, v in SOORTEN.items()],
+        # Toont het thema een deel van de soorten, dan alleen die, in die volgorde.
+        "soorten": [{"sub": k, "titel": SOORTEN[k][0]} for k in (p["waarden"].get("soorten") or SOORTEN)],
     }
 
 
