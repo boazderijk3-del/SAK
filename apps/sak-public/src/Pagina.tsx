@@ -16,9 +16,17 @@ type Thema = {
   plekken: string[];
   /** Optioneel: wie de meldingen aanneemt. Niet in de spec; toegevoegd voor Sine Regno (Boaz, 08-12-2026). */
   beveiliging?: string;
+  /** Optioneel: welke plekken de melder kan kiezen. Zonder: allebei. Minerva bij
+      Sine Regno alleen 'onderweg': de pagina is daar voor de buurt (Boaz, 18-12-2026). */
+  plaatsen?: Plaats[];
+  /** Optioneel: welke soorten de pagina toont, in deze volgorde. Zonder: alle acht. */
+  soorten?: string[];
+  /** Optioneel: waar de melder terecht kan voor wat deze pagina niet aanneemt. */
+  verwijzing?: { tekst: string; url: string };
   kaartMidden: Geo;
   bewaartermijn: string;
 };
+type Plaats = 'club' | 'onderweg';
 type PaginaData = { project: string; opdrachtgever: string; thema: Thema; logo: string | null; sfeerfoto: string | null };
 
 // [sub, icoon, titel, voorbeeld] — volgorde, iconen en teksten uit het prototype.
@@ -116,11 +124,17 @@ function Formulier({ d }: { d: PaginaData }) {
   const t = d.thema, k = t.kleur;
   const clubName = t.naam;
   const NAVY = k.inkt, BLUE = k.primair, LINE = k.rand;
+  const plaatsen: Plaats[] = t.plaatsen?.length ? t.plaatsen : ['club', 'onderweg'];
+  // Alleen de buurt: geen keuze "In de club", en geen tekst die naar de bar verwijst.
+  const buurt = !plaatsen.includes('club');
+  const soorten = t.soorten?.length
+    ? t.soorten.map(v => SOORTEN.find(s => s[0] === v)).filter(Boolean) as typeof SOORTEN
+    : SOORTEN;
   const pick = (on: boolean, a?: string) => ({ bg: on ? a || NAVY : '#fff', fg: on ? '#fff' : NAVY, bd: on ? a || NAVY : LINE });
 
   const [id, setId] = useState(uuid7);
   const [type, setType] = useState('');
-  const [place, setPlace] = useState<'club' | 'onderweg'>('club');
+  const [place, setPlace] = useState<Plaats>(plaatsen[0]);
   const [loc, setLoc] = useState('');
   const [geo, setGeo] = useState<Geo | null>(null);
   const [gpsErr, setGpsErr] = useState('');
@@ -189,7 +203,7 @@ function Formulier({ d }: { d: PaginaData }) {
   }
 
   function again() {
-    setId(uuid7()); setType(''); setLoc(''); setGeo(null); setWhen('nu'); setDate(''); setText(''); setPhotos([]);
+    setId(uuid7()); setType(''); setPlace(plaatsen[0]); setLoc(''); setGeo(null); setWhen('nu'); setDate(''); setText(''); setPhotos([]);
     setDone(null); setTried(false); setVerzendFout('');
   }
 
@@ -240,7 +254,9 @@ function Formulier({ d }: { d: PaginaData }) {
 
       <div style={{ width: '100%', maxWidth: 480, margin: '0 auto', padding: '4px 20px 48px', display: 'flex', flexDirection: 'column', gap: 30 }}>
         <div style={{ fontSize: 17, lineHeight: 1.5, color: k.tekst2, textWrap: 'pretty' } as CSSProperties}>
-          In de club, onderweg naar huis of bij jou in de buurt: als iets niet klopt, willen we het weten. Ook als het klein lijkt. {t.beveiliging
+          {buurt
+            ? <>Op straat of bij jou in de buurt van {clubName}: als iets niet klopt, willen we het weten. Ook als het klein lijkt.</>
+            : <>In de club, onderweg naar huis of bij jou in de buurt: als iets niet klopt, willen we het weten. Ook als het klein lijkt.</>} {t.beveiliging
             ? <>Je melding gaat direct naar de beveiliging van {t.beveiliging}, die hier vanavond rondloopt.</>
             : <>De crew van {clubName} leest elke melding.</>}
         </div>
@@ -258,12 +274,16 @@ function Formulier({ d }: { d: PaginaData }) {
 
         {t.toon112 && <Bel112 />}
 
+        {t.verwijzing && <Verwijzing v={t.verwijzing} buurt={buurt} />}
+
         {!done && <>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Kopje>Zo werkt het</Kopje>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {[
-                ['1', 'Jij meldt het', 'Klopt er iets niet of geeft iets je een vervelend gevoel? Meld het, in de club of onderweg naar huis. Voel je je op dit moment niet veilig? Loop dan naar de beveiliging of de bar.'],
+                ['1', 'Jij meldt het', buurt
+                  ? 'Klopt er iets niet op straat of bij jou in de buurt, of geeft iets je een vervelend gevoel? Meld het, ook als het klein lijkt.'
+                  : 'Klopt er iets niet of geeft iets je een vervelend gevoel? Meld het, in de club of onderweg naar huis. Voel je je op dit moment niet veilig? Loop dan naar de beveiliging of de bar.'],
                 ['2', 'Wij kijken wat er nodig is', 'We bekijken wat er nodig is om jou te helpen, of om te voorkomen dat het nog eens gebeurt.'],
                 ['3', 'Er komt actie', 'De beveiliging grijpt in, we houden een plek of persoon extra in de gaten, of we zorgen ervoor dat het de volgende keer niet meer gebeurt.'],
               ].map(([n, kop, tekst]) => (
@@ -282,7 +302,7 @@ function Formulier({ d }: { d: PaginaData }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <Kopje>Wat is er gebeurd?</Kopje>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {SOORTEN.map(([v, icon, label, example]) => {
+                {soorten.map(([v, icon, label, example]) => {
                   const on = type === v, c = pick(on, BLUE);
                   return (
                     <button key={v} aria-pressed={on} onClick={() => setType(v)}
@@ -296,15 +316,15 @@ function Formulier({ d }: { d: PaginaData }) {
                   );
                 })}
               </div>
-              <div style={{ fontSize: 13, lineHeight: 1.45, color: k.hulp }}>
+              {!buurt && <div style={{ fontSize: 13, lineHeight: 1.45, color: k.hulp }}>
                 Jas kwijt of een vraag over de muziek? Daarvoor kun je terecht bij de garderobe of de bar.
-              </div>
+              </div>}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <Kopje>Waar was het?</Kopje>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                {([['club', 'nightlife', 'In de club'], ['onderweg', 'directions_walk', 'Op straat']] as const).map(([v, icon, label]) => {
+              {plaatsen.length > 1 && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {([['club', 'nightlife', 'In de club'], ['onderweg', 'directions_walk', 'Op straat']] as const).filter(([v]) => plaatsen.includes(v)).map(([v, icon, label]) => {
                   const c = pick(place === v);
                   return (
                     <button key={v} aria-pressed={place === v} onClick={() => { setPlace(v); setLoc(''); }}
@@ -313,7 +333,7 @@ function Formulier({ d }: { d: PaginaData }) {
                     </button>
                   );
                 })}
-              </div>
+              </div>}
               {place === 'club' && <>
                 {/* Tot acht plekken als knoppen (spec). Meer past niet op een telefoon
                     zonder eindeloos scrollen: dan een keuzelijst, in de volgorde van de klant. */}
@@ -466,6 +486,21 @@ function Formulier({ d }: { d: PaginaData }) {
           <div style={{ fontSize: 12, color: '#8b97ab', lineHeight: 1.5, paddingTop: 12 }}>{t.beveiliging ? <>Beveiliging: {t.beveiliging}, voor {clubName}.</> : <>Beveiliging van {clubName}.</>} Meldingen worden verwerkt met SAK.</div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// Verwijzing naar een andere meldplek (Minerva, 18-12-2026: de QR van deze
+// pagina gaat alleen naar buurtbewoners; de rest via veiliguit-veiligthuis.nl).
+// Een gewone link, geen knop.
+function Verwijzing({ v, buurt }: { v: { tekst: string; url: string }; buurt: boolean }) {
+  return (
+    <div data-verwijzing style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: 14, background: 'var(--vlak)', fontSize: 15, lineHeight: 1.45 }}>
+      <span aria-hidden="true" style={ms(24, { color: 'var(--primair)', flex: 'none' })}>info</span>
+      <span>
+        {buurt ? 'Deze meldpagina is voor de buurt. ' : ''}Wil je iets anders melden? Dat kan op{' '}
+        <a href={v.url} style={{ color: 'var(--inkt)', fontWeight: 700 }}>{v.tekst}</a>.
+      </span>
     </div>
   );
 }

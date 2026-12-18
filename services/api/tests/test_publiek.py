@@ -158,3 +158,34 @@ def test_opnieuw_synchroniseren_maakt_geen_nieuwe_media(klant):
     klanten.synchroniseer()
     with psycopg.connect(os.environ["DATABASE_URL"]) as c:
         assert c.execute("select count(*) from sak.media where publiek").fetchone()[0] == voor
+
+
+def test_minerva_meldpagina_is_alleen_voor_de_buurt(klant):
+    # Boaz 18-12-2026: de QR gaat alleen naar buurtbewoners, dus geen "In de club";
+    # de rest via veiliguit-veiligthuis.nl.
+    d = klant.get("/api/publiek/minerva/sine-regno").json()
+    t = d["thema"]
+    assert t["plaatsen"] == ["onderweg"]
+    assert t["verwijzing"]["url"] == "https://veiliguit-veiligthuis.nl"
+    subs = [s["sub"] for s in d["soorten"]]
+    assert subs[0] == "Overlast in de buurt" and "Iets in een drankje" not in subs and len(subs) == 6
+    # Een melding op straat komt gewoon in de meldkamer van het project.
+    m = melding(sub="Overlast in de buurt", plaats="onderweg", locatie="", geo={"lat": 52.16, "lng": 4.49})
+    r = klant.post("/api/publiek/minerva/sine-regno/melding", json=m)
+    assert r.status_code == 200
+    assert rij(m["id"])["locatie"] == "Op straat: zie kaart"
+
+
+@pytest.mark.parametrize("fout", [
+    {"plaatsen": []}, {"plaatsen": ["binnen"]}, {"soorten": ["Bestaat niet"]}, {"soorten": []},
+    {"verwijzing": {"tekst": "x", "url": "http://x.nl"}},
+])
+def test_thema_weigert_een_kapotte_buurtinstelling(fout):
+    import json
+    from pathlib import Path
+    from sak_api import klanten
+    k = json.loads((Path(klanten.MAP) / "minerva" / "klant.json").read_text())
+    klanten.controleer(k)
+    k["thema"].update(fout)
+    with pytest.raises(ValueError):
+        klanten.controleer(k)

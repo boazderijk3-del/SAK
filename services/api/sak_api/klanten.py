@@ -58,6 +58,17 @@ def controleer(k: dict) -> None:
     knoppen = [s for c in k.get("categorieen", []) for s in (c.get("publiek") or [])]
     if len(set(knoppen)) != len(knoppen):
         raise ValueError("een knop van de meldpagina hoort bij hooguit één categorie")
+    # Optioneel (Minerva 18-12-2026): alleen de buurt, een deel van de soorten, een verwijzing.
+    if "plaatsen" in t and (not t["plaatsen"] or set(t["plaatsen"]) - {"club", "onderweg"}):
+        raise ValueError(f"thema.plaatsen moet 'club' en/of 'onderweg' zijn, niet {t['plaatsen']}")
+    if "soorten" in t:
+        from .publiek import SOORTEN
+        onbekend = set(t["soorten"] or []) - SOORTEN.keys()
+        if not t["soorten"] or onbekend:
+            raise ValueError(f"thema.soorten: leeg of onbekend {sorted(onbekend)}")
+    if "verwijzing" in t and not (isinstance(t["verwijzing"], dict) and t["verwijzing"].get("tekst")
+                                  and str(t["verwijzing"].get("url", "")).startswith("https://")):
+        raise ValueError("thema.verwijzing vraagt een tekst en een https-adres")
     for naam in ("primair", "inkt"):
         c = contrast_met_wit(t["kleur"][naam])
         if c < 4.5:
