@@ -131,6 +131,7 @@ Vul het formulier zo in:
 - vervolgvraag: één korte vraag aan de melder die het belangrijkste gat vult, in de taal van de melder. Leeg bij portolog, eigen waarneming, of als niets ontbreekt.
 - dubbel: het nummer van een open melding over hetzelfde voorval (zelfde plek en soort, of duidelijk dezelfde personen), anders "geen". dubbel_reden in woorden.
 - citaten: per veld de letterlijke woorden uit het bericht waar je keuze op steunt; leeg als er niets is.
+- Een regel die begint met "[Meldkamer:" is informatie van de meldkamer zelf, geen bericht van de melder. Valse meldingen (grappen) wijst alleen een mens af: deel ook dan het bericht in zoals het er staat, maar zet in de samenvatting dat dit nummer eerder vals meldde. In de voorbeelden staat soms "afgewezen als valse melding": daaraan zie je hoe zulke berichten eruitzien.
 
 Soorten (sleutel: naam, standaardprioriteit):
 {soorten}
@@ -177,7 +178,9 @@ def kies_voorbeelden(berichten: list[str], voorbeelden: list[dict], n: int = 5) 
 
 def _voorbeeld_regel(v: dict, namen: tuple[str, ...]) -> str:
     tekst = pseudonimiseer(" / ".join(v.get("berichten") or []), namen)[:300]
-    if v.get("indeling") == "melding":
+    if v.get("indeling") == "vals":
+        uitkomst = "door de meldkamer afgewezen als valse melding (grap)"
+    elif v.get("indeling") == "melding":
         uitkomst = (f"melding, soort {v.get('soort') or 'geen'}, plek {v.get('plek') or 'onbekend'}, "
                     f"{v.get('prioriteit') or STANDAARD_ZONDER_SOORT}")
     else:

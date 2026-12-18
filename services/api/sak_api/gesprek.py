@@ -144,7 +144,9 @@ def _uit(con, gs, met_berichten=True) -> dict:
     if gs.get("contact_id"):
         from .whatsapp_taken import contact_kort
         d["contact"] = contact_kort(con, gs["contact_id"])
-    if gs["kanaal"] == "whatsapp" and gs["soort"] is None:
+    # Ook bij een gesprek dat eerder als los bericht werd ingedeeld: berichten van daarna
+    # krijgen weer een voorstel. Niet bij een gesprek dat bij een melding hoort.
+    if gs["kanaal"] == "whatsapp" and gs["melding_id"] is None and not gs.get("contact_id"):
         d["ai"] = ai_voorstel.laatste(con, gs)
     if met_berichten:
         d["berichten"] = _berichten(con, gs["id"])
@@ -173,11 +175,31 @@ def heropen_voor_nummer(con, telefoon: str, project):
     gs = con.execute(f"select gs.* from sak.gesprek gs where gs.kanaal = 'whatsapp' and gs.telefoon = %s"
                      f" and gs.project_id = %s and {BESTAAT} order by gs.gemaakt desc limit 1 for update",
                      (telefoon, project)).fetchone()
-    if gs is None:
-        return None
+    if gs is None or _afgehandeld(con, gs):
+        return None     # bij een afgehandelde melding: een nieuw gesprek (het oude staat bij "Eerder")
     if gs["gesloten"] is not None:
         _heropen(con, gs, None)
     return _gesprek(con, gs["id"])
+
+
+def _afgehandeld(con, gs) -> bool:
+    if not gs["melding_id"]:
+        return False
+    r = con.execute("select coalesce(h.status, m.status) as status from sak.melding m"
+                    " left join sak.melding h on h.id = m.hoort_bij where m.id = %s", (gs["melding_id"],)).fetchone()
+    return bool(r and r["status"] in ai_voorstel.AFGEHANDELD)
+
+
+def sluit_na_afhandeling(con, gs) -> bool:
+    """Een nieuw WhatsApp-bericht in een open gesprek waarvan de melding is afgehandeld:
+    dat gesprek sluiten, zodat het bericht een nieuw gesprek begint. Geeft True als dat gebeurde."""
+    if gs["contact_id"] or not _afgehandeld(con, gs):
+        return False
+    con.execute("update sak.gesprek set gesloten = now() where id = %s", (gs["id"],))
+    con.execute("insert into audit.log (actie, details) values ('gesprek.gesloten', %s)",
+                (json.dumps({"gesprek": str(gs["id"]), "door": "nieuw bericht na afhandeling"}),))
+    _sein(con, gs)
+    return True
 
 
 def _heropen(con, gs, g) -> None:
@@ -435,17 +457,17 @@ def indelen(gid: uuid.UUID, body: Indelen, request: Request, g: dict = Depends(s
                 "prioriteit": body.prioriteit})
             con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, 'binnengekomen', %s)",
                         (mid, g["id"], json.dumps({"bron": "whatsapp", "gesprek": str(gid), **({"ai_voorstel": vid} if vid else {})})))
-            con.execute("update sak.gesprek set soort = 'melding', melding_id = %s where id = %s", (mid, gid))
+            con.execute("update sak.gesprek set soort = 'melding', melding_id = %s, ingedeeld = now() where id = %s", (mid, gid))
         elif body.soort == "informatie":
             if body.melding is None or not con.execute("select 1 from sak.melding where id = %s and project_id = %s",
                                                        (body.melding, gs["project_id"])).fetchone():
                 raise HTTPException(422, {"fout": "Kies bij welke melding deze informatie hoort."})
-            con.execute("update sak.gesprek set soort = 'informatie', melding_id = %s where id = %s", (body.melding, gid))
+            con.execute("update sak.gesprek set soort = 'informatie', melding_id = %s, ingedeeld = now() where id = %s", (body.melding, gid))
             nr = con.execute("select nummer from sak.melding where id = %s", (body.melding,)).fetchone()["nummer"]
             vid = ai_voorstel.gebruikt(con, body.ai_voorstel, gid, g, {"indeling": "informatie", "dubbel": f"M-{nr:04d}"})
             _log(con, body.melding, g, "gesprek.gekoppeld", gesprek=str(gid), kanaal=gs["kanaal"], **({"ai_voorstel": vid} if vid else {}))
         else:
-            con.execute("update sak.gesprek set soort = 'bericht' where id = %s", (gid,))
+            con.execute("update sak.gesprek set soort = 'bericht', ingedeeld = now() where id = %s", (gid,))
             ai_voorstel.gebruikt(con, body.ai_voorstel, gid, g, {"indeling": "bericht"})
         _audit(con, g["id"], "gesprek.ingedeeld", _ip(request), gesprek=str(gid), soort=body.soort)
         gs = _gesprek(con, gid)

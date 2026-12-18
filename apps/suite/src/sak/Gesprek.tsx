@@ -7,7 +7,7 @@
 // - GesprekkenPaneel: rechts in de meldkamer. Wat binnenkwam en nog geen
 //   melding is (WhatsApp), met indelen: melding, informatie, of los bericht.
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ApiFout, gesprekApi, inGroep, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit, type WhatsappTaakSoort, type AiVoorstel, type GesprekSoort } from './api';
+import { aiApi, ApiFout, gesprekApi, inGroep, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit, type WhatsappTaakSoort, type AiVoorstel, type GesprekSoort } from './api';
 import { uuid7 } from './uuid7';
 
 const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
@@ -194,6 +194,10 @@ const hoogste = (a: Prio, b: Prio): Prio => (PRIO_VOLG.indexOf(a) <= PRIO_VOLG.i
 function aiPlek(v: NonNullable<AiVoorstel['voorstel']>) {
   return v.plek !== 'onbekend' ? v.plek : v.plek_detail || 'plek onbekend';
 }
+/** Moet de meldkamer dit gesprek (nog of opnieuw) indelen? Ook een eerder los bericht
+ *  waar daarna nieuwe berichten in kwamen: daar staat dan een nieuw AI-voorstel (18-12-2026). */
+const teDoen = (g: Gesprek) => !g.gesloten && !g.meldingId && (g.soort === null || (g.soort === 'bericht' && !!g.ai));
+
 function aiKort(ai: AiVoorstel) {
   const v = ai.voorstel!;
   if (v.indeling === 'bericht' || v.indeling === 'routine') return 'los bericht';
@@ -202,8 +206,9 @@ function aiKort(ai: AiVoorstel) {
 }
 
 /** Het AI-voorstel (17-12-2026). Goud: een mens kijkt en beslist. De AI maakt niets aan en verstuurt niets. */
-function AiKaart({ ai, bezig, neemOver, losBericht, vraag }: {
+function AiKaart({ ai, bezig, neemOver, losBericht, vraag, vals }: {
   ai: AiVoorstel; bezig: boolean; neemOver: (i: Indeel) => void; losBericht: (id: string) => void; vraag: (tekst: string) => void;
+  vals?: (id: string) => void;
 }) {
   const v = ai.voorstel;
   const [tekst, setTekst] = useState(v?.vervolgvraag ?? '');
@@ -231,6 +236,7 @@ function AiKaart({ ai, bezig, neemOver, losBericht, vraag }: {
         </div>
       )}
       {v.ontbreekt.length > 0 && <div style={{ fontSize: 11, color: '#8a949e' }}>Ontbreekt nog: {v.ontbreekt.join(', ')}</div>}
+      {!!ai.eerderVals && <div data-eerder-vals={ai.eerderVals} style={{ fontSize: 12, color: ROOD }}>Van dit nummer wees de meldkamer eerder {ai.eerderVals === 1 ? 'een melding' : `${ai.eerderVals} meldingen`} af als vals (grap).</div>}
       {ai.verouderd && <div style={{ fontSize: 11, color: GOUD }}>Daarna kwam er nog een bericht; er komt zo een nieuw voorstel.</div>}
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         {melding ? (
@@ -242,6 +248,8 @@ function AiKaart({ ai, bezig, neemOver, losBericht, vraag }: {
         ) : (
           <button style={{ ...klein, borderColor: GOUD, color: GOUD }} disabled={bezig} onClick={() => losBericht(ai.id)}>Klopt: los bericht</button>
         )}
+        {vals && <button style={{ ...klein, color: ROOD, borderColor: 'rgba(255,95,87,.5)' }} disabled={bezig} onClick={() => vals(ai.id)}
+          title="Een grap of valse melding: telt als waarschuwing bij dit nummer en als voorbeeld voor de AI">Valse melding</button>}
       </div>
       {v.vervolgvraag && (
         <div style={{ display: 'flex', gap: 4 }}>
@@ -326,13 +334,13 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit, too
           const kies_ = () => { if (g.meldingId) kies(g.meldingId); else { setOpen(g); setIndeel(null); } };
           const aan = open?.id === g.id;
           return (
-            <div key={g.id} data-gesprek-rij={g.id} data-gesloten={g.gesloten ? '' : undefined} style={{ border: `1px solid ${g.soort === null && !g.gesloten ? GOUD : aan ? '#3a434c' : '#232a31'}`, background: aan ? '#12161a' : 'transparent', opacity: g.gesloten && !aan ? 0.75 : 1 }}>
+            <div key={g.id} data-gesprek-rij={g.id} data-gesloten={g.gesloten ? '' : undefined} style={{ border: `1px solid ${teDoen(g) ? GOUD : aan ? '#3a434c' : '#232a31'}`, background: aan ? '#12161a' : 'transparent', opacity: g.gesloten && !aan ? 0.75 : 1 }}>
               <button onClick={kies_} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 9px', border: 0, background: 'transparent', color: '#e6e9ec', cursor: 'pointer', textAlign: 'left' }}>
                 <Icoon n={g.contact ? 'badge' : g.kanaal === 'whatsapp' ? 'chat' : 'language'} s={17} st={{ color: g.kanaal === 'whatsapp' ? WA : '#8a949e' }} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
                   {kanaalNaam(g)}
-                  <span style={{ display: 'block', fontSize: 11, color: g.soort === null && !g.gesloten ? GOUD : '#8a949e' }}>
-                    {g.soort === null ? 'Nog niet ingedeeld' : g.soort === 'bericht' ? 'Los bericht' : g.soort === 'informatie' ? 'Informatie bij een melding' : g.soort === 'personeel' ? 'Eigen team' : 'Bij een melding'}
+                  <span style={{ display: 'block', fontSize: 11, color: teDoen(g) ? GOUD : '#8a949e' }}>
+                    {teDoen(g) ? (g.soort === 'bericht' ? 'Nieuw bericht na een los bericht' : 'Nog niet ingedeeld') : g.soort === null ? 'Nog niet ingedeeld' : g.soort === 'bericht' ? 'Los bericht' : g.soort === 'informatie' ? 'Informatie bij een melding' : g.soort === 'personeel' ? 'Eigen team' : 'Bij een melding'}
                     {g.laatst ? ` · ${tijd(g.laatst)}` : ''}{g.gesloten ? ' · gesloten' : ''}
                     {g.ai?.stand === 'klaar' && g.ai.voorstel && <span data-ai-kort style={{ color: GOUD }}> · AI: {aiKort(g.ai)}</span>}
                   </span>
@@ -343,13 +351,14 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit, too
               {aan && open && (
                 <div style={{ padding: '0 9px 9px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <GesprekVenster g={open} compact bijgewerkt={x => { setOpen(x); void laad(); }} />
-                  {open.soort === null && !open.gesloten && open.ai && indeel === null && (
+                  {teDoen(open) && open.ai && indeel === null && (
                     <AiKaart ai={open.ai} bezig={bezig}
                       neemOver={v => setIndeel(v)}
                       losBericht={id => doe(async () => { setOpen(await gesprekApi.indelen(open.id, { soort: 'bericht', ai_voorstel: id })); await laad(); })}
-                      vraag={tekst => doe(async () => { setOpen(await gesprekApi.stuur(open.id, { id: uuid7(), tekst })); })} />
+                      vraag={tekst => doe(async () => { setOpen(await gesprekApi.stuur(open.id, { id: uuid7(), tekst })); })}
+                      vals={id => doe(async () => { await aiApi.negeren(id, 'vals'); setOpen(await gesprekApi.een(open.id)); await laad(); })} />
                   )}
-                  {open.soort === null && !open.gesloten && (indeel === null ? (
+                  {teDoen(open) && (indeel === null ? (
                     <div role="group" aria-label="Indelen" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                       <span style={{ width: '100%', fontSize: 11, color: '#8a949e', letterSpacing: '.08em', textTransform: 'uppercase' }}>Indelen als</span>
                       <button style={{ ...klein, borderColor: GOUD, color: GOUD }} onClick={() => setIndeel({ type: 'Overig', prioriteit: 'P2', locatie: '', melding: '' })}>Melding / informatie</button>

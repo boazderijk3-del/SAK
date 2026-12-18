@@ -54,8 +54,8 @@ def _gesprek(con, pid, teksten, seconden_geleden=10, naam="Lotte"):
     return gid, nummer
 
 
-def _ronde(nep):
-    return ai_voorstel.ronde(maker=lambda: nep)
+def _ronde(nep, pid=None):
+    return ai_voorstel.ronde(maker=lambda: nep, project=pid)
 
 
 def test_een_voorstel_alleen_waar_het_aan_staat_en_de_meldkamer_beslist(sys, db, monkeypatch):
@@ -63,7 +63,7 @@ def test_een_voorstel_alleen_waar_het_aan_staat_en_de_meldkamer_beslist(sys, db,
     oid, pid = _project(db)
     gid, nummer = _gesprek(db, pid, ["yo er gaat hier een chick bad op het dak terras", "bel me op 06 4455 6677"])
     nep = _Nep(_antwoord())
-    _ronde(nep)
+    _ronde(nep, pid)
     assert nep.gezien == [] and db.execute("select count(*) as n from sak.ai_voorstel where gesprek_id = %s",
                                            (gid,)).fetchone()["n"] == 0      # standaard uit
     # alleen de beheerder zet het aan
@@ -71,12 +71,12 @@ def test_een_voorstel_alleen_waar_het_aan_staat_en_de_meldkamer_beslist(sys, db,
     assert cen.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": True}).status_code == 403
     r = c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": True})
     assert r.status_code == 200 and r.json()["aan"] is True and r.json()["maandLimiet"] == 25
-    _ronde(nep)
+    _ronde(nep, pid)
     assert len(nep.gezien) == 1
     invoer = nep.gezien[0]["invoer"]
     assert "chick bad op het dak terras" in invoer and "Lotte" not in invoer and "4455" not in invoer
     assert "p-Onwel" in nep.gezien[0]["schema"]["properties"]["soort"]["enum"]
-    _ronde(nep)
+    _ronde(nep, pid)
     assert len(nep.gezien) == 1                       # zelfde stand: niet nog eens
     g = c.get(f"/api/sak/gesprekken/{gid}").json()
     ai = g["ai"]
@@ -94,11 +94,11 @@ def test_een_voorstel_alleen_waar_het_aan_staat_en_de_meldkamer_beslist(sys, db,
     db.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, tekst, status) values (%s, %s, 'in', 'ze ademt nog wel', 'ontvangen')",
                (uuid.uuid4(), gid))
     assert c.get(f"/api/sak/gesprekken/{gid}").json()["ai"]["verouderd"] is True
-    _ronde(nep)
+    _ronde(nep, pid)
     assert len(nep.gezien) == 1                        # nog geen vier seconden stil
     monkeypatch.setattr(ai_voorstel, "WACHT", 1)       # (de tijd van een bericht ligt vast: korter wachten)
     time.sleep(1.2)
-    _ronde(nep)
+    _ronde(nep, pid)
     assert len(nep.gezien) == 2 and c.get(f"/api/sak/gesprekken/{gid}").json()["ai"]["berichten"] == 3
 
     # de centralist neemt het over, maar kiest P2 en een eigen locatie: dat staat bij het voorstel
@@ -134,11 +134,11 @@ def test_geen_voorstel_is_zichtbaar_en_niet_stil(sys, db):
 
     def niet():
         raise tm.NietIngesteld("Kies eerst een aanbieder.")
-    ai_voorstel.ronde(maker=niet)
+    ai_voorstel.ronde(maker=niet, project=pid)
     ai = c.get(f"/api/sak/gesprekken/{g1}").json()["ai"]
     assert ai["stand"] == "uit" and "aanbieder" in ai["fout"] and ai["voorstel"] is None
     g2, _ = _gesprek(db, pid, ["tweede"])
-    _ronde(_Nep(None, fout="tijd om"))
+    _ronde(_Nep(None, fout="tijd om"), pid)
     ai = c.get(f"/api/sak/gesprekken/{g2}").json()["ai"]
     assert ai["stand"] == "geen" and ai["fout"] == "tijd om"
     # maandlimiet: wat deze maand al uitgegeven is, telt over alle evenementen
@@ -148,7 +148,7 @@ def test_geen_voorstel_is_zichtbaar_en_niet_stil(sys, db):
     try:
         g3, _ = _gesprek(db, pid, ["derde"])
         nep = _Nep(_antwoord())
-        _ronde(nep)
+        _ronde(nep, pid)
         ai = c.get(f"/api/sak/gesprekken/{g3}").json()["ai"]
         assert ai["stand"] == "limiet" and "maandlimiet" in ai["fout"] and nep.gezien == []
     finally:
@@ -172,3 +172,183 @@ def test_wie_als_informatie_gekoppeld_is_krijgt_updates_vanaf_het_koppelen(sys, 
     assert (str(g1), "in_behandeling") in te
     db.execute("insert into sak.melder_bijgewerkt (log_id, gesprek_id) select l.id, g.id from sak.melding_log l, sak.gesprek g"
                " where l.melding_id = %s and g.id in (%s, %s) on conflict do nothing", (mid, g1, g2))
+
+
+def test_hetzelfde_nummer_opnieuw_geeft_weer_een_voorstel(sys, db, monkeypatch):
+    """Boaz 18-12-2026: in de demo appt hetzelfde nummer meer dan eens. Na een afgehandelde
+    melding begint een nieuw bericht een nieuw gesprek; na "los bericht" krijgen de berichten
+    van daarna weer een voorstel."""
+    from sak_api import gesprek as gesprek_mod
+    c = sys["c"]
+    oid, pid = _project(db)
+    c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": True})
+    monkeypatch.setattr(ai_voorstel, "WACHT", 1)
+    try:
+        g1, nummer = _gesprek(db, pid, ["vechtpartij bij de bar"])
+        nep = _Nep(_antwoord(soort="p-Onwel"))
+        _ronde(nep, pid)
+        m = c.post(f"/api/sak/gesprekken/{g1}/indelen", json={"soort": "melding", "prioriteit": "P1"}).json()["melding"]
+        _ronde(nep, pid)
+        assert len(nep.gezien) == 1                     # hoort bij een open melding: geen voorstel
+        gs = db.execute("select * from sak.gesprek where id = %s", (g1,)).fetchone()
+        assert gesprek_mod.sluit_na_afhandeling(db, gs) is False        # melding nog open
+        db.execute("update sak.melding set status = 'Opgelost' where id = %s", (uuid.UUID(m["id"]),))
+        assert gesprek_mod.sluit_na_afhandeling(db, gs) is True
+        assert db.execute("select gesloten from sak.gesprek where id = %s", (g1,)).fetchone()["gesloten"] is not None
+        assert gesprek_mod.heropen_voor_nummer(db, nummer, pid) is None    # een nieuw gesprek, niet het oude
+
+        # los bericht, daarna nog een bericht: alleen dat nieuwe bericht gaat naar het model
+        g2, _ = _gesprek(db, pid, ["hoe laat sluit de garderobe"])
+        _ronde(nep, pid)
+        assert len(nep.gezien) == 2
+        assert c.post(f"/api/sak/gesprekken/{g2}/indelen", json={"soort": "bericht"}).status_code == 200
+        assert c.get(f"/api/sak/gesprekken/{g2}").json()["ai"] is None   # het oude voorstel hoort bij de oude stand
+        time.sleep(0.05)
+        db.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, tekst, status) values"
+                   " (%s, %s, 'in', 'er ligt iemand bij de wc boven', 'ontvangen')", (uuid.uuid4(), g2))
+        time.sleep(1.2)
+        _ronde(nep, pid)
+        assert len(nep.gezien) == 3
+        invoer = nep.gezien[-1]["invoer"]
+        assert "wc boven" in invoer and "garderobe" not in invoer
+        ai = c.get(f"/api/sak/gesprekken/{g2}").json()["ai"]
+        assert ai["stand"] == "klaar" and ai["berichten"] == 1
+        lijst = c.get(f"/api/sak/ai/voorstellen?project={pid}").json()
+        assert lijst["aan"] is True and [v["gesprekId"] for v in lijst["voorstellen"]] == [str(g2)]
+        assert lijst["voorstellen"][0]["wie"] == "Lotte"
+    finally:
+        db.execute("update sak.ai_project set voorstellen = false where project_id = %s", (pid,))
+
+
+def _publiek(con, oid, pid, tekst, locatie="", prio="P2"):
+    mid = uuid.uuid4()
+    con.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, type, prioriteit,"
+                " locatie, tekst, contact, verifieerbaar, kanaal) values (%s, %s, %s, now(), 'publiek', 'anders', 'Overig', %s,"
+                " %s, %s, %s, true, 'website')",
+                (mid, oid, pid, prio, locatie, tekst, json.dumps({"anon": False, "naam": "Sanne", "telefoon": "0612121212"})))
+    return mid
+
+
+def test_meldpagina_melding_krijgt_een_voorstel_en_de_meldkamer_neemt_het_over(sys, db):
+    c = sys["c"]
+    oid, pid = _project(db)
+    oud = _publiek(db, oid, pid, "[Iets anders] van voor het aanzetten")
+    c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": True})
+    try:
+        cen, _ = _inloggen(sys["app"], {"sak": "centralist"})
+        leeg = c.get(f"/api/sak/ai/voorstellen?project={pid}").json()
+        assert (leeg["aan"], leeg["voorstellen"], leeg["bezig"]) == (True, [], 0)
+        assert any(s["sleutel"] == "p-Onwel" for s in leeg["soorten"])
+        mid = _publiek(db, oid, pid, "[Iets anders] Sanne hier, meisje valt flauw bij de dj booth", locatie="bij de dj")
+        nep = _Nep(_antwoord(plek_detail="bij de dj booth", prioriteit="P1"))
+        _ronde(nep, pid)
+        assert len(nep.gezien) == 1                                  # niet de melding van voor het aanzetten
+        invoer = nep.gezien[0]["invoer"]
+        assert "flauw bij de dj booth" in invoer and "Sanne" not in invoer and "Kanaal: meldpagina" in invoer
+        assert db.execute("select count(*) as n from sak.ai_voorstel where melding_id = %s", (oud,)).fetchone()["n"] == 0
+        _ronde(nep, pid)
+        assert len(nep.gezien) == 1                                  # één voorstel per melding
+        d = c.get(f"/api/sak/meldingen/{mid}").json()
+        ai = d["ai"]
+        assert ai["stand"] == "klaar" and ai["bron"] == "meldpagina" and ai["voorstel"]["soort_naam"] == "Iemand is onwel"
+        lijst = c.get(f"/api/sak/ai/voorstellen?project={pid}").json()["voorstellen"]
+        assert [(v["meldingId"], v["melding"]) for v in lijst] == [(str(mid), d["nummer"])]
+
+        r = cen.post(f"/api/sak/ai/voorstellen/{ai['id']}/overnemen", json={"plek": False})
+        assert r.status_code == 200, r.text
+        m = r.json()
+        assert (m["categorie"], m["type"], m["prioriteit"], m["locatie"]) == ("p-Onwel", "Onwel", "P1", "bij de dj")
+        log = {l["actie"]: l["details"] for l in m["logboek"]}
+        assert log["soort"]["ai_voorstel"] == ai["id"] and log["prioriteit"] == {"van": "P2", "naar": "P1", "ai_voorstel": ai["id"]}
+        assert "locatie" not in log
+        rij = db.execute("select * from sak.ai_voorstel where id = %s", (uuid.UUID(ai["id"]),)).fetchone()
+        assert rij["gebruikt"] is not None and rij["afwijking"] == {"plek": {"voorstel": "onbekend", "gekozen": "bij de dj"}}
+        assert cen.post(f"/api/sak/ai/voorstellen/{ai['id']}/overnemen", json={}).status_code == 409
+        assert c.get(f"/api/sak/ai/voorstellen?project={pid}").json()["voorstellen"] == []
+
+        # "Niet nodig": uit de lijst, en het telt als niet overgenomen
+        m2 = _publiek(db, oid, pid, "[Iets anders] te harde muziek")
+        _ronde(_Nep(_antwoord(soort="geen", prioriteit="P3")), pid)
+        v2 = c.get(f"/api/sak/meldingen/{m2}").json()["ai"]["id"]
+        assert cen.post(f"/api/sak/ai/voorstellen/{v2}/negeren").status_code == 200
+        assert c.get(f"/api/sak/ai/voorstellen?project={pid}").json()["voorstellen"] == []
+        assert db.execute("select genegeerd from sak.ai_voorstel where id = %s", (uuid.UUID(v2),)).fetchone()["genegeerd"]
+    finally:
+        db.execute("update sak.ai_project set voorstellen = false where project_id = %s", (pid,))
+
+
+def test_de_kern_kent_ook_de_portolog_als_bron(sys, db):
+    """Voor later (Boaz 18-12-2026: als de live portolog werkt, ook daar meldingen uit halen):
+    de kern werkt los van WhatsApp, met de regel-id's van de log als herkomst."""
+    oid, pid = _project(db)
+    regels = [uuid.uuid4(), uuid.uuid4()]
+    nep = _Nep(_antwoord())
+    stand = ai_voorstel.vraag_voorstel(pid, "porto", ["Post 3 voor meldkamer", "persoon onwel bij ingang"], kanaal="portofoon",
+                                       bericht_ids=regels, maker=lambda: nep)
+    assert stand == "klaar" and "Kanaal: portofoon" in nep.gezien[0]["invoer"]
+    rij = db.execute("select * from sak.ai_voorstel where project_id = %s and bron = 'porto'", (pid,)).fetchone()
+    assert rij["bericht_ids"] == regels and rij["gesprek_id"] is None and rij["melding_id"] is None
+
+
+def test_ter_plekke_aanpassen_en_valse_meldingen(sys, db):
+    """Boaz 18-12-2026: "ik moet voorstel meldingen ook kunnen aanpassen, direct on the spot"
+    en "grappenmakers ... een melding of voorstel melding om die reden af te wijzen. dan
+    weet de ai ook dat dat niet met hem te maken heeft"."""
+    c = sys["c"]
+    oid, pid = _project(db)
+    c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": True})
+    try:
+        # aanpassen: eigen soort, prioriteit en plek; wat anders is staat bij het voorstel
+        mid = _publiek(db, oid, pid, "[Iets anders] meisje onwel bij de garderobe", prio="P3")
+        _ronde(_Nep(_antwoord()), pid)          # P1: de standaard van "onwel"
+        vid = c.get(f"/api/sak/meldingen/{mid}").json()["ai"]["id"]
+        r = c.post(f"/api/sak/ai/voorstellen/{vid}/overnemen", json={"soort": "p-Lastiggevallen", "prioriteit": "P2", "plek": "Garderobe"})
+        assert r.status_code == 200, r.text
+        m = r.json()
+        assert (m["categorie"], m["prioriteit"], m["locatie"]) == ("p-Lastiggevallen", "P2", "Garderobe")
+        afw = db.execute("select afwijking from sak.ai_voorstel where id = %s", (uuid.UUID(vid),)).fetchone()["afwijking"]
+        assert afw == {"soort": {"voorstel": "p-Onwel", "gekozen": "p-Lastiggevallen"},
+                       "prioriteit": {"voorstel": "P1", "gekozen": "P2"}, "plek": {"voorstel": "onbekend", "gekozen": "Garderobe"}}
+        m2 = _publiek(db, oid, pid, "[Iets anders] x")
+        _ronde(_Nep(_antwoord()), pid)
+        v2 = c.get(f"/api/sak/meldingen/{m2}").json()["ai"]["id"]
+        assert c.post(f"/api/sak/ai/voorstellen/{v2}/overnemen", json={"soort": "brand"}).status_code == 422
+
+        # vals via het voorstel (meldpagina): de melding wordt afgewezen als vals
+        tel = "06" + str(uuid.uuid4().int)[:8]
+        m3 = _publiek(db, oid, pid, "[Iets anders] er is een bom in de wc lol")
+        db.execute("update sak.melding set contact = %s where id = %s", (json.dumps({"anon": False, "naam": "Kees", "telefoon": tel}), m3))
+        _ronde(_Nep(_antwoord()), pid)
+        v3 = c.get(f"/api/sak/meldingen/{m3}").json()["ai"]["id"]
+        assert c.post(f"/api/sak/ai/voorstellen/{v3}/negeren", json={"reden": "vals"}).status_code == 200
+        d = c.get(f"/api/sak/meldingen/{m3}").json()
+        assert d["status"] == "Afgewezen" and d["afgewezen"]["reden"] == "vals" and d["ai"]["genegeerdReden"] == "vals"
+        # vals via de gewone knop Afwijzen (WhatsApp-melding van hetzelfde nummer, in een andere schrijfwijze)
+        g1, _ = _gesprek(db, pid, ["haha nog een bom"])
+        db.execute("update sak.gesprek set telefoon = %s where id = %s", ("31" + tel[1:], g1))
+        mw = c.post(f"/api/sak/gesprekken/{g1}/indelen", json={"soort": "melding"}).json()["melding"]
+        assert c.post(f"/api/sak/meldingen/{mw['id']}/afwijzen", json={"reden": "vals"}).status_code == 200
+        assert c.post(f"/api/sak/meldingen/{m2}/afwijzen").status_code == 200       # zonder reden blijft werken
+
+        # hetzelfde nummer appt weer: de meldkamer ziet het, en het model krijgt het mee
+        g2, _ = _gesprek(db, pid, ["brand op het dak!!"])
+        db.execute("update sak.gesprek set telefoon = %s where id = %s", ("31" + tel[1:], g2))
+        nep = _Nep(_antwoord())
+        _ronde(nep, pid)
+        assert "eerder 2 meldingen af als vals" in nep.gezien[-1]["invoer"]
+        assert c.get(f"/api/sak/gesprekken/{g2}").json()["ai"]["eerderVals"] == 2
+        # en de valse staan als voorbeeld, met wat de mens besloot
+        from sak_api.ai_leren import voorbeelden
+        vb = [v for v in voorbeelden(db, pid) if v.get("vals")]
+        assert {v["id"] for v in vb} >= {str(m3), mw["id"]}
+        assert "afgewezen als valse melding" in tm._voorbeeld_regel(vb[0], ())
+        assert str(m3) not in {v["id"] for v in voorbeelden(db, pid) if not v.get("vals")}
+
+        # vals bij WhatsApp: het gesprek blijft (antwoorden kan), als los bericht, en telt als vals
+        v4 = c.get(f"/api/sak/gesprekken/{g2}").json()["ai"]["id"]
+        assert c.post(f"/api/sak/ai/voorstellen/{v4}/negeren", json={"reden": "vals"}).status_code == 200
+        g = c.get(f"/api/sak/gesprekken/{g2}").json()
+        assert g["soort"] == "bericht" and g["gesloten"] is None and g["ai"] is None
+        assert any(v["id"] == str(g2) and v.get("vals") for v in voorbeelden(db, pid))
+    finally:
+        db.execute("update sak.ai_project set voorstellen = false where project_id = %s", (pid,))

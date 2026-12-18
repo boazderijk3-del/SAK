@@ -38,6 +38,7 @@ import { SakSchild } from '../onderdelen/SakSchild';
 import { useSessie } from '../sessie/sessie';
 import { Standaardtaken } from './Standaardtaken';
 import { GesprekBlok, GesprekkenPaneel, kanaalNaam, MelderAppen } from './Gesprek';
+import { AiVoorstellenStrook, MeldingAiKaart } from './AiVoorstellen';
 import { useNieuweBerichten } from './NieuweBerichten';
 import { MeldkamerPush } from './MeldkamerPush';
 
@@ -290,6 +291,9 @@ export function MeldkamerMobiel() {
           : tab === 'meldingen' ? (
             <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               {projectId && <MeldkamerPush project={projectId} />}
+              {/* AI-voorstellen uit WhatsApp en de meldpagina's, ook onderweg (Boaz 18-12-2026). */}
+              {projectId && <AiVoorstellenStrook project={projectId} ververs={ververs} groot kies={id => zet('m', id)}
+                openGesprek={id => openGesprek({ id, projectId, meldingId: null } as Gesprek)} />}
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 {([['open', 'Open', lijst?.filter(isOpen).length], ['alle', 'Alle', lijst?.length]] as const).map(([k, label, n]) => {
                   const on = (k === 'alle') === alles;
@@ -508,6 +512,7 @@ function MobielDetail({ id, ververs, opGewijzigd, terug }: { id: string; ververs
               : <span>Anonieme melding: melder is niet te bereiken</span>}
           </div>
         )}
+        {r.ai && <MeldingAiKaart r={r} bezig={bezig} doe={doe} groot />}
         {r.tekst && <div style={{ fontSize: 16, lineHeight: 1.45 }}>{r.tekst}</div>}
         {r.fotoIds.length > 0 && (
           <div data-fotos style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 6 }}>
@@ -657,9 +662,10 @@ function MobielDetail({ id, ververs, opGewijzigd, terug }: { id: string; ververs
                       style={{ ...knop(), justifyContent: 'flex-start' }}>{k.naam}</button>
                   ))}
                   <button disabled={bezig} onClick={() => doe(() => api.oplossen(r.id, toelichting.trim(), null))} style={{ ...knop(), justifyContent: 'flex-start', color: '#c3cad1' }}>Zonder afloop sluiten</button>
-                  {r.bron === 'publiek' && (
+                  {(r.bron === 'publiek' || r.bron === 'whatsapp') && (<>
                     <button disabled={bezig} onClick={() => doe(() => api.afwijzen(r.id))} style={{ ...knop(), justifyContent: 'flex-start', color: '#8a949e' }}>Afwijzen: geen echte melding</button>
-                  )}
+                    <button disabled={bezig} onClick={() => doe(() => api.afwijzen(r.id, 'vals'))} style={{ ...knop(), justifyContent: 'flex-start', color: '#ff5f57' }}>Afwijzen: valse melding (grap)</button>
+                  </>)}
                   <button onClick={() => setSluiten(false)} style={{ ...knop(), border: 0, color: '#8a949e' }}>Annuleer</button>
                 </div>
               </div>

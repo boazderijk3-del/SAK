@@ -141,3 +141,33 @@ Regno-oefenomgeving. `ai_voorstel.py`, migratie 040.
   grijs, met de reden, en de meldkamer deelt in zoals altijd.
 - Wat de centralist anders koos, staat bij het voorstel (`afwijking`); de melding
   draagt het id van het voorstel in de logregel `binnengekomen`.
+
+## Voorstellen uit meer bronnen, aanpassen en valse meldingen (18-12)
+
+Boaz: "zodat ik kan laten zien dat er voorstelmeldingen worden gedaan vanuit whatsapp",
+ook bij de meldpagina's, voorstellen "direct on the spot" aanpassen, en grappenmakers
+kunnen afwijzen "dan weet de ai ook dat dat niet met hem te maken heeft".
+
+- **Goud bovenaan de meldingenlijst** (`AiVoorstellen.tsx`, `GET /api/sak/ai/voorstellen`):
+  elk open voorstel dat een melding of aanvulling is. WhatsApp: *Maak melding* (één klik,
+  met naam en nummer) of *Voeg toe aan M-…*. Meldpagina: *Neem over* zet soort, plek en
+  prioriteit van de melding. Altijd ook *Pas aan*, *Niet nodig* en *Valse melding*. Staan
+  de voorstellen uit voor het evenement, dan zegt de strook dat (geen lege plek).
+- **Meldpagina-meldingen** (bron publiek) krijgen een voorstel als het evenement het aan
+  heeft, alleen meldingen van na het aanzetten. In het detail staat het voorstel goud.
+- **Hetzelfde nummer opnieuw**: een bericht na een afgehandelde melding begint een nieuw
+  gesprek (het oude staat bij "Eerder"); na *los bericht* krijgen latere berichten weer een
+  voorstel, met alleen die berichten (`sak.gesprek.ingedeeld`).
+- **Aanpassen**: soort, plek en prioriteit vóór het overnemen. Wat anders is dan voorgesteld
+  staat in `afwijking`, en de ingedeelde melding wordt een voorbeeld voor de volgende keer.
+- **Valse melding**: op het voorstel, of via Afsluiten → *Afwijzen: valse melding (grap)*.
+  Bij een meldpagina wordt de melding afgewezen met reden `vals`; bij WhatsApp blijft het
+  gesprek (antwoorden kan) als los bericht. Daarna: rode regel "van dit nummer wees de
+  meldkamer eerder N meldingen af als vals" bij elk nieuw voorstel van dat nummer (laatste
+  90 dagen, laatste negen cijfers), het model krijgt diezelfde regel mee, en de valse
+  meldingen staan als voorbeeld "afgewezen als valse melding". **Het model wijst zelf
+  nooit af**: een mens beslist, ook bij een bekend nummer.
+- **Portolog, later**: `ai_voorstel.vraag_voorstel(project, "porto", regels, kanaal="portofoon",
+  bericht_ids=<regel-id's>)` werkt al (bron `porto`, test `test_de_kern_kent_ook_de_portolog…`).
+  Wat nog moet zodra de live transcriptie er is (OPEN #13): een stuk log kiezen (glijdend
+  venster), routine overslaan, en het voorstel tonen met de opname en de tijd.

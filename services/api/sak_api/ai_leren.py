@@ -58,20 +58,45 @@ def voorbeelden(con, project_id) -> list[dict]:
     gesprekken = con.execute(
         "select g.id, g.soort as indeling, g.gemaakt as tijd, m.nummer, m.categorie, m.locatie, m.prioriteit,"
         " array(select b.tekst from sak.gesprek_bericht b where b.gesprek_id = g.id and b.richting = 'in'"
-        "       order by b.tijd limit 5) as berichten,"
+        # Alleen wat er lag toen de meldkamer indeelde: dat is wat het label zegt.
+        "       and b.tijd <= coalesce(g.ingedeeld, 'infinity'::timestamptz) order by b.tijd limit 5) as berichten,"
         " exists(select 1 from sak.ai_voorbeeld_uit u where u.bron = 'gesprek' and u.bron_id = g.id) as uit"
         " from sak.gesprek g left join sak.melding m on m.id = g.melding_id"
         " where g.project_id = %s and g.kanaal = 'whatsapp' and g.soort is not null and g.geanonimiseerd is null"
         "   and (g.soort <> 'melding' or (m.categorie is not null and m.geanonimiseerd is null))"
+        "   and not exists (select 1 from sak.ai_voorstel v where v.gesprek_id = g.id and v.genegeerd_reden = 'vals')"
         " order by g.gemaakt desc limit %s", (project_id, MAX_VOORBEELDEN)).fetchall()
     meldingen = con.execute(
         "select m.id, m.tijd, m.nummer, m.categorie, m.locatie, m.prioriteit, m.tekst,"
         " exists(select 1 from sak.ai_voorbeeld_uit u where u.bron = 'melding' and u.bron_id = m.id) as uit"
         " from sak.melding m"
         " where m.project_id = %s and m.bron = 'publiek' and m.geanonimiseerd is null and m.categorie is not null"
-        "   and m.tekst <> '' and exists(select 1 from sak.melding_log l where l.melding_id = m.id and l.actie = 'soort')"
+        "   and m.tekst <> '' and coalesce(m.afgewezen->>'reden', '') <> 'vals'"
+        "   and exists(select 1 from sak.melding_log l where l.melding_id = m.id and l.actie = 'soort')"
         " order by m.tijd desc limit %s", (project_id, MAX_VOORBEELDEN)).fetchall()
+    # Valse meldingen (Boaz 18-12-2026): wat de meldkamer afwees als grap, zodat het model
+    # weet dat zulke berichten de meldkamer niet hoeven te bezighouden. Het model wijst zelf
+    # niets af; het voorbeeld staat er met wat de mens besloot.
+    vals = con.execute(
+        "select m.id, m.tijd, m.nummer, m.tekst, null::uuid[] as ids,"
+        " exists(select 1 from sak.ai_voorbeeld_uit u where u.bron = 'melding' and u.bron_id = m.id) as uit"
+        " from sak.melding m where m.project_id = %s and m.afgewezen->>'reden' = 'vals' and m.geanonimiseerd is null"
+        "   and m.tekst <> ''"
+        " union all"
+        " select v.gesprek_id, v.gemaakt, null, null, v.bericht_ids,"
+        " exists(select 1 from sak.ai_voorbeeld_uit u where u.bron = 'gesprek' and u.bron_id = v.gesprek_id)"
+        " from sak.ai_voorstel v join sak.gesprek gs on gs.id = v.gesprek_id"
+        " where v.project_id = %s and v.genegeerd_reden = 'vals' and gs.geanonimiseerd is null"
+        " order by 2 desc limit %s", (project_id, project_id, MAX_VOORBEELDEN)).fetchall()
     uit = []
+    for r in vals:
+        teksten = [r["tekst"]] if r["tekst"] else [b["tekst"] for b in con.execute(
+            "select tekst from sak.gesprek_bericht where id = any(%s) order by tijd", (list(r["ids"] or []),)).fetchall()]
+        if teksten:
+            uit.append({"bron": "melding" if r["tekst"] else "gesprek", "id": str(r["id"]),
+                        "kanaal": "meldpagina" if r["tekst"] else "whatsapp", "tijd": r["tijd"].isoformat(),
+                        "berichten": teksten, "indeling": "vals", "vals": True, "nummer": r["nummer"], "soort": None,
+                        "soort_naam": None, "plek": None, "prioriteit": None, "uit": r["uit"]})
     for r in gesprekken:
         if not r["berichten"]:
             continue
