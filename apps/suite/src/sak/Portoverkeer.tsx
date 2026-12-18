@@ -53,7 +53,7 @@ export function Portoverkeer() {
 
   async function doe<T>(f: () => Promise<T>, na?: (x: T) => void) {
     setBezig(true); setMelding(null);
-    try { const x = await f(); na?.(x); laad(); } catch (e) { setMelding((e as ApiFout).message); } finally { setBezig(false); }
+    try { const x = await f(); na?.(x); } catch (e) { setMelding((e as ApiFout).message); } finally { setBezig(false); laad(); }
   }
 
   const actief = stand?.kastjes.filter(k => k.actief) ?? [];
@@ -114,7 +114,12 @@ export function Portoverkeer() {
             <div style={KOP}>Opnemen voor dit evenement</div>
             {stand && (
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
-                <input type="checkbox" checked={stand.aan} disabled={bezig} onChange={e => doe(() => porto.aan(stand.project.id, e.target.checked))} />
+                <input type="checkbox" checked={stand.aan} disabled={bezig} onChange={e => {
+                  // Meteen tonen wat je koos; het antwoord van de server zet het daarna definitief.
+                  const aan = e.target.checked;
+                  setStand({ ...stand, aan });
+                  doe(() => porto.aan(stand.project.id, aan), setStand);
+                }} />
                 {stand.aan ? 'Aan: uitzendingen worden bewaard en uitgeschreven' : 'Uit: een kastje mag sturen, SAK bewaart niets'}
               </label>
             )}

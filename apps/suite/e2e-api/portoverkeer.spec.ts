@@ -68,7 +68,9 @@ test('portoverkeer · herkenner kiezen, kastje aansluiten, live uitgeschreven, a
   await expect(page).toHaveURL(new RegExp(`/sak/portoverkeer\\?project=${sr}`));
   await expect(page.getByText('Uitgeschreven door eigen/whisper-1')).toBeVisible();
   const opnemen = page.getByRole('region', { name: 'Opnemen' }).getByRole('checkbox');
+  await expect(opnemen).toBeEnabled();
   if (!(await opnemen.isChecked())) await opnemen.check();
+  await expect(opnemen).toBeChecked();
   await expect(page.getByText('Aan: uitzendingen worden bewaard en uitgeschreven')).toBeVisible();
 
   const naam = 'Kanaal ' + randomUUID().slice(0, 4);
