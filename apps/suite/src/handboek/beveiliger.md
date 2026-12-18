@@ -4,7 +4,7 @@ Dit hoofdstuk is voor iedereen die SAK op de telefoon gebruikt: beveiligers, eve
 
 ## Wat je ziet
 
-- **Bovenaan:** je naam en rol, het evenement, je **roepnaam** voor de portofoon (of anders je positie), en rechts **ONLINE** (groen) of **OFFLINE** (goud). Met je roepnaam meld je je op het kanaal; Beheer of de centralist geeft hem. Het vraagteken opent dit handboek en de rondleiding.
+- **Bovenaan:** je naam en rol, het evenement, je **roepnaam** voor de portofoon (of anders je positie), en rechts **ONLINE** (groen) of **OFFLINE** (goud). Met je roepnaam meld je je op het kanaal; Beheer of de centralist geeft hem. Staat bij het evenement *Portoverkeer* aan, dan neemt de meldkamer het kanaal op en schrijft het uit; dat hoor je bij het inchecken. Noem je roepnaam aan het begin, dan vindt de meldkamer je bericht terug. Het vraagteken opent dit handboek en de rondleiding.
 - **Onderaan de tabbladen:** **Taken** en **Berichten**. Soms ook **Deur** (als je bij een ingang staat), en voor teamleider en EHBO **Incidenten**.
 - **Op Taken, van boven naar beneden:** je shift, nieuwe berichten, **Mijn acties** (je lopende taken), **Hulp nodig?** (de hulpknoppen), je team en **Mijn spullen**.
 

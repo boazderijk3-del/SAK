@@ -197,6 +197,14 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("PUT", "/api/sak/havens/{hid}"): "systeem",
     ("GET", "/api/sak/contact"): "systeem",
     ("POST", "/api/sak/contact/{bid}/gelezen"): "systeem",
+    # porto.py: portoverkeer; alleen beheerder en centralist (het endpoint weigert de rest)
+    ("GET", "/api/sak/porto/{pid}"): "project:pid",
+    ("PUT", "/api/sak/porto/{pid}/aan"): "project:pid",
+    ("POST", "/api/sak/porto/{pid}/kastjes"): "project:pid",
+    ("POST", "/api/sak/porto/kastjes/{kid}/intrekken"): "kastje:kid",
+    ("GET", "/api/sak/porto/uitzendingen/{uid}/audio"): "uitzending:uid",
+    ("PUT", "/api/sak/porto/uitzendingen/{uid}/tekst"): "uitzending:uid",
+    ("POST", "/api/sak/porto/uitzendingen/{uid}/opnieuw"): "uitzending:uid",
     # standaardtaken.py
     ("GET", "/api/sak/standaardtaken"): "q",
     ("POST", "/api/sak/standaardtaken"): "body",
@@ -258,6 +266,8 @@ _ZOEK = {
     "contact": _VIA_PROJECT.format(t="sak.whatsapp_contact"),
     "whatsapptaak": _VIA_PROJECT.format(t="sak.whatsapp_taak"),
     "standaardtaak": _VIA_PROJECT.format(t="sak.standaardtaak"),
+    "kastje": _VIA_PROJECT.format(t="sak.porto_kastje"),
+    "uitzending": _VIA_PROJECT.format(t="sak.porto_uitzending"),
     "persoon": _VIA_OPDRACHTGEVER.format(t="sak.persoon"),
     "sanctie": _VIA_OPDRACHTGEVER.format(t="sak.sanctie"),
 }
