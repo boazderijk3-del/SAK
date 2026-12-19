@@ -693,6 +693,8 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
       'gesprek.in': ['chat', '#f2b33d', l.details.kanaal === 'whatsapp' ? 'Bericht via WhatsApp' : 'Bericht van de melder', 'zie Gesprek met de melder'],
       'gesprek.uit': ['reply', '#8a949e', `${l.details.automatisch ? 'Automatische update' : 'Antwoord'} ${l.details.kanaal === 'whatsapp' ? 'via WhatsApp' : 'aan de melder'}`,
         l.details.automatisch ? `${String(l.details.automatisch)}${l.details.fout ? ' · niet verstuurd: ' + String(l.details.fout) : ''}` : (l.door ?? '')],
+      portolog: ['settings_voice', '#f2b33d', `Uit de portolog: ${(l.details.uitzendingen as string[] | undefined)?.length ?? 0} uitzending(en)`,
+        `${l.door ?? ''}${ai} · terug te luisteren in Portoverkeer`],
       'gesprek.gekoppeld': ['link', '#8a949e', 'Gesprek gekoppeld als informatie', l.door ?? ''],
       'gesprek.gestart': ['chat', '#4fd18b', 'WhatsApp-gesprek gestart met de melder', l.door ?? ''],
       'whatsapp_taak.uitgezet': ['add_task', '#f2d64b', `Taak via WhatsApp: ${String(l.details.titel ?? '')}`,

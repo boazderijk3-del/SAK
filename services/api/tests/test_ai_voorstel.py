@@ -382,3 +382,89 @@ def test_ook_geen_melding_volgens_de_ai_staat_in_de_strook(sys, db, monkeypatch)
         else:
             db.execute("delete from sak.whatsapp where id = 1")
         db.execute("update sak.ai_project set voorstellen = false where project_id = %s", (pid,))
+
+
+def _porto(con, pid, teksten, seconden_geleden=20):
+    """Uitgeschreven portoverkeer (porto.py), zoals het kastje en de herkenner het achterlaten."""
+    kid = uuid.uuid4()
+    # De uitzendingen liggen in het verleden; voorstellen tellen pas vanaf het aanzetten.
+    con.execute("update sak.ai_project set gewijzigd = now() - interval '5 minutes' where project_id = %s", (pid,))
+    con.execute("insert into sak.porto_project (project_id, aan) values (%s, true) on conflict (project_id) do update set aan = true", (pid,))
+    con.execute("insert into sak.porto_kastje (id, project_id, naam, sleutel_hash) values (%s, %s, 'Kanaal 1', %s)",
+                (kid, pid, uuid.uuid4().hex))
+    ids = []
+    for i, t in enumerate(teksten):
+        uid = uuid.uuid4()
+        con.execute("insert into sak.porto_uitzending (id, project_id, kastje_id, kanaal, begin_op, duur_ms, ontvangen_op, mime,"
+                    " audio, tekst, tekst_stand, roepnamen) values (%s, %s, %s, '1', now() - make_interval(secs => %s), 2000,"
+                    " now() - make_interval(secs => %s), 'audio/wav', 'RIFF', %s, 'klaar', %s)",
+                    (uid, pid, kid, seconden_geleden + 10 * (len(teksten) - i), seconden_geleden + 10 * (len(teksten) - i) - 2, t,
+                     json.dumps([{"roepnaam": "Unit 3", "gebruikerId": str(uuid.uuid4())}] if "Unit 3" in t else [])))
+        ids.append(str(uid))
+    return ids
+
+
+def test_portolog_krijgt_een_voorstel_en_wordt_een_melding_met_de_uitzendingen(sys, db):
+    c = sys["c"]
+    oid, pid = _project(db)
+    c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": True})
+    try:
+        cen, _ = _inloggen(sys["app"], {"sak": "centralist"})
+        ids = _porto(db, pid, ["Unit 3 voor meldkamer.", "Meldkamer, zeg het maar.",
+                               "Iemand onwel op het dakterras, ligt op de grond, kom maar."])
+        nep = _Nep(_antwoord(samenvatting="Iemand onwel op het dakterras"))
+        _ronde(nep, pid)
+        assert len(nep.gezien) == 1
+        invoer = nep.gezien[0]["invoer"]
+        assert "Kanaal: portolog" in invoer and "kanaal 1: Unit 3 voor meldkamer." in invoer and "dakterras" in invoer
+        _ronde(nep, pid)
+        assert len(nep.gezien) == 1                                  # één voorstel per stuk log
+
+        lijst = c.get(f"/api/sak/ai/voorstellen?project={pid}").json()["voorstellen"]
+        assert len(lijst) == 1 and lijst[0]["bron"] == "porto" and lijst[0]["wie"] == "Unit 3"
+        a = lijst[0]
+        assert [u["id"] for u in a["uitzendingen"]] == ids and a["uitzendingen"][2]["tekst"].startswith("Iemand onwel")
+
+        r = cen.post(f"/api/sak/ai/voorstellen/{a['id']}/overnemen", json={})
+        assert r.status_code == 200, r.text
+        m = r.json()
+        assert (m["categorie"], m["prioriteit"], m["locatie"], m["kanaal"]) == ("p-Onwel", "P1", "dakterras", "portofoon")
+        from datetime import datetime
+        # Geen "stond in de wachtrij van de telefoon": voorval en binnenkomst vallen samen.
+        assert abs((datetime.fromisoformat(m["voorvalTijd"]) - datetime.fromisoformat(m["tijd"])).total_seconds()) < 5
+        assert "Portolog:" in m["tekst"] and "dakterras, ligt op de grond" in m["tekst"]
+        log = {l["actie"]: l["details"] for l in m["logboek"]}
+        assert log["portolog"] == {"ai_voorstel": a["id"], "uitzendingen": ids}
+        rij = db.execute("select * from sak.ai_voorstel where id = %s", (uuid.UUID(a["id"]),)).fetchone()
+        assert rij["gebruikt"] is not None and str(rij["melding_id"]) == m["id"]
+        assert cen.post(f"/api/sak/ai/voorstellen/{a['id']}/overnemen", json={}).status_code == 409
+        assert c.get(f"/api/sak/ai/voorstellen?project={pid}").json()["voorstellen"] == []
+
+        # Nieuw verkeer daarna is een nieuw stuk log; routine komt niet in de lijst.
+        _porto(db, pid, ["Unit 3, ontvangen, ik loop erheen."], seconden_geleden=8)
+        _ronde(_Nep(_antwoord(indeling="routine", soort="geen", prioriteit="P3")), pid)
+        assert db.execute("select count(*) as n from sak.ai_voorstel where bron = 'porto' and project_id = %s",
+                          (pid,)).fetchone()["n"] == 2
+        assert c.get(f"/api/sak/ai/voorstellen?project={pid}").json()["voorstellen"] == []
+
+        # Zonder soort: eerst kiezen.
+        _porto(db, pid, ["Er hangt iets raars bij de achteringang."], seconden_geleden=8)
+        _ronde(_Nep(_antwoord(soort="geen", plek="onbekend", plek_detail="achteringang")), pid)
+        v = c.get(f"/api/sak/ai/voorstellen?project={pid}").json()["voorstellen"][0]
+        assert cen.post(f"/api/sak/ai/voorstellen/{v['id']}/overnemen", json={}).status_code == 422
+    finally:
+        c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": False})
+
+
+def test_portovoorstel_niet_zonder_opnemen_aan(sys, db):
+    c = sys["c"]
+    oid, pid = _project(db)
+    c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": True})
+    try:
+        _porto(db, pid, ["Brand in de keuken!"])
+        db.execute("update sak.porto_project set aan = false where project_id = %s", (pid,))
+        nep = _Nep(_antwoord())
+        _ronde(nep, pid)
+        assert nep.gezien == []
+    finally:
+        c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": False})

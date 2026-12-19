@@ -125,3 +125,57 @@ test('portoverkeer · herkenner kiezen, kastje aansluiten, live uitgeschreven, a
   expect((await page.request.post('/api/porto/hartslag', { headers: kop, data: {} })).status()).toBe(401);
   expect(fouten).toEqual([]);
 });
+
+test('portoverkeer · de AI stelt een melding voor uit de portolog, de centralist maakt hem', async ({ page }) => {
+  test.setTimeout(60_000);
+  const fouten: string[] = [];
+  page.on('pageerror', e => fouten.push(e.message));
+  const naam = `Portofeest ${Date.now()}`;
+  const pid = python(`
+import sys, uuid, json
+from sak_api.db import pool
+oid, pid, kid = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+with pool().connection() as c:
+    c.execute("insert into ssot.opdrachtgever (id, naam, slug, bron) values (%s, 'Portoclub', %s, 'beheer')", (oid, 'po-' + oid.hex[:8]))
+    c.execute("insert into ssot.project (id, opdrachtgever_id, slug, naam) values (%s, %s, %s, %s)", (pid, oid, 'p-' + pid.hex[:8], sys.argv[1]))
+    c.execute("insert into sak.ai_project (project_id, voorstellen, gewijzigd) values (%s, true, now() - interval '5 minutes')", (pid,))
+    c.execute("insert into sak.porto_project (project_id, aan) values (%s, true)", (pid,))
+    c.execute("insert into sak.porto_kastje (id, project_id, naam, sleutel_hash) values (%s, %s, 'Kanaal 1', %s)", (kid, pid, uuid.uuid4().hex))
+    for i, t in enumerate(["Unit 3 voor meldkamer.", "Iemand onwel bij de garderobe, ligt op de grond, kom maar."]):
+        c.execute("insert into sak.porto_uitzending (id, project_id, kastje_id, kanaal, begin_op, duur_ms, ontvangen_op, mime, audio, tekst, tekst_stand, roepnamen)"
+                  " values (%s, %s, %s, '1', now() - make_interval(secs => %s), 2000, now() - make_interval(secs => %s), 'audio/wav', 'RIFF', %s, 'klaar', %s)",
+                  (uuid.uuid4(), pid, kid, 30 - 10 * i, 28 - 10 * i, t, json.dumps([{"roepnaam": "Unit 3", "gebruikerId": str(uuid.uuid4())}] if i == 0 else [])))
+print(pid)`, naam);
+
+  // Het voorstel (hier met een nep-model; live het model van de Systeempagina).
+  python(`
+import sys
+from sak_api import ai_voorstel, taalmodel as tm
+from sak_api.db import pool
+class Nep:
+    naam = "claude-haiku-5-5"
+    def vraag(self, s, i, schema):
+        return tm.Antwoord({"indeling": "melding", "soort": "p-Onwel", "plek": "onbekend", "plek_detail": "garderobe", "prioriteit": "P1",
+            "samenvatting": "Iemand onwel bij de garderobe", "ontbreekt": [], "vervolgvraag": "", "dubbel": "geen", "dubbel_reden": "",
+            "citaten": {"soort": "onwel", "plek": "garderobe", "prioriteit": "ligt op de grond"}}, seconden=0.9)
+# De lus van de server kan hem al gepakt hebben met het (hier niet ingestelde) echte model: dan opnieuw.
+for _ in range(5):
+    with pool().connection() as c:
+        c.execute("delete from sak.ai_voorstel where project_id = %s and stand <> 'klaar'", (sys.argv[1],))
+        r = c.execute("select project_id, max(begin_op) as tot from sak.porto_uitzending where project_id = %s group by project_id", (sys.argv[1],)).fetchone()
+    if ai_voorstel.maak_voorstel_porto(r, maker=lambda: Nep()) == "klaar":
+        break`, pid);
+
+  await inloggen(page, maakAccount('Cees Centralist', 'centralist'), `/sak/meldkamer?project=${pid}`);
+  const kaart = page.locator('[data-ai-bron="porto"]');
+  await expect(kaart).toContainText('Portofoon · Unit 3', { timeout: 15_000 });
+  await expect(kaart.locator('[data-ai-portolog]')).toContainText('Iemand onwel bij de garderobe, ligt op de grond');
+  await expect(kaart.getByRole('link', { name: 'Luister terug' })).toHaveAttribute('href', `/sak/portoverkeer?project=${pid}`);
+  await expect(kaart.getByRole('button', { name: 'Valse melding' })).toHaveCount(0);
+  if (process.env.SCHERMAFDRUK_MAP) await page.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/portolog-voorstel.png' });
+  await kaart.getByRole('button', { name: 'Maak melding' }).click();
+  await expect(page.getByText(/Uit de portolog: 2 uitzending\(en\)/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-ai-bron="porto"]')).toHaveCount(0);
+  if (process.env.SCHERMAFDRUK_MAP) await page.screenshot({ path: process.env.SCHERMAFDRUK_MAP + '/portolog-melding.png' });
+  expect(fouten).toEqual([]);
+});

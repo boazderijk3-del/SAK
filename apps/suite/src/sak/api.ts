@@ -425,7 +425,9 @@ export type AiVoorstel = {
   };
 };
 /** Bovenaan de meldingenlijst: open voorstellen, met wie appte of welke melding het is. */
-export type AiOpenVoorstel = AiVoorstel & { wie: string | null; melding: string | null };
+/** De regels van de portolog waarop een portovoorstel steunt (porto.py), als id's met de tekst van nu. */
+export type AiPortoRegel = { id: string; begin: string; tekst: string; nagelezen: boolean; roepnamen: string[] };
+export type AiOpenVoorstel = AiVoorstel & { wie: string | null; melding: string | null; uitzendingen?: AiPortoRegel[] | null };
 export type AiMislukt = { id: string; bron: string; stand: 'geen' | 'uit' | 'limiet'; fout: string | null; gemaakt: string;
   gesprekId: string | null; meldingId: string | null; wie: string | null; melding: string | null };
 export type AiOpen = { aan: boolean; voorstellen: AiOpenVoorstel[]; bezig: number; soorten: GesprekSoort[];
