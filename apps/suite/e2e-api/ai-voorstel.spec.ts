@@ -203,6 +203,10 @@ with pool().connection() as c:
 class Nep:
     naam = "claude-haiku-5-5"
     def vraag(self, s, i, schema):
+        if "olifant" in i:      # de AI ziet geen melding: ook dat staat in de strook (Boaz 19-12)
+            return tm.Antwoord({"indeling": "bericht", "soort": "geen", "plek": "onbekend", "plek_detail": "", "prioriteit": "P3",
+                "samenvatting": "Grap over een olifant", "ontbreekt": [], "vervolgvraag": "", "dubbel": "geen", "dubbel_reden": "",
+                "citaten": {"soort": "", "plek": "", "prioriteit": ""}}, seconden=0.5)
         return tm.Antwoord({"indeling": "melding", "soort": "p-Onwel", "plek": "onbekend", "plek_detail": "kassa", "prioriteit": "P1",
             "samenvatting": "Iemand onwel bij de kassa", "ontbreekt": [], "vervolgvraag": "", "dubbel": "geen", "dubbel_reden": "",
             "citaten": {"soort": "onwel", "plek": "kassa", "prioriteit": "onwel"}}, seconden=0.5)
@@ -225,6 +229,9 @@ print(pid); print(g1); print(g2)`, naam).split('\n');
   const strook = page.locator('[data-ai-strook="aan"]');
   const grap = strook.locator(`[data-ai-open]`, { hasText: 'Grapjas' });
   await expect(grap).toBeVisible({ timeout: 10_000 });
+  await expect(grap).toContainText('geen melding');
+  await expect(grap.getByRole('button', { name: 'Toch melding' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/mobiel-ai-geen-melding.png' });
   await grap.getByRole('button', { name: 'Valse melding' }).click();
   await expect(grap).toHaveCount(0);
   const echt = strook.locator(`[data-ai-open]`, { hasText: 'Ilse' });

@@ -8,7 +8,7 @@
  * het stukje tekst waarop het voorstel steunt.
  */
 import { useEffect, useState, type CSSProperties } from 'react';
-import { aiApi, ApiFout, api, gesprekApi, type AiOpenVoorstel, type AiVoorstel, type GesprekSoort, type MeldingDetail, type Prio } from './api';
+import { aiApi, ApiFout, api, gesprekApi, type AiOpen, type AiVoorstel, type MeldingDetail, type Prio } from './api';
 
 const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
   ({ fontFamily: "'Material Symbols Sharp'", fontSize: size, lineHeight: 1, fontFeatureSettings: "'liga'", ...extra });
@@ -25,6 +25,7 @@ type V = NonNullable<AiVoorstel['voorstel']>;
 const plek = (v: V) => v.plek !== 'onbekend' ? v.plek : v.plek_detail || 'plek onbekend';
 
 function Wat({ v }: { v: V }) {
+  if (v.indeling === 'bericht' || v.indeling === 'routine') return <>Volgens de AI <b>geen melding</b> (los bericht). Klopt dat niet: Toch melding.</>;
   return v.indeling === 'informatie'
     ? <>Hoort bij <b>{v.dubbel}</b>{v.dubbel_reden ? `: ${v.dubbel_reden}` : ''}</>
     : <><b>{v.soort_naam ?? 'geen soort (te vaag)'}</b> · {plek(v)} · <b>{v.prioriteit}</b></>;
@@ -95,7 +96,7 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek, groot
   groot?: boolean;
 }) {
   const { knop, goudKnop } = knoppen(groot);
-  const [d, setD] = useState<{ aan: boolean; voorstellen: AiOpenVoorstel[]; bezig: number; soorten: GesprekSoort[] } | null>(null);
+  const [d, setD] = useState<AiOpen | null>(null);
   const [aan, setAan] = useState<string | null>(null);   // welk voorstel staat open om aan te passen
   const [fout, setFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState<string | null>(null);
@@ -131,6 +132,29 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek, groot
         </span>
       </div>
       {fout && <div role="alert" style={{ fontSize: 12, color: '#ff5f57' }}>{fout}</div>}
+      {d.whatsapp && d.whatsapp.projectId !== project && (
+        <div data-ai-whatsapp-elders style={{ fontSize: 12, color: '#c3cad1' }}>
+          Het WhatsApp-nummer hangt aan <b>{d.whatsapp.naam ?? 'een ander evenement'}</b>: appjes komen daar binnen, niet hier
+          (wijzigen: Beheer › WhatsApp).
+        </div>
+      )}
+      {d.mislukt.map(x => (
+        <div key={x.id} role="status" data-ai-mislukt={x.stand} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12, color: x.stand === 'geen' ? '#c3cad1' : ROOD }}>
+          <Icoon n="error" s={14} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            {x.bron === 'whatsapp' ? `WhatsApp${x.wie ? ' · ' + x.wie : ''}` : x.bron === 'porto' ? 'Portolog' : `Meldpagina${x.melding ? ' · ' + x.melding : ''}`}: {
+              x.stand === 'uit' ? 'geen voorstel, het taalmodel is niet ingesteld (Systeem › AI-agent).'
+              : x.stand === 'limiet' ? 'geen voorstel, de maandlimiet is bereikt.'
+              : 'de AI kon hier geen voorstel van maken. Deel het zelf in.'}
+            {x.fout && x.stand !== 'limiet' && <span style={{ color: '#8a949e' }}> ({x.fout})</span>}
+          </span>
+          {(x.gesprekId || x.meldingId) && (
+            <button style={knop} onClick={() => x.gesprekId ? openGesprek(x.gesprekId) : kies(x.meldingId!)}>
+              {x.gesprekId ? 'Bekijk gesprek' : 'Bekijk melding'}
+            </button>
+          )}
+        </div>
+      ))}
       {lijst.map(a => {
         const v = a.voorstel!, wa = a.bron === 'whatsapp', po = a.bron === 'porto';
         const nu = bezig === a.id;
@@ -153,7 +177,7 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek, groot
             )}
             <Citaten v={v} />
             <EerderVals n={a.eerderVals} />
-            {aan === a.id && v.indeling === 'melding' ? (
+            {aan === a.id && (v.indeling === 'melding' || wa) ? (
               <Aanpassen v={v} soorten={d.soorten} bezig={nu} groot={groot} knopTekst={wa || po ? 'Maak melding' : 'Neem over'} annuleer={() => setAan(null)}
                 bevestig={w => doe(a.id, async () => {
                   if (wa) {
@@ -192,6 +216,9 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek, groot
                   onClick={() => doe(a.id, async () => { const m = await aiApi.overnemen(a.id); kies(m.id); })}>{po ? 'Maak melding' : 'Neem over'}</button>
               )}
               {v.indeling === 'melding' && <button style={knop} disabled={nu} onClick={() => setAan(a.id)}>Pas aan</button>}
+              {wa && v.indeling !== 'melding' && (
+                <button style={knop} disabled={nu} data-toch-melding onClick={() => setAan(a.id)}>Toch melding</button>
+              )}
               {po ? <a href={`/sak/portoverkeer?project=${project}`} target="_blank" rel="noreferrer" style={{ ...knop, textDecoration: 'none' }}>Luister terug</a> : (
               <button style={knop} disabled={nu} onClick={() => wa ? openGesprek(a.gesprekId!) : kies(a.meldingId!)}>
                 {wa ? 'Bekijk gesprek' : 'Bekijk melding'}
