@@ -248,16 +248,74 @@ def maak_voorstel_melding(m: dict, maker=None) -> str:
                           melding_id=m["id"], tot=m["tijd"], maker=maker)
 
 
+# ---------------------------------------------------------------- de portolog (porto.py)
+
+PORTO_STIL = 6             # seconden na de laatste uitzending: het antwoord op de oproep eerst binnen laten komen
+PORTO_VENSTER = "3 minutes"
+PORTO_MAX = 8
+
+
+def _te_doen_porto(con, project=None) -> list[dict]:
+    """Evenementen met voorstellen én opnemen aan, waar uitgeschreven portoverkeer staat
+    van na het laatste portovoorstel, en het kanaal even stil is (ook niets meer in de
+    rij om uit te schrijven). Eén voorstel per stuk log, niet per uitzending: een
+    oproep en het antwoord daarop horen bij elkaar."""
+    return con.execute(
+        "select u.project_id, max(u.begin_op) as tot"
+        "  from sak.porto_uitzending u"
+        "  join sak.ai_project a on a.project_id = u.project_id and a.voorstellen"
+        "  join sak.porto_project pp on pp.project_id = u.project_id and pp.aan"
+        " where u.tekst_stand = 'klaar' and length(trim(coalesce(u.nagelezen, u.tekst, ''))) > 0"
+        "   and u.begin_op >= a.gewijzigd and u.begin_op > now() - %s::interval"
+        "   and (%s::uuid is null or u.project_id = %s)"
+        "   and u.begin_op > coalesce((select max(v.tot) from sak.ai_voorstel v where v.bron = 'porto'"
+        "                              and v.project_id = u.project_id), '-infinity'::timestamptz)"
+        " group by u.project_id"
+        " having max(u.ontvangen_op) < now() - make_interval(secs => %s)"
+        "   and not exists (select 1 from sak.porto_uitzending w where w.project_id = u.project_id"
+        "                   and w.tekst_stand = 'wacht' and w.ontvangen_op > now() - interval '2 minutes')"
+        " limit %s", (NIET_OUDER, project, project, PORTO_STIL, PER_RONDE)).fetchall()
+
+
+def _porto_regels(con, project_id, tot) -> list[dict]:
+    return con.execute(
+        "select * from (select id, begin_op, kanaal, coalesce(nagelezen, tekst) as tekst, roepnamen"
+        "  from sak.porto_uitzending where project_id = %s and tekst_stand = 'klaar'"
+        "   and length(trim(coalesce(nagelezen, tekst, ''))) > 0 and begin_op <= %s"
+        "   and begin_op > %s::timestamptz - %s::interval"
+        "   and begin_op > coalesce((select max(v.tot) from sak.ai_voorstel v where v.bron = 'porto' and v.project_id = %s),"
+        "                           '-infinity'::timestamptz)"
+        "  order by begin_op desc limit %s) x order by begin_op",
+        (project_id, tot, tot, PORTO_VENSTER, project_id, PORTO_MAX)).fetchall()
+
+
+def maak_voorstel_porto(r: dict, maker=None) -> str:
+    """Eén voorstel voor een stuk portolog. Elke regel met zijn tijd, zodat het model
+    oproep en antwoord uit elkaar houdt. De uitzendingen gaan mee als id's."""
+    from .dashboard import AMSTERDAM
+    with pool().connection() as con:
+        regels = _porto_regels(con, r["project_id"], r["tot"])
+    if not regels:
+        return "leeg"
+    teksten = [f"{x['begin_op'].astimezone(AMSTERDAM):%H:%M:%S}{' kanaal ' + x['kanaal'] if x['kanaal'] else ''}: {x['tekst']}"
+               for x in regels]
+    return vraag_voorstel(r["project_id"], "porto", teksten, kanaal="portolog",
+                          bericht_ids=[x["id"] for x in regels], tot=r["tot"], maker=maker)
+
+
 def ronde(maker=None, project=None) -> int:
     """`project`: alleen dat evenement (voor de tests)."""
     with pool().connection() as con:
         rijen = _te_doen(con, project)
         meldingen = _te_doen_meldingen(con, project)
+        porto = _te_doen_porto(con, project)
     for r in rijen:
         maak_voorstel(r, maker)
     for m in meldingen:
         maak_voorstel_melding(m, maker)
-    return len(rijen) + len(meldingen)
+    for p in porto:
+        maak_voorstel_porto(p, maker)
+    return len(rijen) + len(meldingen) + len(porto)
 
 
 async def lus(stop: asyncio.Event) -> None:
@@ -301,7 +359,17 @@ def _uit(con, r, project_id, soortnamen=None) -> dict:
             "genegeerd": r["genegeerd"].isoformat() if r["genegeerd"] else None,
             "gesprekId": str(r["gesprek_id"]) if r["gesprek_id"] else None,
             "meldingId": str(r["melding_id"]) if r["melding_id"] else None,
-            "berichten": len(r["bericht_ids"]), "verouderd": nieuwer}
+            "berichten": len(r["bericht_ids"]), "verouderd": nieuwer,
+            "uitzendingen": _uitzendingen(con, r["bericht_ids"]) if r["bron"] == "porto" else None}
+
+
+def _uitzendingen(con, ids) -> list[dict]:
+    """De regels van de portolog waarop een portovoorstel steunt: id's, met de tekst zoals
+    hij nu is (ook als iemand hem intussen nalas)."""
+    return [{"id": str(u["id"]), "begin": u["begin_op"].isoformat(), "tekst": u["tekst"], "nagelezen": u["nagelezen"] is not None,
+             "roepnamen": [x["roepnaam"] for x in u["roepnamen"]]}
+            for u in con.execute("select id, begin_op, coalesce(nagelezen, tekst) as tekst, nagelezen, roepnamen"
+                                 " from sak.porto_uitzending where id = any(%s) order by begin_op", (list(ids),)).fetchall()]
 
 
 def laatste(con, gs) -> dict | None:
@@ -364,7 +432,10 @@ def open_voorstellen(project: uuid.UUID, g: dict = Depends(_sak_gebruiker())):
             "        and v.tot > coalesce(gs.ingedeeld, '-infinity'::timestamptz)"
             "        and v.id = (select x.id from sak.ai_voorstel x where x.gesprek_id = v.gesprek_id order by x.gemaakt desc limit 1)))"
             "   and (v.melding_id is null or (m.status = 'Nieuw' and m.hoort_bij is null))"
-            " order by v.gemaakt desc limit 20", (project, NIET_OUDER)).fetchall()
+            # Portoverkeer is alleen voor de meldkamer (porto.py), niet voor een teamleider als meldkamer.
+            "   and (v.bron <> 'porto' or %s)"
+            " order by v.gemaakt desc limit 20",
+            (project, NIET_OUDER, g.get("sakRol") in ("beheerder", "centralist"))).fetchall()
         namen = {s["sleutel"]: s for s in soorten(con, project)}
         uit = []
         for r in rijen:
@@ -372,6 +443,8 @@ def open_voorstellen(project: uuid.UUID, g: dict = Depends(_sak_gebruiker())):
             if d["verouderd"]:
                 continue        # er komt zo een nieuw voorstel
             d["wie"] = (r["gesprek_naam"] or "").strip() or (("…" + r["telefoon"][-4:]) if r["telefoon"] else None)
+            if r["bron"] == "porto":
+                d["wie"] = ", ".join(dict.fromkeys(n for u in d["uitzendingen"] for n in u["roepnamen"])) or None
             d["melding"] = f"M-{r['melding_nummer']:04d}" if r["melding_nummer"] else None
             uit.append(d)
         bezig = con.execute("select count(*) as n from sak.ai_voorstel where project_id = %s and stand = 'bezig'"
@@ -397,6 +470,8 @@ def overnemen(vid: uuid.UUID, body: Overnemen, g: dict = Depends(_sak_gebruiker(
     from .veld import binnen
     with pool().connection() as con:
         v = con.execute("select * from sak.ai_voorstel where id = %s for update", (vid,)).fetchone()
+        if v is not None and v["bron"] == "porto":
+            return _porto_overnemen(con, v, body, g)
         if v is None or v["melding_id"] is None:
             raise HTTPException(404, {"fout": "Dit voorstel bestaat niet."})
         binnen(g, v["project_id"])
@@ -431,6 +506,53 @@ def overnemen(vid: uuid.UUID, body: Overnemen, g: dict = Depends(_sak_gebruiker(
         # Wat anders is dan voorgesteld, staat bij het voorstel: de maat, en de les voor de werkinstructie.
         _afwijking(con, vid, p, g, {"soort": soort or tm.GEEN, "prioriteit": prio, "plek": plek or tm.ONBEKEND})
         return _detail(con, mid)
+
+
+def _porto_overnemen(con, v, body: Overnemen, g: dict) -> dict:
+    """Een voorstel uit de portolog wordt een nieuwe melding (kanaal Portofoon). De melding
+    draagt de uitzendingen als id's in haar logboek, geen kopie van de audio; de tekst is
+    de samenvatting met de regels erbij, zoals ze er nu staan."""
+    from .meldkamer import _detail, _log
+    from .veld import binnen
+    binnen(g, v["project_id"])
+    if g.get("sakRol") not in ("beheerder", "centralist"):
+        raise HTTPException(403, {"fout": "Het portoverkeer is alleen voor de meldkamer."})
+    if v["stand"] != "klaar" or not v["voorstel"]:
+        raise HTTPException(409, {"fout": "Er is geen voorstel om over te nemen."})
+    if v["gebruikt"] is not None:
+        raise HTTPException(409, {"fout": "Dit voorstel is al overgenomen."})
+    p = v["voorstel"]
+    kies = lambda keuze, voorgesteld: voorgesteld if keuze is True else None if keuze is False else keuze
+    soort = kies(body.soort, p["soort"] if p["soort"] != tm.GEEN else None)
+    if not soort:
+        raise HTTPException(422, {"fout": "Kies eerst een soort (Pas aan): de AI wist het niet."})
+    plek = (kies(body.plek, p["plek"] if p["plek"] != tm.ONBEKEND else (p.get("plek_detail") or "")) or "").strip()[:200]
+    regels = _uitzendingen(con, v["bericht_ids"])
+    tekst = (p.get("samenvatting") or "").strip()
+    log = "\n".join(f"{u['begin'][11:19]} {u['tekst']}" for u in regels)
+    tekst = (tekst + ("\n\nPortolog:\n" + log if log else ""))[:1900]
+    from .dashboard import _project
+    from .soorten import lijst, type_van
+    pr = _project(con, v["project_id"])
+    if soort not in {x["sleutel"] for x in lijst(pr["categorieen"])}:
+        raise HTTPException(422, {"fout": "Kies een soort uit de lijst."})
+    t = type_van(pr["categorieen"], soort) or ("Overig", "P2")
+    prio = kies(body.prioriteit, p["prioriteit"]) or t[1]
+    naam = next(x["naam"] for x in lijst(pr["categorieen"]) if x["sleutel"] == soort)
+    mid = uuid.uuid4()
+    con.execute(
+        "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
+        " type, prioriteit, locatie, tekst, categorie, kanaal)"
+        " values (%s, %s, %s, now(), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s, 'portofoon')",
+        # voorval_tijd = nu: een eerdere tijd leest de meldkamer als "stond in de wachtrij van de telefoon";
+        # de tijden van de uitzendingen staan in de tekst en in Portoverkeer.
+        (mid, pr["opdrachtgever_id"], v["project_id"], soort, g["id"], t[0], prio, plek,
+         f"[{naam}] {tekst}".strip(), soort))
+    _log(con, mid, g, "binnengekomen", categorie=soort, kanaal="portofoon", ai_voorstel=str(v["id"]))
+    _log(con, mid, g, "portolog", ai_voorstel=str(v["id"]), uitzendingen=[u["id"] for u in regels])
+    con.execute("update sak.ai_voorstel set melding_id = %s where id = %s", (mid, v["id"]))
+    _afwijking(con, v["id"], p, g, {"soort": soort, "prioriteit": prio, "plek": plek or tm.ONBEKEND})
+    return _detail(con, mid)
 
 
 class Negeren(BaseModel):
