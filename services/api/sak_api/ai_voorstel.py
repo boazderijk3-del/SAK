@@ -427,7 +427,9 @@ def open_voorstellen(project: uuid.UUID, g: dict = Depends(_sak_gebruiker())):
             "  left join sak.melding m on m.id = v.melding_id"
             " where v.project_id = %s and v.stand = 'klaar' and v.gebruikt is null and v.genegeerd is null"
             "   and v.gemaakt > now() - %s::interval"
-            "   and v.voorstel->>'indeling' in ('melding', 'informatie')"
+            # WhatsApp: elk voorstel, ook "geen melding" (een mens beslist; Boaz 19-12-2026 zag
+            # in de mobiele meldkamer niets terwijl de AI een los bericht had gezien).
+            "   and (v.gesprek_id is not null or v.voorstel->>'indeling' in ('melding', 'informatie'))"
             "   and (v.gesprek_id is null or (gs.gesloten is null and gs.melding_id is null and gs.geanonimiseerd is null"
             "        and v.tot > coalesce(gs.ingedeeld, '-infinity'::timestamptz)"
             "        and v.id = (select x.id from sak.ai_voorstel x where x.gesprek_id = v.gesprek_id order by x.gemaakt desc limit 1)))"
@@ -449,7 +451,27 @@ def open_voorstellen(project: uuid.UUID, g: dict = Depends(_sak_gebruiker())):
             uit.append(d)
         bezig = con.execute("select count(*) as n from sak.ai_voorstel where project_id = %s and stand = 'bezig'"
                             " and gemaakt > now() - interval '2 minutes'", (project,)).fetchone()["n"]
-        return {"aan": aan(con, project), "voorstellen": uit, "bezig": bezig, "soorten": list(namen.values())}
+        # Een storing ziet er nooit uit als leegte: wat de AI de laatste tijd niet kon, met de reden.
+        mislukt = con.execute(
+            "select v.id, v.bron, v.stand, v.fout, v.gemaakt, v.gesprek_id, v.melding_id, gs.naam, gs.telefoon, m.nummer"
+            "  from sak.ai_voorstel v left join sak.gesprek gs on gs.id = v.gesprek_id left join sak.melding m on m.id = v.melding_id"
+            " where v.project_id = %s and v.stand in ('geen', 'uit', 'limiet') and v.genegeerd is null and v.gebruikt is null"
+            "   and v.gemaakt > now() - interval '30 minutes'"
+            "   and (v.gesprek_id is null or (gs.gesloten is null and gs.melding_id is null"
+            "        and v.id = (select x.id from sak.ai_voorstel x where x.gesprek_id = v.gesprek_id order by x.gemaakt desc limit 1)))"
+            "   and (v.melding_id is null or m.status = 'Nieuw')"
+            " order by v.gemaakt desc limit 5", (project,)).fetchall()
+        wa = con.execute("select w.project_id, p.naam from sak.whatsapp w left join ssot.project p on p.id = w.project_id"
+                         " where w.id = 1").fetchone()
+        return {"aan": aan(con, project), "voorstellen": uit, "bezig": bezig, "soorten": list(namen.values()),
+                "mislukt": [{"id": str(r["id"]), "bron": r["bron"], "stand": r["stand"], "fout": r["fout"],
+                             "gemaakt": r["gemaakt"].isoformat(),
+                             "gesprekId": str(r["gesprek_id"]) if r["gesprek_id"] else None,
+                             "meldingId": str(r["melding_id"]) if r["melding_id"] else None,
+                             "wie": (r["naam"] or "").strip() or (("…" + r["telefoon"][-4:]) if r["telefoon"] else None),
+                             "melding": f"M-{r['nummer']:04d}" if r["nummer"] else None} for r in mislukt],
+                # Aan welk evenement het WhatsApp-nummer hangt; alleen daar komen appjes binnen.
+                "whatsapp": {"projectId": str(wa["project_id"]), "naam": wa["naam"]} if wa and wa["project_id"] else None}
 
 
 class Overnemen(BaseModel):

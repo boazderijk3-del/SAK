@@ -141,6 +141,11 @@ def test_geen_voorstel_is_zichtbaar_en_niet_stil(sys, db):
     _ronde(_Nep(None, fout="tijd om"), pid)
     ai = c.get(f"/api/sak/gesprekken/{g2}").json()["ai"]
     assert ai["stand"] == "geen" and ai["fout"] == "tijd om"
+    # Ook in de strook bovenaan de meldkamer (en de mobiele): niet leeg, maar wat er misging.
+    strook = c.get(f"/api/sak/ai/voorstellen?project={pid}").json()
+    mis = {x["gesprekId"]: x for x in strook["mislukt"]}
+    assert mis[str(g1)]["stand"] == "uit" and mis[str(g2)]["stand"] == "geen" and mis[str(g2)]["wie"] == "Lotte"
+    assert strook["voorstellen"] == []
     # maandlimiet: wat deze maand al uitgegeven is, telt over alle evenementen
     nep_id = uuid.uuid4()
     db.execute("insert into sak.ai_voorstel (id, gesprek_id, project_id, bericht_ids, tot, stand, kosten)"
@@ -351,6 +356,31 @@ def test_ter_plekke_aanpassen_en_valse_meldingen(sys, db):
         assert g["soort"] == "bericht" and g["gesloten"] is None and g["ai"] is None
         assert any(v["id"] == str(g2) and v.get("vals") for v in voorbeelden(db, pid))
     finally:
+        db.execute("update sak.ai_project set voorstellen = false where project_id = %s", (pid,))
+
+
+def test_ook_geen_melding_volgens_de_ai_staat_in_de_strook(sys, db, monkeypatch):
+    """Boaz 19-12-2026: "hij pakt in de mobiele meldkamer geen info uit whatsapp". Een appje
+    dat de AI als los bericht zag, stond alleen in Gesprekken. Nu ook in de strook, zodat een
+    mens beslist; en de strook zegt aan welk evenement het WhatsApp-nummer hangt."""
+    c = sys["c"]
+    oid, pid = _project(db)
+    c.put("/api/sak/systeem/ai/voorstellen", json={"project": str(pid), "aan": True})
+    oud = db.execute("select project_id from sak.whatsapp where id = 1").fetchone()
+    try:
+        g, _ = _gesprek(db, pid, ["test test, komt dit aan?"])
+        _ronde(_Nep(_antwoord(indeling="bericht", soort="geen", prioriteit="P3")), pid)
+        strook = c.get(f"/api/sak/ai/voorstellen?project={pid}").json()
+        [v] = [v for v in strook["voorstellen"] if v["gesprekId"] == str(g)]
+        assert v["voorstel"]["indeling"] == "bericht"
+        db.execute("insert into sak.whatsapp (id, project_id) values (1, %s)"
+                   " on conflict (id) do update set project_id = excluded.project_id", (pid,))
+        assert c.get(f"/api/sak/ai/voorstellen?project={pid}").json()["whatsapp"]["projectId"] == str(pid)
+    finally:
+        if oud:
+            db.execute("update sak.whatsapp set project_id = %s where id = 1", (oud["project_id"],))
+        else:
+            db.execute("delete from sak.whatsapp where id = 1")
         db.execute("update sak.ai_project set voorstellen = false where project_id = %s", (pid,))
 
 

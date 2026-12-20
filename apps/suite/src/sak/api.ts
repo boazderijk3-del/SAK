@@ -428,8 +428,12 @@ export type AiVoorstel = {
 /** De regels van de portolog waarop een portovoorstel steunt (porto.py), als id's met de tekst van nu. */
 export type AiPortoRegel = { id: string; begin: string; tekst: string; nagelezen: boolean; roepnamen: string[] };
 export type AiOpenVoorstel = AiVoorstel & { wie: string | null; melding: string | null; uitzendingen?: AiPortoRegel[] | null };
+export type AiMislukt = { id: string; bron: string; stand: 'geen' | 'uit' | 'limiet'; fout: string | null; gemaakt: string;
+  gesprekId: string | null; meldingId: string | null; wie: string | null; melding: string | null };
+export type AiOpen = { aan: boolean; voorstellen: AiOpenVoorstel[]; bezig: number; soorten: GesprekSoort[];
+  mislukt: AiMislukt[]; whatsapp: { projectId: string; naam: string | null } | null };
 export const aiApi = {
-  open: (project: string) => vraag<{ aan: boolean; voorstellen: AiOpenVoorstel[]; bezig: number; soorten: GesprekSoort[] }>(`/api/sak/ai/voorstellen?project=${project}`),
+  open: (project: string) => vraag<AiOpen>(`/api/sak/ai/voorstellen?project=${project}`),
   /** Per veld: true = zoals voorgesteld, false = laten, of een eigen (ter plekke aangepaste) waarde. */
   overnemen: (id: string, b: { soort?: boolean | string; prioriteit?: boolean | Prio; plek?: boolean | string } = {}) =>
     vraag<MeldingDetail>(`/api/sak/ai/voorstellen/${id}/overnemen`, { method: 'POST', body: JSON.stringify(b) }),
