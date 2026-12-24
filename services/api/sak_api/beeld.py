@@ -600,8 +600,11 @@ def opruimen(verwijderaar=None) -> int:
         with pool().connection() as con:
             con.execute("update sak.beeld_export set stand = 'verwijderd', verwijderd_op = now() where id = %s", (r["id"],))
             _audit(con, None, "beeld.knip_verwijderd", "", export=str(r["id"]))
-    # Plaatjes van AI-treffers (beeld_ai.py) gaan mee met de opname waar ze uit komen.
+    # Plaatjes van AI-treffers (beeld_ai.py) gaan mee met de opname waar ze uit komen, net als
+    # wat er in die opname gezegd werd (uitgeschreven voor zoeken op wat er gezegd wordt).
     with pool().connection() as con:
+        con.execute("delete from sak.beeld_transcript t using sak.beeld_opname o where o.id = t.opname_id"
+                    " and o.stand = 'verwijderd'")
         ai = con.execute("select b.zoek_id, b.nr, b.sleutel from sak.beeld_zoek_beeld b join sak.beeld_opname o"
                          " on o.id = b.opname_id where o.stand = 'verwijderd' and b.stand <> 'weg' limit 500").fetchall()
     for r in ai:

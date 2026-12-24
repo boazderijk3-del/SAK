@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ApiFout } from './api';
 import { beeld, type AiStand, type Bron, type Schatting, type Zoekopdracht, type ZoekVraag } from './beeld-api';
+import { Afspelen } from './Beeld';
 import { KOP } from './stijl';
 import { useSessie } from '../sessie/sessie';
 
@@ -72,7 +73,8 @@ function AanUit({ ai, beheerder, zet }: { ai: AiStand; beheerder: boolean; zet: 
 }
 
 function Vraag({ pid, bronnen, klaar }: { pid: string; bronnen: Bron[]; klaar: () => void }) {
-  const [soort, setSoort] = useState<'zoek' | 'beschrijf'>('zoek');
+  const [soort, setSoort] = useState<'zoek' | 'beschrijf' | 'gesproken'>('zoek');
+  const [woorden, setWoorden] = useState('');
   const [reden, setReden] = useState<'vermissing' | 'incident'>('vermissing');
   const [tekst, setTekst] = useState('');
   const [kenmerk, setKenmerk] = useState<Record<string, string>>({});
@@ -88,9 +90,9 @@ function Vraag({ pid, bronnen, klaar }: { pid: string; bronnen: Bron[]; klaar: (
   const z: ZoekVraag | null = useMemo(() => {
     const ids = [...gekozen];
     if (!ids.length || !van || !tot) return null;
-    return { soort, reden, vraag: soort === 'zoek' ? signalement : '', bronIds: soort === 'beschrijf' ? ids.slice(0, 1) : ids,
+    return { soort, reden, vraag: soort === 'zoek' ? signalement : soort === 'gesproken' ? woorden : '', bronIds: soort === 'beschrijf' ? ids.slice(0, 1) : ids,
       van: new Date(van).toISOString(), tot: new Date(tot).toISOString() };
-  }, [soort, reden, signalement, gekozen, van, tot]);
+  }, [soort, reden, signalement, woorden, gekozen, van, tot]);
   useEffect(() => {
     setSchatting(null);
     if (!z) return;
@@ -104,6 +106,7 @@ function Vraag({ pid, bronnen, klaar }: { pid: string; bronnen: Bron[]; klaar: (
       <div style={{ display: 'flex', gap: 6 }}>
         <select aria-label="Wat wil je" value={soort} onChange={e => { setSoort(e.target.value as 'zoek'); setGekozen(new Set()); if (e.target.value === 'beschrijf') setVan(lokaal(new Date(new Date(tot).getTime() - 2 * 60_000))); }} style={invoer}>
           <option value="zoek">Zoek op signalement</option>
+          <option value="gesproken">Zoek op wat er gezegd wordt</option>
           <option value="beschrijf">Beschrijf een stuk (concept voor verslag)</option>
         </select>
         <select aria-label="Reden" value={reden} onChange={e => setReden(e.target.value as 'incident')} style={{ ...invoer, width: 140 }}>
@@ -127,9 +130,17 @@ function Vraag({ pid, bronnen, klaar }: { pid: string; bronnen: Bron[]; klaar: (
           </div>
         </fieldset>
       )}
+      {soort === 'gesproken' && (<>
+        <input aria-label="Welke woorden" value={woorden} onChange={e => setWoorden(e.target.value)} style={invoer}
+          placeholder="Woorden of korte zinnen met komma's ertussen. Bijv.: hulp, mes, bel de politie" />
+        <div style={{ fontSize: 11, color: GRIJS }}>
+          Alleen camera's waar geluid mag, en alleen als wie zond de microfoon deelde. De spraakherkenner van Systeem schrijft het geluid één keer uit; het geluidsbestandje is daarna meteen weg. Letterlijk zoeken: luister zelf terug.
+        </div>
+      </>)}
       <div role="group" aria-label="Camera's" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
         {bronnen.length === 0 && <span style={{ color: GRIJS }}>Nog geen camera's bij dit evenement.</span>}
-        {bronnen.map(b => (
+        {soort === 'gesproken' && bronnen.length > 0 && !bronnen.some(b => b.geluid) && <span style={{ color: GRIJS }}>Bij geen enkele camera van dit evenement mag geluid.</span>}
+        {bronnen.filter(b => soort !== 'gesproken' || b.geluid).map(b => (
           <label key={b.id} style={{ display: 'flex', gap: 5, alignItems: 'center', cursor: 'pointer' }}>
             <input type={soort === 'beschrijf' ? 'radio' : 'checkbox'} name="ai-camera" checked={gekozen.has(b.id)} onChange={() => kies(b.id)} />{b.naam}
           </label>
@@ -140,14 +151,15 @@ function Vraag({ pid, bronnen, klaar }: { pid: string; bronnen: Bron[]; klaar: (
         <span>Tot</span><input aria-label="AI tot" type="datetime-local" value={tot} onChange={e => setTot(e.target.value)} style={invoer} />
       </div>
       {schatting && <div data-ai-schatting style={{ fontSize: 12, color: teVeel ? ROOD : GRIJS }}>
-        {schatting.beelden === 0 ? 'Geen opgeslagen beeld van die camera\'s in dat tijdvak.'
+        {schatting.beelden === 0 ? `Geen opgeslagen ${soort === 'gesproken' ? 'geluid' : 'beeld'} van die camera's in dat tijdvak.`
+          : soort === 'gesproken' ? `${schatting.beelden} opnames van een minuut · ongeveer ${dollar(schatting.schatting)} met ${schatting.model} (al uitgeschreven kost niets) · deze maand nog ${dollar(schatting.maandOver)}`
           : `${schatting.beelden} beelden (elke ${soort === 'zoek' ? 5 : 2} s) · ongeveer ${dollar(schatting.schatting)} met ${schatting.model} · deze maand nog ${dollar(schatting.maandOver)}`}
         {schatting.beelden > schatting.max && ` · hooguit ${schatting.max} per keer: kies een korter tijdvak of minder camera's`}
       </div>}
       {fout && <div role="alert" style={{ fontSize: 12, color: ROOD }}>{fout}</div>}
-      <button disabled={bezig || !z || !schatting || schatting.beelden === 0 || teVeel || (soort === 'zoek' && tekst.trim().length < 3)}
+      <button disabled={bezig || !z || !schatting || schatting.beelden === 0 || teVeel || (soort === 'zoek' && signalement.trim().length < 3) || (soort === 'gesproken' && woorden.trim().length < 2)}
         onClick={() => { if (!z) return; setBezig(true); beeld.zoeken(pid, z).then(() => { setFout(null); klaar(); }).catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(false)); }}
-        style={{ ...knop(true), alignSelf: 'flex-start' }}>{soort === 'zoek' ? 'Zoek met AI' : 'Beschrijf met AI'}</button>
+        style={{ ...knop(true), alignSelf: 'flex-start' }}>{soort === 'zoek' ? 'Zoek met AI' : soort === 'gesproken' ? 'Zoek in wat er gezegd wordt' : 'Beschrijf met AI'}</button>
     </div>
   );
 }
@@ -162,19 +174,22 @@ function Opdracht({ z, klaar }: { z: Zoekopdracht; klaar: () => void }) {
   return (
     <div data-zoekopdracht={z.stand} data-soort={z.soort} style={{ borderTop: '1px solid #232a31', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-        <b style={{ flex: 1 }}>{z.soort === 'zoek' ? z.vraag : 'Beschrijving'} <span style={{ color: GRIJS, fontWeight: 400 }}>· {z.reden} · {tijd(z.van)}–{tijd(z.tot)}</span></b>
+        <b style={{ flex: 1 }}>{z.soort === 'zoek' ? z.vraag : z.soort === 'gesproken' ? `Gezegd: ${z.vraag}` : 'Beschrijving'} <span style={{ color: GRIJS, fontWeight: 400 }}>· {z.reden} · {tijd(z.van)}–{tijd(z.tot)}</span></b>
         {loopt && <button onClick={() => beeld.stopZoeken(z.id).then(klaar)} style={knop()}>Stop</button>}
       </div>
       <div style={{ fontSize: 12, color: stuk ? ROOD : GRIJS }}>
-        {STAND[z.stand]}{loopt || z.stand === 'klaar' ? ` · ${z.gedaan} van ${z.beelden} beelden bekeken` : ''} · {dollar(z.kosten)}{z.door ? ` · ${z.door}` : ''}
+        {z.soort === 'gesproken' && z.stand === 'kijkt' ? 'geluid wordt uitgeschreven…' : STAND[z.stand]}{loopt || z.stand === 'klaar' ? ` · ${z.gedaan} van ${z.beelden} ${z.soort === 'gesproken' ? 'opnames beluisterd' : 'beelden bekeken'}` : ''} · {dollar(z.kosten)}{z.door ? ` · ${z.door}` : ''}
         {z.fout && <div role="alert">{z.fout}</div>}
       </div>
+      {z.soort === 'gesproken' && z.stand === 'klaar' && z.treffers.length === 0 && (
+        <div data-treffers="leeg" style={{ fontSize: 12, color: GRIJS }}>Die woorden komen niet voor in wat er in {z.gedaan} opnames werd uitgeschreven. Een spraakherkenner mist woorden in lawaai: luister bij twijfel zelf terug.</div>
+      )}
       {z.soort === 'zoek' && z.stand === 'klaar' && z.treffers.length === 0 && (
         <div data-treffers="leeg" style={{ fontSize: 12, color: GRIJS }}>Geen treffers in {z.gedaan} beelden. Dat zegt niet dat de persoon er niet was: de AI kan iets missen, en tussen twee beelden zit 5 seconden.</div>
       )}
       {z.treffers.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 8 }}>
-          {z.treffers.map(t => <TrefferKaart key={t.id} t={t} klaar={klaar} />)}
+          {z.treffers.map(t => <TrefferKaart key={t.id} t={t} gesproken={z.soort === 'gesproken'} klaar={klaar} />)}
         </div>
       )}
       {z.beschrijving && z.beschrijving.length > 0 && (
@@ -189,13 +204,16 @@ function Opdracht({ z, klaar }: { z: Zoekopdracht; klaar: () => void }) {
   );
 }
 
-function TrefferKaart({ t, klaar }: { t: Zoekopdracht['treffers'][number]; klaar: () => void }) {
+function TrefferKaart({ t, klaar, gesproken }: { t: Zoekopdracht['treffers'][number]; klaar: () => void; gesproken: boolean }) {
   const [fout, setFout] = useState(false);
+  const [kijk, setKijk] = useState(false);
   const kleur = t.oordeel === 'klopt' ? GROEN : t.oordeel === 'klopt niet' ? GRIJS : GOUD;
   const zet = (o: 'klopt' | 'klopt niet' | null) => beeld.oordeel(t.id, o).then(klaar);
   return (
     <div data-treffer={t.oordeel ?? 'open'} style={{ border: `1px solid ${kleur}`, display: 'flex', flexDirection: 'column', fontSize: 12 }}>
-      {fout ? <div style={{ aspectRatio: '16/9', display: 'grid', placeItems: 'center', color: GRIJS }}>Beeld niet te laden</div>
+      {kijk ? <Afspelen src={beeld.bekijk(t.opnameId)} bron={t.bronId} begin={t.opnameBegin} naam={`${t.bron}, ${tijd(t.opnameBegin)}`} />
+        : gesproken ? null
+        : fout ? <div style={{ aspectRatio: '16/9', display: 'grid', placeItems: 'center', color: GRIJS }}>Beeld niet te laden</div>
         : <img src={beeld.trefferBeeld(t.id)} alt={`Treffer ${t.bron} ${tijd(t.tijd)}`} onError={() => setFout(true)} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', background: '#000' }} />}
       <div style={{ padding: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div><b>{t.bron}</b> · <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{tijd(t.tijd)}</span> · <span style={{ color: kleur }}>{t.oordeel ?? t.mate}</span></div>
@@ -204,7 +222,7 @@ function TrefferKaart({ t, klaar }: { t: Zoekopdracht['treffers'][number]; klaar
           {t.oordeel
             ? <><span style={{ color: GRIJS, flex: 1 }}>{t.oordeelDoor}</span><button onClick={() => zet(null)} style={knop()}>Opnieuw</button></>
             : <><button onClick={() => zet('klopt')} style={knop(true, GROEN)}>Klopt</button><button onClick={() => zet('klopt niet')} style={knop()}>Klopt niet</button></>}
-          <a href={beeld.download(t.opnameId)} download style={{ ...knop(), textDecoration: 'none' }}>Die minuut</a>
+          <button onClick={() => setKijk(k => !k)} style={knop()}>{kijk ? 'Sluit' : gesproken ? 'Luister terug' : 'Bekijk die minuut'}</button>
         </div>
       </div>
     </div>

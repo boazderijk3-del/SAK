@@ -16,6 +16,8 @@ https://claude.ai/artifact/SMjdpwF1dQCHUy3V3uJd2b
 import asyncio
 import json
 import math
+import re
+import unicodedata
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -26,6 +28,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import objectopslag
+from . import spraak
 from . import taalmodel as tm
 from .auth import _audit, _ip
 from .beeld import _NL, _dienst_ok, meldkamer
@@ -38,7 +41,9 @@ MAX_BESCHRIJF = timedelta(minutes=5)
 MAAND_LIMIET = 25.0             # dollar per maand voor AI in beeld, los van de triage
 PER_KEER = 10                   # beelden per vraag aan het model
 TAAK_VAST = timedelta(minutes=20)
-INTERVAL = {"zoek": 5, "beschrijf": 2}
+INTERVAL = {"zoek": 5, "beschrijf": 2, "gesproken": 60}
+# Uitschrijven: OpenAI-vorm rekent per minuut geluid (whisper-1 / gpt-4o-transcribe ~$0,006).
+SPRAAK_PER_MIN = 0.006
 TOKENS_PER_BEELD = 470          # 768x432 ≈ 442 tokens + het label
 # Dollar per miljoen tokens (in, uit), Anthropic december 2026. Een onbekend model rekenen we
 # als het duurste: liever te vroeg aan het plafond dan erover.
@@ -189,7 +194,7 @@ def zet_ai(pid: uuid.UUID, body: Aan, request: Request, g: dict = Depends(meldka
 
 
 class Zoek(BaseModel):
-    soort: Literal["zoek", "beschrijf"]
+    soort: Literal["zoek", "beschrijf", "gesproken"]
     vraag: str = Field(default="", max_length=600)
     reden: Literal["vermissing", "incident"]
     bronIds: list[uuid.UUID] = Field(min_length=1, max_length=40)
@@ -204,10 +209,15 @@ def _plan(con, z: Zoek, interval: int) -> list[dict]:
     for bid in z.bronIds:
         stukken = con.execute("select o.id, o.begin_op, o.duur_ms, b.naam from sak.beeld_opname o"
                               " join sak.beeld_bron b on b.id = o.bron_id where o.bron_id = %s and o.stand = 'klaar'"
+                              + (" and b.geluid" if z.soort == "gesproken" else "") +
                               " and o.bewaren_tot > now() and o.begin_op < %s"
                               " and o.begin_op + make_interval(secs => o.duur_ms / 1000.0) > %s order by o.begin_op",
                               (bid, z.tot, z.van)).fetchall()
         for s in stukken:
+            if z.soort == "gesproken":
+                plan.append({"bron_id": bid, "opname_id": s["id"], "seconde": 0.0, "tijd": s["begin_op"],
+                             "naam": s["naam"], "duur_ms": s["duur_ms"]})
+                continue
             einde = s["begin_op"] + timedelta(milliseconds=s["duur_ms"])
             t = max(z.van, s["begin_op"])
             # Op een vast raster vanaf `van`, zodat beelden van verschillende camera's gelijk lopen.
@@ -226,6 +236,8 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
         raise HTTPException(422, {"fout": "Het einde ligt voor het begin."})
     if body.soort == "zoek" and len(body.vraag.strip()) < 3:
         raise HTTPException(422, {"fout": "Omschrijf wie of wat je zoekt: kleding, tas, haar, leeftijd."})
+    if body.soort == "gesproken" and not _termen(body.vraag):
+        raise HTTPException(422, {"fout": "Welke woorden zoek je? Bijvoorbeeld: hulp, mes, politie (komma's ertussen)."})
     if body.soort == "beschrijf" and (len(body.bronIds) != 1 or body.tot - body.van > MAX_BESCHRIJF):
         raise HTTPException(422, {"fout": "Een beschrijving is van één camera en hooguit 5 minuten."})
     s3 = objectopslag.instelling()
@@ -234,7 +246,10 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
         st = stand(con, pid)
         if not st["aan"]:
             raise HTTPException(409, {"fout": "AI in beeld staat uit voor dit evenement. De beheerder zet het aan."})
-        if not st["ingesteld"]:
+        if body.soort == "gesproken":
+            if spraak.instelling() is None:
+                raise HTTPException(409, {"fout": "Er is geen spraakherkenner ingesteld op Systeem (blok Spraak)."})
+        elif not st["ingesteld"]:
             raise HTTPException(409, {"fout": f"Het taalmodel is niet ingesteld op Systeem: {st['waarom']}"})
         if s3 is None:
             raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld, dus geen opgeslagen beeld."})
@@ -243,14 +258,23 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
         if n != len(set(body.bronIds)):
             raise HTTPException(422, {"fout": "Een van die camera's hoort niet bij dit evenement."})
         plan = _plan(con, body, interval)
-        model = st["model"]
-        schatting = schat(model, len(plan))
+        if body.soort == "gesproken":
+            sp = spraak.instelling() or {}
+            model = f"{sp.get('soort', '')}/{sp.get('model', '')}"
+            # Al uitgeschreven opnames kosten niets meer.
+            al = {r["opname_id"] for r in con.execute("select opname_id from sak.beeld_transcript where opname_id = any(%s)",
+                                                      ([p["opname_id"] for p in plan],)).fetchall()} if plan else set()
+            schatting = round(sum(p["duur_ms"] for p in plan if p["opname_id"] not in al) / 60000 * SPRAAK_PER_MIN, 4)
+        else:
+            model = st["model"]
+            schatting = schat(model, len(plan))
         uit = {"beelden": len(plan), "schatting": schatting, "model": model, "max": MAX_BEELDEN,
                "maandOver": round(MAAND_LIMIET - st["maandKosten"], 2)}
         if body.alleenSchatting:
             return uit
         if not plan:
-            raise HTTPException(422, {"fout": "Er is geen opgeslagen beeld van die camera's in dat tijdvak."})
+            raise HTTPException(422, {"fout": "Er is geen opgeslagen geluid van die camera's in dat tijdvak (alleen bronnen waar geluid mag)."
+                                      if body.soort == "gesproken" else "Er is geen opgeslagen beeld van die camera's in dat tijdvak."})
         if len(plan) > MAX_BEELDEN:
             raise HTTPException(422, {"fout": f"Dat zijn {len(plan)} beelden; hooguit {MAX_BEELDEN} per keer. "
                                               "Kies een korter tijdvak of minder camera's."})
@@ -271,7 +295,7 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
             con.execute("insert into sak.beeld_zoek_beeld (zoek_id, nr, taak_id, bron_id, opname_id, seconde, tijd, sleutel)"
                         " values (%s, %s, %s, %s, %s, %s, %s, %s)",
                         (zid, nr, taken[p["bron_id"]], p["bron_id"], p["opname_id"], p["seconde"], p["tijd"],
-                         f"ai/{pid}/{zid}/{nr:05d}.jpg"))
+                         f"ai/{pid}/{zid}/{nr:05d}.{'mp3' if body.soort == 'gesproken' else 'jpg'}"))
         _audit(con, g["id"], "beeld.ai_zoeken", _ip(request), project=str(pid), zoek=str(zid), soort=body.soort,
                reden=body.reden, vraag=body.vraag.strip(), bronnen=[str(b) for b in body.bronIds],
                van=body.van.isoformat(), tot=body.tot.isoformat(), beelden=len(plan), schatting=schatting)
@@ -281,7 +305,8 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
 def _zoek_uit(con, z: dict) -> dict:
     tel = con.execute("select count(*) filter (where stand <> 'gepland') as gedaan, count(*) as alle"
                       " from sak.beeld_zoek_beeld where zoek_id = %s", (z["id"],)).fetchone()
-    treffers = con.execute("select t.*, b.naam, u.naam as door from sak.beeld_treffer t join sak.beeld_bron b on b.id = t.bron_id"
+    treffers = con.execute("select t.*, b.naam, u.naam as door, o.begin_op from sak.beeld_treffer t join sak.beeld_bron b on b.id = t.bron_id"
+                           " join sak.beeld_opname o on o.id = t.opname_id"
                            " left join auth.gebruiker u on u.id = t.oordeel_door where t.zoek_id = %s"
                            " order by (t.mate = 'sterk') desc, t.tijd", (z["id"],)).fetchall()
     return {"id": str(z["id"]), "soort": z["soort"], "vraag": z["vraag"], "reden": z["reden"],
@@ -290,7 +315,7 @@ def _zoek_uit(con, z: dict) -> dict:
             "beelden": tel["alle"], "gedaan": tel["gedaan"], "gemaakt": z["gemaakt"].isoformat(), "door": z.get("door"),
             "beschrijving": z["beschrijving"], "twijfel": z["twijfel"],
             "treffers": [{"id": str(t["id"]), "bronId": str(t["bron_id"]), "bron": t["naam"], "tijd": t["tijd"].isoformat(),
-                          "opnameId": str(t["opname_id"]), "mate": t["mate"], "waarom": t["waarom"],
+                          "opnameId": str(t["opname_id"]), "opnameBegin": t["begin_op"].isoformat(), "mate": t["mate"], "waarom": t["waarom"],
                           "oordeel": t["oordeel"], "oordeelDoor": t["door"]} for t in treffers]}
 
 
@@ -371,7 +396,10 @@ def beeldklus(dienst: str | None = None):
         stukken.setdefault(b["opname_id"], (len(stukken) + 1, b["opname_sleutel"]))
     regels = ["klus", str(t["id"])]
     regels += [f"stuk {n} {objectopslag.link(s3, 'GET', k, 3600)}" for n, k in stukken.values()]
-    regels += [f"beeld {stukken[b['opname_id']][0]} {float(b['seconde']):.3f} {objectopslag.link(s3, 'PUT', b['sleutel'], 3600)}"
+    # Geluid (zoeken op wat er gezegd wordt): "geluid <n van het stuk> <uploadlink>", het hele stuk als mp3.
+    regels += [f"geluid {stukken[b['opname_id']][0]} {objectopslag.link(s3, 'PUT', b['sleutel'], 3600)}"
+               if b["sleutel"].endswith(".mp3") else
+               f"beeld {stukken[b['opname_id']][0]} {float(b['seconde']):.3f} {objectopslag.link(s3, 'PUT', b['sleutel'], 3600)}"
                for b in beelden]
     return "\n".join(regels) + "\n"
 
@@ -452,6 +480,8 @@ def ronde(model: tm.Taalmodel | None = None, haal=None, verwijderaar=None) -> in
                               " join sak.beeld_bron br on br.id = b.bron_id where b.zoek_id = %s and b.stand = 'gepland'"
                               " and t.stand = 'klaar' order by b.nr limit %s", (z["id"], per)).fetchall()
         con.execute("update sak.beeld_zoek set stand = 'kijkt' where id = %s", (z["id"],))
+    if z["soort"] == "gesproken":
+        return _luister(z, beelden, haal, s3, verwijderaar)
     plaatjes = [haal(b["sleutel"]) for b in beelden]
     wel = [(b, p) for b, p in zip(beelden, plaatjes) if p]
     mis = [b for b, p in zip(beelden, plaatjes) if not p]
@@ -503,6 +533,83 @@ def ronde(model: tm.Taalmodel | None = None, haal=None, verwijderaar=None) -> in
     if s3 is not None or verwijderaar is not None:
         _weg(s3, [w["sleutel"] for w in weg], verwijderaar)
     return len(beelden)
+
+
+# ------------------------------------------------------------------ zoeken op wat er gezegd wordt
+
+def _normaal(t: str) -> str:
+    t = unicodedata.normalize("NFKD", t.lower())
+    return " ".join("".join(c for c in t if not unicodedata.combining(c) and (c.isalnum() or c.isspace())).split())
+
+
+def _termen(vraag: str) -> list[str]:
+    """Woorden of zinnetjes, gescheiden door komma's of puntkomma's."""
+    return [n for n in (_normaal(x) for x in re.split(r"[,;\n]", vraag)) if len(n) >= 2][:12]
+
+
+def _stukje(tekst: str, term: str) -> str:
+    n = _normaal(tekst)
+    i = n.find(term)
+    if i < 0:
+        return ""
+    return ("…" if i > 60 else "") + n[max(0, i - 60):i + len(term) + 60].strip() + ("…" if i + len(term) + 60 < len(n) else "")
+
+
+def treffer_in(tekst: str, termen: list[str]) -> tuple[str, str] | None:
+    """(mate, waarom) of None. Letterlijk zoeken in de uitgeschreven tekst, zonder hoofdletters en accenten;
+    een mens luistert terug. Alles gevonden: sterk; een deel: mogelijk."""
+    n = f" {_normaal(tekst)} "
+    gevonden = [t for t in termen if f" {t} " in n or (len(t) >= 5 and t in n)]
+    if not gevonden:
+        return None
+    mate = "sterk" if len(gevonden) == len(termen) else "mogelijk"
+    return mate, ("Gezegd: " + " · ".join(_stukje(tekst, t) for t in gevonden))[:400]
+
+
+def _luister(z: dict, items: list[dict], haal, s3, verwijderaar) -> int:
+    """Per opname: uitgeschreven tekst uit de cache, of het geluid laten uitschrijven; dan zoeken."""
+    termen = _termen(z["vraag"])
+    kosten_nu, fout, klaar, mis = 0.0, "", [], []
+    for b in items:
+        with pool().connection() as con:
+            r = con.execute("select tekst from sak.beeld_transcript where opname_id = %s", (b["opname_id"],)).fetchone()
+            duur = con.execute("select duur_ms from sak.beeld_opname where id = %s", (b["opname_id"],)).fetchone()["duur_ms"]
+        if r is not None:
+            tekst = r["tekst"]
+        else:
+            geluid = haal(b["sleutel"])
+            if not geluid:          # geen geluid in dit stuk (microfoon niet gedeeld) of upload mislukt
+                mis.append(b)
+                continue
+            try:
+                tekst, door = spraak.schrijf_uit(geluid, "audio/mpeg", [], inleiding="Opname van een bodycam of telefoon bij een evenement.")
+            except Exception as e:
+                fout = f"De spraakherkenner: {e}"[:300]
+                break
+            kosten_nu += duur / 60000 * SPRAAK_PER_MIN
+            with pool().connection() as con:
+                con.execute("insert into sak.beeld_transcript (opname_id, tekst, door) values (%s, %s, %s)"
+                            " on conflict (opname_id) do nothing", (b["opname_id"], tekst, door))
+        klaar.append((b, tekst))
+    with pool().connection() as con:
+        if kosten_nu:
+            con.execute("update sak.beeld_zoek set kosten = kosten + %s where id = %s", (round(kosten_nu, 4), z["id"]))
+        if fout:
+            con.execute("update sak.beeld_zoek set stand = 'mislukt', klaar_op = now(), fout = %s where id = %s", (fout, z["id"]))
+        for b, tekst in klaar:
+            t = treffer_in(tekst, termen)
+            if t:
+                con.execute("insert into sak.beeld_treffer (id, zoek_id, nr, bron_id, opname_id, tijd, mate, waarom)"
+                            " values (%s, %s, %s, %s, %s, %s, %s, %s) on conflict (zoek_id, nr) do nothing",
+                            (uuid.uuid4(), z["id"], b["nr"], b["bron_id"], b["opname_id"], b["tijd"], t[0], t[1]))
+        nrs = [b["nr"] for b, _ in klaar]
+        con.execute("update sak.beeld_zoek_beeld set stand = 'weg' where zoek_id = %s and nr = any(%s)", (z["id"], nrs))
+        con.execute("update sak.beeld_zoek_beeld set stand = 'mislukt' where zoek_id = %s and nr = any(%s)",
+                    (z["id"], [b["nr"] for b in mis]))
+    # Het geluid zelf is na het uitschrijven niet meer nodig: altijd weg uit de opslag.
+    if s3 is not None or verwijderaar is not None:
+        _weg(s3, [b["sleutel"] for b in items], verwijderaar)
+    return len(items)
 
 
 async def lus(stop: asyncio.Event) -> None:

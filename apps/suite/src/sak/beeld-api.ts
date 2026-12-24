@@ -48,14 +48,14 @@ async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
 
 // Zoeken met AI in opgeslagen beeld (beeld_ai.py). Een treffer is goud tot een mens oordeelt.
 export type AiStand = { aan: boolean; ingesteld: boolean; waarom: string; model: string; maandKosten: number; maandLimiet: number; opslag: boolean };
-export type Treffer = { id: string; bronId: string; bron: string; tijd: string; opnameId: string; mate: 'sterk' | 'mogelijk'; waarom: string; oordeel: 'klopt' | 'klopt niet' | null; oordeelDoor: string | null };
+export type Treffer = { id: string; bronId: string; bron: string; tijd: string; opnameId: string; opnameBegin: string; mate: 'sterk' | 'mogelijk'; waarom: string; oordeel: 'klopt' | 'klopt niet' | null; oordeelDoor: string | null };
 export type Zoekopdracht = {
-  id: string; soort: 'zoek' | 'beschrijf'; vraag: string; reden: 'vermissing' | 'incident'; van: string; tot: string;
+  id: string; soort: 'zoek' | 'beschrijf' | 'gesproken'; vraag: string; reden: 'vermissing' | 'incident'; van: string; tot: string;
   stand: 'beelden' | 'kijkt' | 'klaar' | 'mislukt' | 'limiet' | 'gestopt'; fout: string; model: string; kosten: number; schatting: number;
   beelden: number; gedaan: number; gemaakt: string; door: string | null; beschrijving: { tijd: string; tekst: string }[] | null; twijfel: string;
   treffers: Treffer[];
 };
-export type ZoekVraag = { soort: 'zoek' | 'beschrijf'; vraag: string; reden: 'vermissing' | 'incident'; bronIds: string[]; van: string; tot: string };
+export type ZoekVraag = { soort: 'zoek' | 'beschrijf' | 'gesproken'; vraag: string; reden: 'vermissing' | 'incident'; bronIds: string[]; van: string; tot: string };
 export type Schatting = { beelden: number; schatting: number; model: string; max: number; maandOver: number };
 
 export type Gewist = { gewist: number; knipsels: number; overgeslagenMelding: number };

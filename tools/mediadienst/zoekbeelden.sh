@@ -32,10 +32,23 @@ while true; do
       fout=$((fout + 1))
     fi
   done < "$werk/beelden"
+  # Geluid (zoeken op wat er gezegd wordt): het hele stuk als kleine mp3, mono 16 kHz, zoals een
+  # spraakherkenner het wil. Een stuk zonder geluidsspoor (microfoon niet gedeeld) lukt niet: dat
+  # telt SAK als "geen geluid".
+  grep '^geluid ' "$werk/klus" > "$werk/geluid"
+  while read -r _ n url; do
+    i=$((i + 1))
+    if ffmpeg -nostdin -v error -y -i "$werk/$n.stuk" -map 0:a:0 -vn -ac 1 -ar 16000 -b:a 32k "$werk/g.mp3" &&
+       curl -fsS -m 60 -T "$werk/g.mp3" -H "Content-Type: audio/mpeg" "$url" >/dev/null; then
+      :
+    else
+      fout=$((fout + 1))
+    fi
+  done < "$werk/geluid"
   # Een enkel beeld dat niet lukte (bijvoorbeeld net na het einde van een stuk) telt SAK als
   # "niet bekeken"; lukte er niets, dan zegt de meldkamer dat de beeldserver faalde.
   if [ "$fout" -ge "$i" ] && [ "$i" -gt 0 ]; then
-    mislukt "$id" "geen enkel beeld kon worden uitgelezen"
+    mislukt "$id" "geen enkel beeld of geluid kon worden uitgelezen (geen geluidsspoor?)"
   else
     curl -fsS -m 15 -X POST "$SAK_ADRES/api/beeld/beeldklus/$id/klaar?dienst=$BEELD_SLEUTEL" >/dev/null
   fi

@@ -680,7 +680,7 @@ function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
 // iPhone hem op volledig scherm buiten de app). Spoelen met de gewone knoppen; zoomen tot 4x op
 // de plek waar je tikt; "Foto van dit moment" laat de beeldserver een foto maken op de tijd waar
 // je staat (knippen.sh), met datum en tijd erop. Drie standen: laden, speelt, stuk (regel 2).
-function Afspelen({ src, naam, bron, begin }: { src: string; naam: string; bron: string; begin: string }) {
+export function Afspelen({ src, naam, bron, begin }: { src: string; naam: string; bron: string; begin: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [stuk, setStuk] = useState(false);
   const [zoom, setZoom] = useState(1);

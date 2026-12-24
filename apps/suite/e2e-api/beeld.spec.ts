@@ -20,11 +20,19 @@ let mtx: ChildProcess | null = null, ff: ChildProcess | null = null, knipper: Ch
 // de rest niet. Het kijkt niet echt; de test gaat over de keten en het scherm, niet over het model.
 let nepAi: Server | null = null;
 const aiVragen: { beelden: number; plaatjes: number }[] = [];
+const spraakVragen: string[] = [];
 function startNepAi(): Promise<string> {
   nepAi = createServer((req, res) => {
     let lijf = '';
     req.on('data', d => { lijf += d; });
     req.on('end', () => {
+      // Nep-spraakherkenner (OpenAI-vorm): zoeken op wat er gezegd wordt.
+      if (req.url!.endsWith('/audio/transcriptions')) {
+        spraakVragen.push(lijf.includes('audio/mpeg') ? 'mp3' : 'anders');
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ text: 'Kan iemand komen? Ik heb hulp nodig bij het hek.' }));
+        return;
+      }
       const v = JSON.parse(lijf);
       const delen: { type: string; text?: string }[] = v.messages[1].content;
       const nrs = delen.filter(d => d.type === 'text' && d.text!.startsWith('Beeld ')).map(d => Number(d.text!.split(' ')[1]));
@@ -344,7 +352,8 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
 from sak_api.db import pool
 import sys
 with pool().connection() as c:
-    for naam, w in (("AI_AANBIEDER", "eigen"), ("AI_MODEL", "testmodel"), ("AI_EIGEN_ADRES", sys.argv[1])):
+    for naam, w in (("AI_AANBIEDER", "eigen"), ("AI_MODEL", "testmodel"), ("AI_EIGEN_ADRES", sys.argv[1]),
+                    ("SPRAAK_AANBIEDER", "eigen"), ("SPRAAK_ADRES", sys.argv[1])):
         n, g, v = versleutel(naam, w)
         c.execute("insert into sak.sleutel (naam, nonce, versleuteld, hoofdsleutel, laatste, lengte) values (%s, %s, %s, %s, '', %s)"
                   " on conflict (naam) do update set nonce = excluded.nonce, versleuteld = excluded.versleuteld, hoofdsleutel = excluded.hoofdsleutel",
@@ -379,10 +388,30 @@ with pool().connection() as c:
       await expect(opdracht.locator('[data-treffer="klopt"]')).toBeVisible();
       // Plaatjes zonder treffer zijn weg uit de opslag; alleen de treffer staat er nog.
       expect([...opslag.keys()].filter(k => k.includes('/ai/'))).toHaveLength(1);
+
+      // Zoeken op wat er gezegd wordt: alleen camera's waar geluid mag (de telefoon), de beeldserver haalt het
+      // geluid eruit als mp3, de herkenner schrijft uit, letterlijk zoeken, en terugluisteren in de app.
+      await paneel.getByLabel('Wat wil je').selectOption('gesproken');
+      await expect(paneel.getByRole('group', { name: "Camera's" }).getByLabel(naam)).toHaveCount(0);   // bodycam: geen geluid
+      await paneel.getByLabel('Welke woorden').fill('hulp, hek');
+      await paneel.getByRole('group', { name: "Camera's" }).getByLabel(tnaam).check();
+      await expect(paneel.locator('[data-ai-schatting]')).toContainText('opnames van een minuut');
+      await paneel.getByRole('button', { name: 'Zoek in wat er gezegd wordt' }).click();
+      const gezegd = paneel.locator('[data-zoekopdracht][data-soort="gesproken"]').filter({ hasText: 'Gezegd: hulp, hek' }).first();
+      await expect(gezegd).toHaveAttribute('data-zoekopdracht', 'klaar', { timeout: 60_000 });
+      const gt = gezegd.locator('[data-treffer="open"]').first();
+      await expect(gt).toContainText('hulp nodig bij het hek');
+      expect(spraakVragen.length).toBeGreaterThan(0);
+      expect(spraakVragen.every(x => x === 'mp3')).toBe(true);
+      await gt.getByRole('button', { name: 'Luister terug' }).click();
+      await expect.poll(() => gt.locator('video[data-afspelen]').evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+      await page.screenshot({ path: 'test-results/beeld-gezegd.png' });
+      // Het geluidsbestandje is na het uitschrijven weg.
+      expect([...opslag.keys()].filter(k => k.endsWith('.mp3'))).toHaveLength(0);
     } finally {
       await page.request.put(`/api/sak/beeld/${sr}/ai`, { data: { aan: false } });
       python(`from sak_api.db import pool
-with pool().connection() as c: c.execute("delete from sak.sleutel where naam in ('AI_AANBIEDER', 'AI_MODEL', 'AI_EIGEN_ADRES')")`);
+with pool().connection() as c: c.execute("delete from sak.sleutel where naam in ('AI_AANBIEDER', 'AI_MODEL', 'AI_EIGEN_ADRES', 'SPRAAK_AANBIEDER', 'SPRAAK_ADRES')")`);
     }
     // De telefoon deelde zijn microfoon en de bron mag geluid: daar staat het geluid wél in de opslag.
     const tbron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === tnaam);
