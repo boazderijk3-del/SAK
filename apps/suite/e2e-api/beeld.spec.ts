@@ -302,6 +302,16 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     await expect.poll(() => speler.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThan(0);
     expect(await speler.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
     await expect(rij.locator('[data-afspelen="stuk"]')).toHaveCount(0);
+    // Zoomen en een foto van het moment waar je staat.
+    await rij.getByRole('button', { name: 'Inzoomen' }).click();
+    await expect(rij.locator('[data-zoom="2"]')).toBeVisible();
+    await rij.locator('[data-zoom]').click({ position: { x: 20, y: 20 } });
+    expect(await speler.evaluate((v: HTMLVideoElement) => v.style.transformOrigin)).not.toBe('50% 50%');
+    await rij.getByRole('button', { name: 'Uitzoomen' }).click();
+    await expect(rij.locator('[data-zoom="1"]')).toBeVisible();
+    await rij.getByRole('button', { name: 'Foto van dit moment' }).click();
+    await expect(rij.locator('[data-foto-stand="ok"]')).toBeVisible();
+    await expect(rij.locator('[data-knippen] [data-knipsel="klaar"][data-soort="foto"]').first()).toBeVisible({ timeout: 30_000 });
     await klaar.getByRole('button', { name: 'Sluit' }).click();
     await expect(speler).toHaveCount(0);
     // De hele opname als één bestand, en een foto; de beeldserver maakt ze (knippen.sh).

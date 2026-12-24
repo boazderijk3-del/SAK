@@ -538,7 +538,7 @@ function Opnames({ b }: { b: Bron }) {
   </>);
   const gekozen = lijst.find(o => o.id === kijk && o.stand === 'klaar');
   return (<>
-    {gekozen && <Afspelen key={gekozen.id} src={beeld.bekijk(gekozen.id)} naam={`${b.naam}, ${datum(gekozen.begin)} ${tijd(gekozen.begin)}`} />}
+    {gekozen && <Afspelen key={gekozen.id} src={beeld.bekijk(gekozen.id)} bron={b.id} begin={gekozen.begin} naam={`${b.naam}, ${datum(gekozen.begin)} ${tijd(gekozen.begin)}`} />}
     <div data-opnames={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 260, overflowY: 'auto', fontSize: 12 }}>
       {lijst.map(o => (
         <div key={o.id} data-opname={o.stand} data-id={o.id} style={{ display: 'grid', gridTemplateColumns: beheerder ? 'auto 1fr auto auto auto auto' : 'auto 1fr auto auto auto', rowGap: 4, gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
@@ -670,22 +670,59 @@ function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
             {k.stand === 'klaar' && <a href={beeld.knipselDownload(k.id)} download style={{ ...knop(), textDecoration: 'none' }}>Download</a>}
             {kijk === k.id && (k.soort === 'foto'
               ? <img data-knipsel-foto src={beeld.knipselBekijk(k.id)} alt={`Foto van ${b.naam}, ${datum(k.van)} ${tijd(k.van)}`} style={{ flexBasis: '100%', maxWidth: '100%', background: '#000' }} />
-              : <Afspelen src={beeld.knipselBekijk(k.id)} naam={`${b.naam}, ${datum(k.van)} ${tijd(k.van)}–${tijd(k.tot)}`} />)}
+              : <Afspelen src={beeld.knipselBekijk(k.id)} bron={b.id} begin={k.van} naam={`${b.naam}, ${datum(k.van)} ${tijd(k.van)}–${tijd(k.tot)}`} />)}
           </div>))}
     </div>
   );
 }
 
 // Een opname of knipsel bekijken in de app, ook op de telefoon (playsInline: anders opent een
-// iPhone hem op volledig scherm buiten de app). Drie standen: laden, speelt, stuk (regel 2).
-function Afspelen({ src, naam }: { src: string; naam: string }) {
+// iPhone hem op volledig scherm buiten de app). Spoelen met de gewone knoppen; zoomen tot 4x op
+// de plek waar je tikt; "Foto van dit moment" laat de beeldserver een foto maken op de tijd waar
+// je staat (knippen.sh), met datum en tijd erop. Drie standen: laden, speelt, stuk (regel 2).
+function Afspelen({ src, naam, bron, begin }: { src: string; naam: string; bron: string; begin: string }) {
+  const video = useRef<HTMLVideoElement>(null);
   const [stuk, setStuk] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [punt, setPunt] = useState({ x: 50, y: 50 });
+  const [speelt, setSpeelt] = useState(false);
+  const [foto, setFoto] = useState<{ stand: 'bezig' | 'ok' | 'fout'; tekst: string } | null>(null);
+  const richt = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (zoom === 1) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setPunt({ x: Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)), y: Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)) });
+  };
+  async function maakFoto() {
+    const v = video.current;
+    if (!v) return;
+    // Aan het eind van een stuk staat currentTime op de duur: daar is geen beeld meer (ffmpeg -ss
+    // erachter geeft niets). Dan het laatste halve seconde ervoor.
+    const t = Number.isFinite(v.duration) ? Math.min(v.currentTime, Math.max(0, v.duration - 0.5)) : v.currentTime;
+    const moment = new Date(Date.parse(begin) + t * 1000);
+    setFoto({ stand: 'bezig', tekst: `Foto van ${tijd(moment.toISOString())} wordt gemaakt…` });
+    try {
+      await beeld.knippen(bron, { soort: 'foto', van: moment.toISOString() });
+      setFoto({ stand: 'ok', tekst: `Foto van ${tijd(moment.toISOString())} gevraagd: hij staat zo onder Knipsels, met datum en tijd erop.` });
+    } catch (e) { setFoto({ stand: 'fout', tekst: `Foto maken lukt niet: ${(e as ApiFout).message}` }); }
+  }
+  if (stuk) return <div role="alert" data-afspelen="stuk" style={{ gridColumn: '1 / -1', flexBasis: '100%', color: ROOD, fontSize: 12 }}>Dit beeld speelt niet af: de opslag gaf het niet (meer), of deze browser kan het niet. Probeer Download.</div>;
   return (
-    <div style={{ gridColumn: '1 / -1', flexBasis: '100%' }}>
-      {stuk
-        ? <div role="alert" data-afspelen="stuk" style={{ color: ROOD, fontSize: 12 }}>Dit beeld speelt niet af: de opslag gaf het niet (meer), of deze browser kan het niet. Probeer Download.</div>
-        : <video data-afspelen src={src} controls playsInline autoPlay muted preload="metadata" onError={() => setStuk(true)}
-            aria-label={`Opname van ${naam}`} style={{ width: '100%', maxHeight: 360, background: '#000', display: 'block' }} />}
+    <div data-speler style={{ gridColumn: '1 / -1', flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div data-zoom={zoom} onPointerDown={richt} style={{ overflow: 'hidden', background: '#000', touchAction: zoom > 1 ? 'none' : 'auto', cursor: zoom > 1 ? 'crosshair' : 'default' }}>
+        <video ref={video} data-afspelen src={src} controls={zoom === 1} playsInline autoPlay muted preload="metadata"
+          onError={() => setStuk(true)} onPlay={() => setSpeelt(true)} onPause={() => setSpeelt(false)}
+          aria-label={`Opname van ${naam}`}
+          style={{ width: '100%', maxHeight: 360, display: 'block', transform: `scale(${zoom})`, transformOrigin: `${punt.x}% ${punt.y}%`, transition: 'transform .15s' }} />
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        {zoom > 1 && <button onClick={() => (speelt ? video.current?.pause() : video.current?.play())} style={knop()}>{speelt ? 'Pauze' : 'Afspelen'}</button>}
+        <button aria-label="Inzoomen" disabled={zoom >= 4} onClick={() => setZoom(z => Math.min(4, z * 2))} style={knop()}>{ms('zoom_in', 16)}</button>
+        <button aria-label="Uitzoomen" disabled={zoom <= 1} onClick={() => { setZoom(z => Math.max(1, z / 2)); if (zoom <= 2) setPunt({ x: 50, y: 50 }); }} style={knop()}>{ms('zoom_out', 16)}</button>
+        <span style={{ color: GRIJS, fontSize: 12 }}>{zoom > 1 ? `${zoom}x · tik in het beeld om te kiezen waar` : 'Zoom tot 4x'}</span>
+        <div style={{ flex: 1 }} />
+        <button data-foto-moment onClick={maakFoto} disabled={foto?.stand === 'bezig'} style={knop(true)}>Foto van dit moment</button>
+      </div>
+      {foto && <div role="status" data-foto-stand={foto.stand} style={{ fontSize: 12, color: foto.stand === 'fout' ? ROOD : GRIJS }}>{foto.tekst}</div>}
     </div>
   );
 }
