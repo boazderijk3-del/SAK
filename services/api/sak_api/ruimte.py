@@ -205,6 +205,13 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("GET", "/api/sak/porto/uitzendingen/{uid}/audio"): "uitzending:uid",
     ("PUT", "/api/sak/porto/uitzendingen/{uid}/tekst"): "uitzending:uid",
     ("POST", "/api/sak/porto/uitzendingen/{uid}/opnieuw"): "uitzending:uid",
+    # beeld.py: camerabeeld en bodycams; alleen beheerder en centralist (het endpoint weigert de rest)
+    ("GET", "/api/sak/beeld/{pid}"): "project:pid",
+    ("PUT", "/api/sak/beeld/{pid}/aan"): "project:pid",
+    ("POST", "/api/sak/beeld/{pid}/bronnen"): "project:pid",
+    ("PUT", "/api/sak/beeld/bronnen/{bid}"): "beeldbron:bid",
+    ("POST", "/api/sak/beeld/bronnen/{bid}/intrekken"): "beeldbron:bid",
+    ("POST", "/api/sak/beeld/bronnen/{bid}/kijken"): "beeldbron:bid",
     # standaardtaken.py
     ("GET", "/api/sak/standaardtaken"): "q",
     ("POST", "/api/sak/standaardtaken"): "body",
@@ -273,6 +280,7 @@ _ZOEK = {
     "standaardtaak": _VIA_PROJECT.format(t="sak.standaardtaak"),
     "kastje": _VIA_PROJECT.format(t="sak.porto_kastje"),
     "uitzending": _VIA_PROJECT.format(t="sak.porto_uitzending"),
+    "beeldbron": _VIA_PROJECT.format(t="sak.beeld_bron"),
     "persoon": _VIA_OPDRACHTGEVER.format(t="sak.persoon"),
     "sanctie": _VIA_OPDRACHTGEVER.format(t="sak.sanctie"),
 }

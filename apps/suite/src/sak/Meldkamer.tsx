@@ -23,6 +23,7 @@ import { uuid7 } from './uuid7';
 import { useGeluid } from './geluid';
 import { BerichtKaartjes, useNieuweBerichten } from './NieuweBerichten';
 import { AiVoorstellenStrook, MeldingAiKaart } from './AiVoorstellen';
+import { BeeldStrook } from './BeeldStrook';
 import { SakSchild } from '../onderdelen/SakSchild';
 
 export const MEDISCH = '#5cc8ff';
@@ -474,6 +475,12 @@ export function Meldkamer() {
             </Link>
           )}
           {projectId && (
+            <Link to={`/sak/beeld?project=${projectId}`} data-link-beeld
+              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+              <Icoon n="videocam" s={19} /><span>Beeld</span>
+            </Link>
+          )}
+          {projectId && (
             <Link to={`/sak/onveilig?project=${projectId}`} data-link-onveilig
               style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
               <Icoon n="warning" s={19} /><span>Onveilige situaties</span>
@@ -524,6 +531,7 @@ export function Meldkamer() {
               <Icoon n="event_repeat" s={16} />Standaard
             </button>
           </div>
+          {isProject && projectId && <BeeldStrook project={projectId} />}
           {isProject && projectId && (
             <AiVoorstellenStrook project={projectId} ververs={verversDetail} kies={id => zet('m', id)}
               openGesprek={id => openGesprek({ id, projectId, meldingId: null } as Gesprek)} />

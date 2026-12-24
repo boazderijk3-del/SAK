@@ -1,0 +1,11 @@
+# https voor kijken en zenden vanuit de browser (WHEP/WHIP) en de API voor SAK.
+# Caddy haalt zelf een certificaat (Let's Encrypt) zodra de DNS naar deze server wijst.
+{$BEELD_DOMEIN} {
+	# De API van MediaMTX: alleen /v3, en MediaMTX vraagt ook hier SAK om toestemming.
+	handle /v3/* {
+		reverse_proxy 127.0.0.1:9997
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8889
+	}
+}

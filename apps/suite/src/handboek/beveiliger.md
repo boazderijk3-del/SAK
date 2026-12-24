@@ -87,6 +87,10 @@ Sta je bij een ingang, dan heb je het tabblad **Deur**:
 - **De teller:** tik in en uit. Staan er twee mensen aan één deur, dan telt de een "Alleen in" en de ander "Alleen uit".
 - **De lijst:** zoek op naam of iemand een sanctie heeft (niet binnen, boete open, royement). Je ziet alleen dát iemand een sanctie heeft, niet waarom. Geen treffer betekent: geen ontzegging bekend. Elke zoekopdracht wordt vastgelegd. Twijfel je, bel de meldkamer.
 
+## Bodycam
+
+Draag je een bodycam die aan SAK hangt, dan staat hij bij Mijn spullen of heeft de meldkamer hem op jouw naam gezet. Druk op opnemen: de meldkamer ziet binnen een paar seconden mee, en weet wie je bent en waar je staat. Er gaat geen geluid mee. Zeg tegen wie je filmt dat er gefilmd wordt. Heeft het team geen bodycams, dan kan de meldkamer je een link sturen om je telefoon als camera te gebruiken; houd dan het scherm open, want op slot stopt de camera. Valt het beeld weg, gebruik dan de portofoon.
+
 ## Einde shift
 
 Tik op **Einde shift** en dan **Ja, einde shift**. De app laat zien wat je nog moet inleveren. Heb je nog een open taak, dan kun je niet stoppen: rond hem af of vraag de meldkamer om hem over te nemen. Na het einde krijg je geen taken en berichten meer.
