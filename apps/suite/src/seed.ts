@@ -13,7 +13,8 @@ export const OPDRACHTGEVERS: Opdrachtgever[] = [
 
 export const SAK_TEGELS = [
   { naam: 'Meldkamer', onder: 'Meldingen, incidenten, register', pad: '/sak/meldkamer' },
-  { naam: 'Kaart', onder: 'Teams, taken, dispatch', pad: '/sak/kaart' },
+  // Was 'Kaart' (/sak/kaart): die route bestaat niet, de tegel stuurde terug naar "/".
+  { naam: 'Dashboard', onder: 'Tellers en bezetting', pad: '/sak/dashboard' },
   { naam: 'Beheer', onder: 'Rollen, inventaris, plattegronden', pad: '/sak/beheer' },
   { naam: 'Mobiel', onder: 'App voor beveiligers', pad: '/sak/mobiel' },
 ];

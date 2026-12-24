@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
 import { SakSchild } from './SakSchild';
+import { suiteZichtbaar } from '../suite';
 
 export function Kop() {
   const { gebruiker, uitloggen } = useSessie();
@@ -27,14 +28,23 @@ export function Kop() {
 
   return (
     <header className="kop">
-      <div className="kop-links">
-        <div className="merktekens" aria-hidden="true">
-          <span className="merk-phylax" />
-          <SakSchild h={16} />
-          <span className="merk-ophanim" />
+      {/* Eén merk tot er echt een tweede programma is (suite.ts, beslissingen.md #39). */}
+      {suiteZichtbaar(gebruiker) ? (
+        <div className="kop-links">
+          <div className="merktekens" aria-hidden="true">
+            <span className="merk-phylax" />
+            <SakSchild h={16} />
+            <span className="merk-ophanim" />
+          </div>
+          <div className="woordmerk">Phylax · SAK · Ophanim</div>
         </div>
-        <div className="woordmerk">Phylax · SAK · Ophanim</div>
-      </div>
+      ) : (
+        <a className="kop-links kop-sak" href="/" title="Naar de start">
+          <SakSchild h={22} />
+          <b>SAK</b>
+          <span>Security Assistance Kit</span>
+        </a>
+      )}
 
       {gebruiker && (
         <div className="gebruiker" ref={vak}>

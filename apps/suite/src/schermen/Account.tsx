@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSessie, type ApparaatSessie } from '../sessie/sessie';
 import { ACCOUNT_RIJEN } from '../seed';
+import { suiteZichtbaar } from '../suite';
 
 export function Account() {
   const { gebruiker, sessies, sessieAfmelden } = useSessie();
@@ -22,7 +23,7 @@ export function Account() {
 
   return (
     <main className="account">
-      <button className="terug" onClick={() => navigeer('/')}>← Programma's</button>
+      <button className="terug" onClick={() => navigeer('/')}>{suiteZichtbaar(gebruiker) ? "← Programma's" : '← Start'}</button>
       <h1>Account en beveiliging</h1>
 
       <div className="rijen">
