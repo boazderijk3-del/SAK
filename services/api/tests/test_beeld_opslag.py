@@ -75,8 +75,10 @@ def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
     r = _rij(oid)
     assert r["stand"] == "upload" and r["duur_ms"] == 60040
     assert r["begin_op"] == datetime(2026, 12, 24, 2, 10, tzinfo=timezone.utc)
+    # De begintijd volgens de beeldserver gaat terug, voor creation_time in de mp4 (opslaan.sh).
+    assert regels[4] == "2026-12-24T02:10:00.000000Z"
     assert r["bewaren_tot"] == r["begin_op"] + timedelta(days=90)
-    # Nog niet klaar: niet te downloaden.
+    # Nog niet klaar: niet te downloaden. (In de naam: Nederlandse tijd.)
     assert beheer["c"].get(f"/api/sak/beeld/opnames/{oid}/download", follow_redirects=False).status_code == 404
     assert TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}").status_code == 200
     lijst = beheer["c"].get(f"/api/sak/beeld/bronnen/{br['id']}/opnames").json()
@@ -85,7 +87,7 @@ def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
     assert d.status_code == 302
     q = parse_qs(urlsplit(d.headers["location"]).query)
     assert q["X-Amz-Expires"] == ["300"]
-    assert q["response-content-disposition"] == ['attachment; filename="Telefoon-Jan_20261224-021000Z.mp4"']
+    assert q["response-content-disposition"] == ['attachment; filename="Telefoon-Jan_2026-12-24_03-10-00.mp4"']
     from sak_api.db import pool
     with pool().connection() as con:
         n = con.execute("select count(*) as n from audit.log where actie = 'beeld.gedownload'"

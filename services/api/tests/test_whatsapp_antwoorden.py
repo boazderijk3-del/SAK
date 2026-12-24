@@ -164,7 +164,7 @@ def test_nieuwe_sjablonen_worden_bij_meta_aangevraagd(wa, monkeypatch):
         return {"id": "1", "status": "PENDING"}
     monkeypatch.setattr(whatsapp_taken, "_graph", nep)
     st = wa["bh"].post("/api/sak/whatsapp/sjablonen/aanvragen").json()
-    assert [d["name"] for d in gevraagd] == ["sak_gesprek", "sak_inzet", "sak_dienst", "sak_info", "sak_status"]
+    assert [d["name"] for d in gevraagd] == ["sak_gesprek", "sak_inzet", "sak_dienst", "sak_info", "sak_camera", "sak_status"]
     for d in gevraagd:
         body = d["components"][0]["text"]
         assert d["category"] == "UTILITY" and not body.startswith("{{") and not body.endswith("}}") and "112" not in body

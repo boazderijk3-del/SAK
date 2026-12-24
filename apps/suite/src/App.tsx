@@ -20,7 +20,7 @@ import { IncidentRapport } from './sak/IncidentRapport';
 import { Gevonden } from './sak/Gevonden';
 import { Portoverkeer } from './sak/Portoverkeer';
 import { Beeld } from './sak/Beeld';
-import { BeeldZenden } from './sak/BeeldZenden';
+import { BeeldZenden, CameraLink, CameraQr } from './sak/BeeldZenden';
 import { Sancties } from './sak/Sancties';
 import { Opdrachten } from './sak/Opdrachten';
 import { Klant } from './sak/Klant';
@@ -110,6 +110,10 @@ export function App() {
       <Route path="/" element={<Begin />} />
       {/* Telefoon als camera: de zendsleutel in de link is de toestemming (beeld.py). */}
       <Route path="/sak/beeld/zenden" element={<BeeldZenden />} />
+      {/* Cameralink via WhatsApp: per persoon, tijdelijk (beeld.py, uitnodigen). */}
+      <Route path="/sak/beeld/c/:sleutel" element={<CameraLink />} />
+      {/* QR-code van een evenement: naam invullen en zenden (beeld.py, qr_openen). */}
+      <Route path="/sak/beeld/q/:code" element={<CameraQr />} />
       {/* Openbaar: hier maakt iemand juist zijn account aan. */}
       {/* Artikelen van de voorpagina: openbaar, ook zonder sessie. */}
       <Route path="/artikelen/:slug" element={<ArtikelPagina />} />

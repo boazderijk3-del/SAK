@@ -8,8 +8,8 @@
 import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, ApiFout, geleden, type Opdrachtgever, type Personeelslid } from './api';
-import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type Bron, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
+import { api, ApiFout, geleden, gesprekApi, type Opdrachtgever, type Personeelslid, type WhatsappContact } from './api';
+import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type BeeldQr, type Bron, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
 import { kijk } from './whep';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
@@ -153,6 +153,9 @@ export function Beeld() {
 
           {stand && <OpslagPaneel key={stand.project.id} o={stand.opslag} bezig={bezig}
             zet={x => doe(() => beeld.zetOpslag(stand.project.id, x), setStand)} />}
+
+          {stand && pid && <CameraVragen key={pid} pid={pid} kan={kanKijken} klaar={laad} />}
+          {stand && pid && <CameraQrPaneel key={`qr-${pid}`} pid={pid} kan={kanKijken} klaar={laad} />}
 
           <section aria-label="Bronnen" style={paneel}>
             <div style={KOP}>Camera's en bodycams</div>
@@ -373,6 +376,11 @@ function BronRij({ b, personeel, bezig, metOpnames, opslaan, intrekken }: {
       ) : (
         <div style={{ color: GRIJS }}>
           {[SOORTNAAM[b.soort], wie(b), b.positie, b.geluid ? 'geluid toegestaan' : 'alleen beeld'].filter(Boolean).join(' · ')}
+          {b.viaQr && <span data-via-qr style={{ color: GOUD }}> · via QR-code, naam niet gecontroleerd</span>}
+          {b.geldigTot && !b.viaQr && <span data-link-geldig={new Date(b.geldigTot) > new Date() ? 'ja' : 'verlopen'}
+            style={{ color: new Date(b.geldigTot) > new Date() ? GOUD : GRIJS }}>
+            {` · cameralink via WhatsApp${b.uitgenodigd ? ` (${b.uitgenodigd})` : ''} ${new Date(b.geldigTot) > new Date() ? `werkt tot ${tijd(b.geldigTot)}` : 'verlopen'}`}
+          </span>}
           {b.live ? ` · live sinds ${b.liveSinds ? tijd(b.liveSinds) : '…'}` : b.gestopt ? ` · gestopt ${tijd(b.gestopt)}` : ' · nog nooit live'}
         </div>
       )}
@@ -463,5 +471,139 @@ function GeluidKeuze({ aan, zet, soort }: { aan: boolean; zet: (x: boolean) => v
         </span>
       </span>
     </label>
+  );
+}
+
+// Cameralink via WhatsApp (Boaz 24-12-2026: "de camera link direct uit de meldkamer kan
+// verzenden naar degene die ik nodig heb"). Per persoon een eigen link die na de gekozen
+// tijd dood is; Intrekken bij de bron maakt hem meteen dood, ook als hij al zendt.
+const DUREN = [[30, '30 minuten'], [60, '1 uur'], [120, '2 uur'], [240, '4 uur'], [480, '8 uur']] as const;
+
+function CameraVragen({ pid, kan, klaar }: { pid: string; kan: boolean; klaar: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [contacten, setContacten] = useState<WhatsappContact[] | null>(null);
+  const [lijstFout, setLijstFout] = useState<string | null>(null);
+  const [wie, setWie] = useState('');                 // contact-id, of 'nummer'
+  const [tel, setTel] = useState(''), [naam, setNaam] = useState('');
+  const [minuten, setMinuten] = useState(120), [geluid, setGeluid] = useState(true);
+  const [bezig, setBezig] = useState(false);
+  const [uit, setUit] = useState<{ ok: boolean; tekst: string } | null>(null);
+  const id = useRef(crypto.randomUUID());
+  useEffect(() => {
+    if (!open || contacten) return;
+    gesprekApi.contacten(pid).then(x => setContacten(x.contacten.filter(c => !c.afgemeld && c.telefoon)))
+      .catch((e: ApiFout) => setLijstFout(e.message));
+  }, [open, pid, contacten]);
+  async function stuur() {
+    setBezig(true); setUit(null);
+    try {
+      const x = await beeld.uitnodigen(pid, { id: id.current, minuten, geluid,
+        ...(wie === 'nummer' ? { telefoon: tel, naam } : { contact: wie }) });
+      id.current = crypto.randomUUID();
+      setUit({ ok: true, tekst: `Cameralink gestuurd naar ${x.bron.naam.replace(/^Telefoon /, '')}. Hij werkt tot ${x.bron.geldigTot ? tijd(x.bron.geldigTot) : '…'}; de tegel verschijnt zodra die persoon start. Of WhatsApp hem afleverde, zie je in Gesprekken.` });
+      klaar();
+    } catch (e) { setUit({ ok: false, tekst: (e as ApiFout).message }); } finally { setBezig(false); }
+  }
+  const compleet = wie === 'nummer' ? tel.replace(/\D/g, '').length >= 9 && naam.trim() !== '' : wie !== '';
+  return (
+    <section aria-label="Camera vragen via WhatsApp" style={paneel}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ ...KOP, flex: 1 }}>Camera vragen via WhatsApp</div>
+        <button aria-expanded={open} onClick={() => setOpen(x => !x)} style={knop(!open)}>{open ? 'Sluiten' : 'Link sturen…'}</button>
+      </div>
+      {open && (!kan
+        ? <div data-camera-vragen="kan niet" style={{ fontSize: 13, color: GOUD }}>Kan nu niet: zet camerabeeld aan, zet het evenement op Actief en controleer of de mediadienst verbonden is.</div>
+        : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontSize: 12, color: GRIJS }}>Die persoon krijgt een eigen link die alleen tot de gekozen tijd werkt. Doorgestuurd zendt hij nog steeds als deze ene bron; trek hem in als het niet klopt.</div>
+          {lijstFout && <div role="alert" style={{ fontSize: 12, color: ROOD }}>Contacten laden mislukt: {lijstFout}. Typ het nummer zelf.</div>}
+          <select aria-label="Naar wie" value={wie} onChange={e => setWie(e.target.value)} style={invoer}>
+            <option value="">{contacten === null && !lijstFout ? 'Contacten laden…' : 'Kies een contact'}</option>
+            {contacten?.map(c => <option key={c.id} value={c.id}>{c.naam} · {c.groepNaam}</option>)}
+            <option value="nummer">Ander nummer…</option>
+          </select>
+          {contacten?.length === 0 && <div style={{ fontSize: 12, color: GRIJS }}>Nog geen WhatsApp-contacten bij dit evenement: kies Ander nummer.</div>}
+          {wie === 'nummer' && <>
+            <input aria-label="Naam ontvanger" value={naam} onChange={e => setNaam(e.target.value)} placeholder="Naam (staat op de tegel)" style={invoer} />
+            <input aria-label="WhatsApp-nummer" inputMode="tel" value={tel} onChange={e => setTel(e.target.value)} placeholder="06 12345678" style={invoer} />
+          </>}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select aria-label="Werkt" value={minuten} onChange={e => setMinuten(Number(e.target.value))} style={{ ...invoer, width: 'auto' }}>
+              {DUREN.map(([m, t]) => <option key={m} value={m}>Werkt {t}</option>)}
+            </select>
+            <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input type="checkbox" checked={geluid} onChange={e => setGeluid(e.target.checked)} /> Geluid toestaan (die persoon kiest het zelf bij elke start)
+            </label>
+          </div>
+          <button disabled={bezig || !compleet} onClick={stuur} style={knop(true)}>{bezig ? 'Versturen…' : 'Stuur cameralink'}</button>
+          {uit && <div role={uit.ok ? 'status' : 'alert'} data-camera-vragen={uit.ok ? 'verstuurd' : 'fout'} style={{ fontSize: 13, color: uit.ok ? GROEN : ROOD }}>{uit.tekst}</div>}
+        </div>)}
+    </section>
+  );
+}
+
+// QR-code voor een evenement (Boaz 24-12-2026): wie scant, vult een naam in en zendt meteen.
+// De code staat alleen hier in beeld (SAK bewaart de hash); kwijt = nieuwe maken en de oude intrekken.
+function CameraQrPaneel({ pid, kan, klaar }: { pid: string; kan: boolean; klaar: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [lijst, setLijst] = useState<BeeldQr[] | null>(null);
+  const [lijstFout, setLijstFout] = useState<string | null>(null);
+  const [naam, setNaam] = useState(''), [uren, setUren] = useState(8), [max, setMax] = useState(5);
+  const [nieuw, setNieuw] = useState<(BeeldQr & { link: string; svg: string }) | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const laadLijst = useCallback(() => beeld.qrLijst(pid).then(x => { setLijst(x.qr); setLijstFout(null); })
+    .catch((e: ApiFout) => setLijstFout(e.message)), [pid]);
+  useEffect(() => { if (open) laadLijst(); }, [open, laadLijst]);
+  async function doe(f: () => Promise<unknown>) {
+    setBezig(true); setFout(null);
+    try { await f(); } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); laadLijst(); klaar(); }
+  }
+  const plaatje = nieuw ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nieuw.svg)}` : '';
+  const geldig = lijst?.filter(q => q.geldig) ?? [];
+  return (
+    <section aria-label="QR-code voor dit evenement" style={paneel}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ ...KOP, flex: 1 }}>QR-code: scannen en zenden</div>
+        <button aria-expanded={open} onClick={() => setOpen(x => !x)} style={knop(!open)}>{open ? 'Sluiten' : 'QR-code…'}</button>
+      </div>
+      {open && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ fontSize: 12, color: GRIJS }}>Eén code voor meerdere mensen, zonder account. Wie scant, typt een naam en zendt meteen; die naam controleert niemand. De code verloopt, je kunt hem intrekken, en er zenden er nooit meer tegelijk dan je kiest.</div>
+        {nieuw ? (
+          <div data-qr-nieuw style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+            <img src={plaatje} alt={`QR-code ${nieuw.naam}`} width={220} height={220} style={{ background: '#fff', padding: 6 }} />
+            <div style={{ fontSize: 13 }}>QR-code <b>{nieuw.naam}</b> · werkt tot {tijd(nieuw.tot)} · hooguit {nieuw.maxZenders} tegelijk</div>
+            <div style={{ fontSize: 12, color: GOUD }}>Je ziet deze code maar één keer. Download hem of laat hem nu scannen.</div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <a href={plaatje} download={`SAK-camera-${nieuw.naam}.svg`} style={{ ...knop(true), textDecoration: 'none' }}>Download</a>
+              <button onClick={() => navigator.clipboard?.writeText(nieuw.link).catch(() => {})} style={knop()}>Kopieer link</button>
+              {'share' in navigator && <button onClick={() => navigator.share({ title: `SAK · camera ${nieuw.naam}`, url: nieuw.link }).catch(() => {})} style={knop()}>Delen…</button>}
+              <button onClick={() => setNieuw(null)} style={knop()}>Klaar</button>
+            </div>
+          </div>
+        ) : !kan
+          ? <div style={{ fontSize: 13, color: GOUD }}>Kan nu niet: zet camerabeeld aan, zet het evenement op Actief en controleer of de mediadienst verbonden is.</div>
+          : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <input aria-label="Naam QR-code" value={naam} onChange={e => setNaam(e.target.value)} maxLength={40} placeholder="Waar hij hangt of voor wie, bijv. Ingang of Buurtteam" style={invoer} />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <select aria-label="Werkt (uren)" value={uren} onChange={e => setUren(Number(e.target.value))} style={{ ...invoer, width: 'auto' }}>
+                {[1, 2, 4, 8, 12, 24].map(u => <option key={u} value={u}>Werkt {u} uur</option>)}
+              </select>
+              <select aria-label="Tegelijk" value={max} onChange={e => setMax(Number(e.target.value))} style={{ ...invoer, width: 'auto' }}>
+                {[1, 2, 3, 5, 10, 20].map(n => <option key={n} value={n}>Hooguit {n} tegelijk</option>)}
+              </select>
+            </div>
+            <button disabled={bezig || !naam.trim()} onClick={() => doe(async () => { setNieuw(await beeld.qrMaken(pid, { naam, uren, maxZenders: max })); setNaam(''); })} style={knop(true)}>Maak QR-code</button>
+          </div>}
+        {fout && <div role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</div>}
+        {lijstFout ? <div role="alert" style={{ fontSize: 12, color: ROOD }}>QR-codes laden mislukt: {lijstFout}</div>
+          : lijst && (geldig.length === 0
+            ? <div data-qr-lijst="leeg" style={{ fontSize: 12, color: GRIJS }}>Geen geldige QR-code: niemand kan nu via een QR-code zenden.</div>
+            : geldig.map(q => (
+              <div key={q.id} data-qr={q.naam} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, borderTop: '1px solid #232a31', paddingTop: 6 }}>
+                <span style={{ flex: 1 }}><b>{q.naam}</b> · tot {tijd(q.tot)} · {q.live} live · {q.zenders} ooit gestart · max {q.maxZenders}</span>
+                <button disabled={bezig} onClick={() => doe(() => beeld.qrIntrekken(q.id))} style={knop(true, ROOD)}>Intrekken</button>
+              </div>)))}
+      </div>}
+    </section>
   );
 }

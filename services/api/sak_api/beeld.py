@@ -53,6 +53,7 @@ from .meldkamer import sak_gebruiker
 router = APIRouter()
 
 KIJK_GELDIG = timedelta(minutes=5)
+_NL = __import__("zoneinfo").ZoneInfo("Europe/Amsterdam")
 CONTROLE = 10.0                  # s tussen twee keer de mediadienst vragen wat er live is
 OUD = timedelta(seconds=35)      # zo lang geen geslaagde controle: de mediadienst is kwijt
 SOORTEN = ("vast", "bodycam", "drone", "telefoon")
@@ -125,6 +126,8 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
             " left join sak.beeld_project bp on bp.project_id = b.project_id where b.pad = %s", (body.path,)).fetchone()
         if b is None or not b["actief"] or not b["aan"] or b["status"] != "Actief":
             raise HTTPException(401, {"fout": "Nee."})
+        if body.action == "publish" and b["geldig_tot"] is not None and b["geldig_tot"] <= datetime.now(timezone.utc):
+            raise HTTPException(401, {"fout": "Nee."})      # een cameralink die verlopen is
         if body.action == "publish":
             if not hmac.compare_digest(_hash(sleutel), b["sleutel_hash"]):
                 raise HTTPException(401, {"fout": "Nee."})
@@ -173,8 +176,30 @@ def _vraag_live(c: dict) -> set[str]:
     return {p["name"] for p in d.get("items", []) if p.get("ready")}
 
 
-def ronde(vrager=None) -> dict:
-    """Zet `live` gelijk aan wat de mediadienst zegt. `vrager` is voor de tests."""
+# Soort zender (zoals MediaMTX hem noemt) -> het stuk van de API om hem eraf te halen.
+_SCHOP = {"webRTCSession": "webrtcsessions", "rtspSession": "rtspsessions", "rtspsSession": "rtspssessions",
+          "rtmpConn": "rtmpconns", "rtmpsConn": "rtmpsconns", "srtConn": "srtconns"}
+
+
+def _api(c: dict, pad: str, methode: str = "GET") -> dict:
+    req = urllib.request.Request(f"{c['api']}{pad}", method=methode, data=b"" if methode == "POST" else None)
+    req.add_header("Authorization", "Basic " + base64.b64encode(f"sak:{c['sleutel']}".encode()).decode())
+    with urllib.request.urlopen(req, timeout=4) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def _schop_eraf(c: dict, pad: str) -> None:
+    """Haalt de zender van dit pad af. MediaMTX vraagt alleen bij het verbinden of het mag;
+    een ingetrokken of verlopen link moet ook een lopende uitzending stoppen."""
+    bron = (_api(c, f"/v3/paths/get/{pad}").get("source") or {})
+    soort = _SCHOP.get(bron.get("type", ""))
+    if soort and bron.get("id"):
+        _api(c, f"/v3/{soort}/kick/{bron['id']}", "POST")
+
+
+def ronde(vrager=None, schopper=None) -> dict:
+    """Zet `live` gelijk aan wat de mediadienst zegt, en haalt zenders eraf die niet
+    (meer) mogen: bron ingetrokken of cameralink verlopen. `vrager`/`schopper` zijn voor de tests."""
     c = instelling()
     if c is None and vrager is None:
         return {"ingesteld": False}
@@ -194,7 +219,15 @@ def ronde(vrager=None) -> dict:
             _zet_live(con, pad, True)
         for pad in nu_live - live:
             _zet_live(con, pad, False)
-    return {"bereikbaar": True, "live": sorted(live)}
+        weg = {r["pad"] for r in con.execute(
+            "select pad from sak.beeld_bron where pad = any(%s) and (not actief or geldig_tot <= now())",
+            (list(live),)).fetchall()}
+    for pad in sorted(weg):
+        try:
+            (schopper or _schop_eraf)(c, pad)
+        except Exception as e:      # volgende ronde opnieuw
+            print("Zender eraf halen mislukt:", pad, repr(e), flush=True)
+    return {"bereikbaar": True, "live": sorted(live), "eraf": sorted(weg)}
 
 
 async def lus(stop: asyncio.Event) -> None:
@@ -240,7 +273,10 @@ def _bron(r: dict) -> dict:
             "dragerId": str(r["drager_id"]) if r["drager_id"] else None, "drager": r.get("drager"),
             "roepnaam": r.get("roepnaam"), "actief": r["actief"], "live": r["live"], "liveSinds": t(r["live_sinds"]),
             "gestopt": t(r["gestopt_op"]), "geluid": r["geluid"], "gezien": r["gezien_op"] is not None, "gezienDoor": r.get("kijker"),
-            "gezienOp": t(r["gezien_op"])}
+            "gezienOp": t(r["gezien_op"]), "geldigTot": t(r.get("geldig_tot")),
+            "uitgenodigd": ("…" + r["uitgenodigd"][-4:]) if r.get("uitgenodigd") else None,
+            # Via de QR-code: de naam vulde die persoon zelf in, niemand heeft hem gecontroleerd.
+            "viaQr": str(r["qr_id"]) if r.get("qr_id") else None}
 
 
 _BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker from sak.beeld_bron b"
@@ -479,8 +515,11 @@ def nieuw_stuk(body: Stuk, dienst: str | None = None):
                     (oid, b["id"], b["project_id"], begin, duur, body.bytes, sleutel,
                      begin + timedelta(days=b["dagen"])))
     # Vierde regel: mag het geluid mee? Alleen als de bron geluid mag; anders haalt opslaan.sh het eruit.
+    # Vijfde: het begin volgens de klok van de beeldserver (NTP), niet van de telefoon. opslaan.sh zet
+    # het als creation_time in de mp4 zelf, zodat datum en tijd ook in een losse download kloppen.
     return (f"bewaar\n{oid}\n{objectopslag.link(s3, 'PUT', sleutel, 900)}\n"
-            f"{'met-geluid' if b['geluid'] else 'zonder-geluid'}\n")
+            f"{'met-geluid' if b['geluid'] else 'zonder-geluid'}\n"
+            f"{begin.astimezone(timezone.utc):%Y-%m-%dT%H:%M:%S.%f}Z\n")
 
 
 @router.post("/api/beeld/opname/{oid}/klaar")
@@ -547,7 +586,8 @@ def download(oid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
             raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
         _audit(con, g["id"], "beeld.gedownload", _ip(request), project=str(r["project_id"]), opname=str(oid))
     naam = _re.sub(r"[^A-Za-z0-9-]+", "-", r["naam"]).strip("-") or "beeld"
-    bestand = f"{naam}_{r['begin_op'].astimezone(timezone.utc):%Y%m%d-%H%M%S}Z.mp4"
+    # Nederlandse tijd in de naam (zo leest de meldkamer hem); de mp4 draagt zelf de tijd in UTC.
+    bestand = f"{naam}_{r['begin_op'].astimezone(_NL):%Y-%m-%d_%H-%M-%S}.mp4"
     return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], 300,
                                               extra={"response-content-disposition": f'attachment; filename="{bestand}"'}),
                             status_code=302)
@@ -659,3 +699,232 @@ def zelf_starten(pid: uuid.UUID, request: Request, g: dict = Depends(personeel_g
                         (_hash(sleutel), naam, plek["post"] or "", bid))
         _audit(con, g["id"], "beeld.zelf_gestart", _ip(request), project=str(pid), bron=str(bid))
     return {"bron": str(bid), "naam": naam, "whip": _zenden(pad, sleutel)["whip"], "sleutel": sleutel, "geluid": geluid}
+
+
+# ------------------------------------------------------------------ cameralink via WhatsApp
+
+CAMERA_SJABLOON = "sak_camera"
+
+
+class Uitnodigen(BaseModel):
+    id: uuid.UUID                                  # van het bericht: opnieuw versturen = één uitnodiging
+    contact: uuid.UUID | None = None               # een WhatsApp-contact uit de lijst van het evenement
+    telefoon: str | None = Field(default=None, max_length=30)
+    naam: str = Field(default="", max_length=50)
+    minuten: int = Field(default=120, ge=15, le=720)
+    geluid: bool = True                            # mag wie zendt de microfoon delen (hij kiest het zelf ook)
+
+
+def _basis(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}"
+
+
+@router.post("/api/sak/beeld/{pid}/uitnodigen")
+def uitnodigen(pid: uuid.UUID, body: Uitnodigen, request: Request, g: dict = Depends(meldkamer)):
+    """De meldkamer stuurt iemand een cameralink via WhatsApp. Per ontvanger een eigen
+    bron en sleutel, tijdelijk (`minuten`) en in te trekken; een doorgestuurde link
+    werkt dus hooguit tot de tijd om is, en alleen als die ene bron."""
+    from . import whatsapp
+    from .whatsapp_taken import _evenement, _gesprek_met, nummer
+    if not whatsapp.aangesloten():
+        raise HTTPException(503, {"fout": "WhatsApp is nog niet aangesloten. Zie Beheer → WhatsApp."})
+    if instelling() is None:
+        raise HTTPException(409, {"fout": "Er is nog geen mediadienst gekoppeld."})
+    sleutel = "beeld_" + secrets.token_urlsafe(32)
+    with pool().connection() as con:
+        oud = con.execute("select b.* from sak.gesprek_bericht m join sak.beeld_bron b on b.gesprek_id = m.gesprek_id"
+                          " where m.id = %s and b.project_id = %s order by b.aangemaakt desc limit 1",
+                          (body.id, pid)).fetchone()
+        if oud is not None:        # dezelfde klik nog eens (verbinding weg): niets dubbel
+            return {"bron": _bron(oud), "status": "verstuurd"}
+        kan, waarom = _kan_zelf(con, pid)
+        if not kan:
+            raise HTTPException(409, {"fout": waarom})
+        contact_id = None
+        if body.contact:
+            c = con.execute("select * from sak.whatsapp_contact where id = %s and project_id = %s",
+                            (body.contact, pid)).fetchone()
+            if c is None:
+                raise HTTPException(404, {"fout": "Dit contact bestaat niet (meer)."})
+            if c["afgemeld"]:
+                raise HTTPException(409, {"fout": f"{c['naam']} heeft zich afgemeld voor WhatsApp."})
+            tel, naam, contact_id = c["telefoon"], c["naam"], c["id"]
+        else:
+            tel, naam = nummer(body.telefoon or ""), " ".join(body.naam.split())
+            if not naam:
+                raise HTTPException(422, {"fout": "Geef een naam: die staat op de tegel in de meldkamer."})
+        gs = _gesprek_met(con, pid, tel, naam, contact_id, "personeel" if contact_id else "bericht")
+        if gs["project_id"] != pid:
+            raise HTTPException(409, {"fout": "Met dit nummer loopt al een gesprek bij een ander evenement. Sluit dat eerst."})
+        tot = con.execute("select now() + make_interval(mins => %s) as t", (body.minuten,)).fetchone()["t"]
+        tot_tekst = tot.astimezone(_NL).strftime("%H:%M")
+        link = f"{_basis(request)}/sak/beeld/c/{sleutel}"
+        ev = _evenement(con, pid) or "het evenement"
+        tekst = (f"De meldkamer van de beveiliging bij {ev} vraagt je om live beeld te delen met je telefooncamera. "
+                 f"Open deze link: {link}\n\nDe link werkt tot {tot_tekst} en is alleen voor jou: stuur hem niet door. "
+                 "Je kiest zelf of je geluid meestuurt.")
+        # Mag WhatsApp het? Zo niet: de fout, en niets aangemaakt (de transactie rolt terug).
+        payload = whatsapp.klaarzetten(con, gs, tekst, voorkeur=CAMERA_SJABLOON, params=[ev, tot_tekst], knop=sleutel)
+        # Hetzelfde nummer opnieuw: dezelfde bron, nieuwe sleutel. De vorige link is daarmee dood.
+        b = con.execute("select id, pad from sak.beeld_bron where project_id = %s and uitgenodigd = %s and actief"
+                        " order by aangemaakt desc limit 1", (pid, tel)).fetchone()
+        bnaam = f"Telefoon {naam}"[:60]
+        if b is None:
+            bid, pad = uuid.uuid4(), f"t-{secrets.token_hex(5)}"
+            con.execute("insert into sak.beeld_bron (id, project_id, naam, soort, positie, pad, sleutel_hash, aangemaakt_door,"
+                        " geluid, geldig_tot, uitgenodigd, gesprek_id) values (%s, %s, %s, 'telefoon', '', %s, %s, %s, %s, %s, %s, %s)",
+                        (bid, pid, bnaam, pad, _hash(sleutel), g["id"], body.geluid, tot, tel, gs["id"]))
+        else:
+            bid = b["id"]
+            con.execute("update sak.beeld_bron set sleutel_hash = %s, geldig_tot = %s, geluid = %s, gesprek_id = %s,"
+                        " naam = %s where id = %s", (_hash(sleutel), tot, body.geluid, gs["id"], bnaam, bid))
+        con.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, door, tekst, status)"
+                    " values (%s, %s, 'uit', %s, %s, 'wacht')", (body.id, gs["id"], g["id"], tekst.replace(sleutel, "…")))
+        con.execute("update sak.gesprek set gelezen_tot = now() where id = %s", (gs["id"],))
+        _audit(con, g["id"], "beeld.uitgenodigd", _ip(request), project=str(pid), bron=str(bid), gesprek=str(gs["id"]),
+               contact=str(contact_id) if contact_id else None, tot=tot.isoformat(), geluid=body.geluid)
+        r = con.execute(_BRONNEN + " where b.id = %s", (bid,)).fetchone()
+    whatsapp.verstuur_later(body.id, payload)
+    return {"bron": _bron(r), "status": "wacht"}
+
+
+class Link(BaseModel):
+    sleutel: str = Field(min_length=10, max_length=100)
+
+
+@router.post("/api/beeld/link")
+def link_openen(body: Link):
+    """De pagina achter een cameralink: waar zend ik heen, en mag het nog? Zonder inloggen;
+    de sleutel in de link is het bewijs. POST, zodat de sleutel niet in een adresregel of log staat."""
+    with pool().connection() as con:
+        b = con.execute("select b.*, coalesce(bp.aan, false) as aan, p.status from sak.beeld_bron b"
+                        " join ssot.project p on p.id = b.project_id"
+                        " left join sak.beeld_project bp on bp.project_id = b.project_id where b.sleutel_hash = %s",
+                        (_hash(body.sleutel),)).fetchone()
+    if b is None or not b["actief"]:
+        raise HTTPException(410, {"fout": "Deze cameralink is ingetrokken of vervangen door een nieuwe. Vraag de meldkamer om een nieuwe link."})
+    if b["geldig_tot"] is not None and b["geldig_tot"] <= datetime.now(timezone.utc):
+        raise HTTPException(410, {"fout": "Deze cameralink is verlopen. Vraag de meldkamer om een nieuwe link."})
+    if not b["aan"] or b["status"] != "Actief" or instelling() is None:
+        raise HTTPException(409, {"fout": "De meldkamer kan nu geen beeld ontvangen. Probeer het later, of bel of app de meldkamer."})
+    return {"naam": b["naam"], "whip": _zenden(b["pad"], body.sleutel)["whip"], "geluid": b["geluid"],
+            "tot": b["geldig_tot"].isoformat() if b["geldig_tot"] else None}
+
+
+# ------------------------------------------------------------------ QR-code voor een evenement
+
+class NieuweQr(BaseModel):
+    naam: str = Field(min_length=1, max_length=40)
+    uren: int = Field(default=8, ge=1, le=24)
+    maxZenders: int = Field(default=5, ge=1, le=20)
+
+
+def _qr_uit(r: dict, con) -> dict:
+    n = con.execute("select count(*) as n, count(*) filter (where live) as live from sak.beeld_bron"
+                    " where qr_id = %s and actief", (r["id"],)).fetchone()
+    return {"id": str(r["id"]), "naam": r["naam"], "maxZenders": r["max_zenders"], "tot": r["geldig_tot"].isoformat(),
+            "ingetrokken": r["ingetrokken"].isoformat() if r["ingetrokken"] else None,
+            "geldig": r["ingetrokken"] is None and r["geldig_tot"] > datetime.now(timezone.utc),
+            "zenders": n["n"], "live": n["live"]}
+
+
+@router.get("/api/sak/beeld/{pid}/qr")
+def qr_lijst(pid: uuid.UUID, g: dict = Depends(meldkamer)):
+    with pool().connection() as con:
+        rijen = con.execute("select * from sak.beeld_qr where project_id = %s and geldig_tot > now() - interval '1 day'"
+                            " order by gemaakt desc limit 20", (pid,)).fetchall()
+        return {"qr": [_qr_uit(r, con) for r in rijen]}
+
+
+@router.post("/api/sak/beeld/{pid}/qr")
+def qr_maken(pid: uuid.UUID, body: NieuweQr, request: Request, g: dict = Depends(meldkamer)):
+    """De code staat alleen in dit antwoord (als link en als plaatje); SAK bewaart de hash.
+    Kwijt? Maak een nieuwe en trek de oude in."""
+    import io
+    import segno
+    code = "qr_" + secrets.token_urlsafe(18)
+    qid = uuid.uuid4()
+    with pool().connection() as con:
+        kan, waarom = _kan_zelf(con, pid)
+        if not kan:
+            raise HTTPException(409, {"fout": waarom})
+        con.execute("insert into sak.beeld_qr (id, project_id, naam, sleutel_hash, max_zenders, gemaakt_door, geldig_tot)"
+                    " values (%s, %s, %s, %s, %s, %s, now() + make_interval(hours => %s))",
+                    (qid, pid, " ".join(body.naam.split()), _hash(code), body.maxZenders, g["id"], body.uren))
+        _audit(con, g["id"], "beeld.qr_gemaakt", _ip(request), project=str(pid), qr=str(qid), uren=body.uren,
+               maxZenders=body.maxZenders)
+        r = con.execute("select * from sak.beeld_qr where id = %s", (qid,)).fetchone()
+        uit = _qr_uit(r, con)
+    link = f"{_basis(request)}/sak/beeld/q/{code}"
+    # Een los bestand: MET xmlns, anders tekent een <img> het niet (svg_inline laat hem weg).
+    buf = io.BytesIO()
+    segno.make(link, error="m").save(buf, kind="svg", scale=8, border=2, xmldecl=False, dark="#000", light="#fff")
+    return uit | {"link": link, "svg": buf.getvalue().decode()}
+
+
+@router.post("/api/sak/beeld/qr/{qid}/intrekken")
+def qr_intrekken(qid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+    """De code werkt niet meer, en wie ermee zendt gaat eraf (ronde, binnen ~10 s)."""
+    with pool().connection() as con:
+        r = con.execute("update sak.beeld_qr set ingetrokken = coalesce(ingetrokken, now()) where id = %s returning *",
+                        (qid,)).fetchone()
+        if r is None:
+            raise HTTPException(404, {"fout": "Onbekende QR-code."})
+        con.execute("update sak.beeld_bron set geldig_tot = least(coalesce(geldig_tot, now()), now()) where qr_id = %s", (qid,))
+        _audit(con, g["id"], "beeld.qr_ingetrokken", _ip(request), project=str(r["project_id"]), qr=str(qid))
+        return _qr_uit(r, con)
+
+
+def _qr_geldig(con, code: str) -> dict:
+    q = con.execute("select * from sak.beeld_qr where sleutel_hash = %s", (_hash(code),)).fetchone()
+    if q is None or q["ingetrokken"]:
+        raise HTTPException(410, {"fout": "Deze QR-code is ingetrokken. Vraag de meldkamer om een nieuwe."})
+    if q["geldig_tot"] <= datetime.now(timezone.utc):
+        raise HTTPException(410, {"fout": "Deze QR-code is verlopen. Vraag de meldkamer om een nieuwe."})
+    kan, _ = _kan_zelf(con, q["project_id"])
+    if not kan:
+        raise HTTPException(409, {"fout": "De meldkamer kan nu geen beeld ontvangen. Probeer het later, of bel of app de meldkamer."})
+    return q
+
+
+class QrStart(BaseModel):
+    code: str = Field(min_length=10, max_length=60)
+    naam: str = Field(default="", max_length=40)
+    sleutel: str | None = Field(default=None, max_length=100)    # opnieuw starten: dezelfde bron
+
+
+@router.post("/api/beeld/qr")
+def qr_openen(body: QrStart, request: Request):
+    """Zonder naam: mag deze code nog (voor de pagina)? Met naam: een eigen bron met een eigen
+    sleutel, zolang de code geldt. Wie opnieuw start (zelfde telefoon), houdt zijn bron."""
+    with pool().connection() as con:
+        q = _qr_geldig(con, body.code)
+        uit = {"evenement": con.execute("select naam from ssot.project where id = %s", (q["project_id"],)).fetchone()["naam"],
+               "tot": q["geldig_tot"].isoformat()}
+        if body.sleutel:
+            b = con.execute("select * from sak.beeld_bron where sleutel_hash = %s and qr_id = %s and actief",
+                            (_hash(body.sleutel), q["id"])).fetchone()
+            if b is not None:
+                return uit | {"naam": b["naam"], "whip": _zenden(b["pad"], body.sleutel)["whip"], "sleutel": body.sleutel,
+                              "geluid": b["geluid"]}
+        naam = " ".join(body.naam.split())
+        if not naam:
+            return uit
+        # Op slot: twee mensen die tegelijk scannen, tellen niet allebei onder de grens door.
+        con.execute("select 1 from sak.beeld_qr where id = %s for update", (q["id"],))
+        # Tegelijk: wie live is, of net begon (nog niet live); wie stopte, telt niet meer.
+        n = con.execute("select count(*) as n from sak.beeld_bron where qr_id = %s and actief"
+                        " and (live or aangemaakt > now() - interval '2 minutes')", (q["id"],)).fetchone()["n"]
+        if n >= q["max_zenders"]:
+            raise HTTPException(429, {"fout": f"Met deze QR-code zenden nu al {n} telefoons, het maximum. Probeer het zo opnieuw, of vraag de meldkamer om ruimte."})
+        sleutel = "beeld_" + secrets.token_urlsafe(32)
+        bid, pad = uuid.uuid4(), f"t-{secrets.token_hex(5)}"
+        bnaam = f"{naam} (QR {q['naam']})"[:60]
+        con.execute("insert into sak.beeld_bron (id, project_id, naam, soort, positie, pad, sleutel_hash, geluid, geldig_tot, qr_id)"
+                    " values (%s, %s, %s, 'telefoon', %s, %s, %s, true, %s, %s)",
+                    (bid, q["project_id"], bnaam, q["naam"], pad, _hash(sleutel), q["geldig_tot"], q["id"]))
+        _audit(con, None, "beeld.qr_zender", _ip(request), project=str(q["project_id"]), qr=str(q["id"]), bron=str(bid),
+               naam=naam)
+    return uit | {"naam": bnaam, "whip": _zenden(pad, sleutel)["whip"], "sleutel": sleutel, "geluid": True}

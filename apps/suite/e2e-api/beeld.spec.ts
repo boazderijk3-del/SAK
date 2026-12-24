@@ -196,6 +196,36 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     await expect(page).toHaveURL(/van=mobiel/);
     await expect(page.locator(`[data-tegel="Telefoon ${mnaam}"]`).first()).toHaveAttribute('data-live', 'true');
     await expect(page.locator('[data-muur-openen]')).toHaveCount(0);
+
+    // QR-code: wie scant, typt een naam en zendt; intrekken haalt hem eraf.
+    await page.goto(`/sak/beeld?project=${sr}`);
+    const qrv = page.getByRole('region', { name: 'QR-code voor dit evenement' });
+    await qrv.getByRole('button', { name: 'QR-code…' }).click();
+    const qnaam = 'Ingang ' + randomUUID().slice(0, 4);
+    await qrv.getByLabel('Naam QR-code').fill(qnaam);
+    const [qantw] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith(`/api/sak/beeld/${sr}/qr`) && r.request().method() === 'POST'),
+      qrv.getByRole('button', { name: 'Maak QR-code' }).click()]);
+    const qlink = (await qantw.json()).link as string;
+    await expect(qrv.locator('[data-qr-nieuw] img')).toBeVisible();
+    expect(await qrv.locator('[data-qr-nieuw] img').evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(100);
+    await page.screenshot({ path: 'test-results/beeld-qr.png' });
+    const qp = await (await tel.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 402, height: 874 } })).newPage();
+    qp.on('pageerror', e => fouten.push(e.message));
+    await qp.goto(qlink);
+    await qp.getByLabel('Je naam').fill('Lisa');
+    await qp.getByRole('button', { name: 'Verder' }).click();
+    await qp.getByRole('button', { name: 'Start met geluid' }).click();
+    await expect(qp.locator('[data-zend-stand="live"]')).toBeVisible({ timeout: 20_000 });
+    const qbron = `Lisa (QR ${qnaam})`;
+    await expect(page.locator(`[data-tegel="${qbron}"]`).first()).toHaveAttribute('data-live', 'true', { timeout: 20_000 });
+    await expect(page.locator(`[data-bron="${qbron}"] [data-via-qr]`)).toContainText('naam niet gecontroleerd');
+    await qrv.getByRole('button', { name: 'Klaar' }).click();
+    await qrv.locator(`[data-qr="${qnaam}"]`).getByRole('button', { name: 'Intrekken' }).click();
+    await expect(qrv.locator(`[data-qr="${qnaam}"]`)).toHaveCount(0);
+    // De mediadienst gooit hem eraf (volgende controle), en opnieuw verbinden mag niet meer.
+    await expect.poll(async () => (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen
+      .find((x: { naam: string }) => x.naam === qbron)?.live, { timeout: 30_000 }).toBe(false);
     await tel.close();
 
     // De bodycam stopt: "Geen beeld" in woorden.
@@ -213,7 +243,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     const href = await klaar.getByRole('link', { name: 'Download' }).getAttribute('href');
     const d = await page.request.get(href!);
     expect(d.status()).toBe(200);
-    expect(d.headers()['content-disposition']).toMatch(/attachment; filename="Bodycam-B-[0-9a-f]{4}_\d{8}-\d{6}Z\.mp4"/);
+    expect(d.headers()['content-disposition']).toMatch(/attachment; filename="Bodycam-B-[0-9a-f]{4}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.mp4"/);
     const mp4 = await d.body();
     expect(mp4.length).toBeGreaterThan(1000);
     expect(mp4.subarray(4, 8).toString()).toBe('ftyp');      // een echte mp4, geen foutpagina
@@ -221,6 +251,12 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     writeFileSync('/tmp/sak-e2e-download.mp4', mp4);
     const sporen = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '/tmp/sak-e2e-download.mp4']).toString().trim();
     expect(sporen).toBe('video');
+    // Datum en tijd zitten in het bestand zelf, volgens de klok van de beeldserver: binnen een paar minuten van nu.
+    const gemaakt = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=creation_time', '-of', 'csv=p=0', '/tmp/sak-e2e-download.mp4']).toString().trim();
+    expect(Math.abs(Date.parse(gemaakt) - Date.now())).toBeLessThan(5 * 60_000);
+    const opn = (await (await page.request.get(`/api/sak/beeld/bronnen/${bron.id}/opnames`)).json()).opnames.find((o: { id: string }) => href!.includes(o.id));
+    // De mp4 bewaart hele seconden.
+    expect(Math.abs(Date.parse(gemaakt) - Date.parse(opn.begin))).toBeLessThan(1000);
     // De telefoon deelde zijn microfoon en de bron mag geluid: daar staat het geluid wél in de opslag.
     const tbron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === tnaam);
     let tstuk: { id: string } | undefined;

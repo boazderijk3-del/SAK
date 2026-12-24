@@ -7,11 +7,14 @@ export type Bron = {
   dragerId: string | null; drager: string | null; roepnaam: string | null; actief: boolean;
   live: boolean; liveSinds: string | null; gestopt: string | null;
   gezien: boolean; gezienDoor: string | null; gezienOp: string | null; geluid: boolean;
+  geldigTot: string | null; uitgenodigd: string | null;
+  viaQr: string | null;       // via de QR-code: naam zelf ingevuld, niet gecontroleerd     // cameralink via WhatsApp: tot wanneer, naar welk nummer (laatste 4)
 };
 export type Mediadienst =
   | { stand: 'niet ingesteld'; uitleg: string }
   | { stand: 'kwijt'; adres: string; sinds: string | null; uitleg: string }
   | { stand: 'ok'; adres: string; gecontroleerd: string };
+export type BeeldQr = { id: string; naam: string; maxZenders: number; tot: string; ingetrokken: string | null; geldig: boolean; zenders: number; live: number };
 export type Opslag = { ingesteld: boolean; opslaan: boolean; bewaarDagen: number; meldingDagen: number };
 export type Beeld = {
   project: { id: string; naam: string; actief: boolean }; aan: boolean; mediadienst: Mediadienst; bronnen: Bron[]; nu: string;
@@ -59,5 +62,12 @@ export const beeld = {
   // Personeel: zelf streamen met één knop (beeld.py, zelf_starten).
   mijn: () => vraag<{ evenementen: { projectId: string; aan: boolean; kan: boolean; waarom: string | null }[] }>('/api/mobiel/beeld'),
   zelf: (pid: string) => vraag<{ bron: string; naam: string; whip: string; sleutel: string; geluid: boolean }>(`/api/mobiel/beeld/${pid}/start`, { method: 'POST' }),
+  // Cameralink via WhatsApp: per persoon, tijdelijk, in te trekken (beeld.py, uitnodigen).
+  uitnodigen: (pid: string, u: { id: string; contact?: string; telefoon?: string; naam?: string; minuten: number; geluid: boolean }) =>
+    vraag<{ bron: Bron; status: string }>(`/api/sak/beeld/${pid}/uitnodigen`, { method: 'POST', body: JSON.stringify(u) }),
+  qrLijst: (pid: string) => vraag<{ qr: BeeldQr[] }>(`/api/sak/beeld/${pid}/qr`),
+  qrMaken: (pid: string, q: { naam: string; uren: number; maxZenders: number }) =>
+    vraag<BeeldQr & { link: string; svg: string }>(`/api/sak/beeld/${pid}/qr`, { method: 'POST', body: JSON.stringify(q) }),
+  qrIntrekken: (qid: string) => vraag<BeeldQr>(`/api/sak/beeld/qr/${qid}/intrekken`, { method: 'POST' }),
   luisteren: (bid: string) => vraag<{ ok: boolean }>(`/api/sak/beeld/bronnen/${bid}/luisteren`, { method: 'POST' }),
 };

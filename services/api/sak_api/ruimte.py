@@ -217,6 +217,10 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("GET", "/api/sak/beeld/opnames/{oid}/download"): "beeldopname:oid",
     ("POST", "/api/sak/beeld/opnames/{oid}/bewaren"): "beeldopname:oid",
     ("PUT", "/api/sak/beeld/{pid}/opslag"): "project:pid",
+    ("POST", "/api/sak/beeld/{pid}/uitnodigen"): "project:pid",
+    ("GET", "/api/sak/beeld/{pid}/qr"): "project:pid",
+    ("POST", "/api/sak/beeld/{pid}/qr"): "project:pid",
+    ("POST", "/api/sak/beeld/qr/{qid}/intrekken"): "beeldqr:qid",
     # telefoon.py: de lijn (nummer bij Twilio) is van de installatie; een fragment hoort bij een evenement
     ("GET", "/api/sak/telefoon"): "systeem",
     ("PUT", "/api/sak/telefoon"): "systeem",
@@ -291,6 +295,7 @@ _ZOEK = {
     "uitzending": _VIA_PROJECT.format(t="sak.porto_uitzending"),
     "beeldbron": _VIA_PROJECT.format(t="sak.beeld_bron"),
     "beeldopname": _VIA_PROJECT.format(t="sak.beeld_opname"),
+    "beeldqr": _VIA_PROJECT.format(t="sak.beeld_qr"),
     "telefoonfragment": _VIA_PROJECT.format(t="sak.telefoon_fragment"),
     "persoon": _VIA_OPDRACHTGEVER.format(t="sak.persoon"),
     "sanctie": _VIA_OPDRACHTGEVER.format(t="sak.sanctie"),
