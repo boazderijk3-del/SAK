@@ -8,9 +8,11 @@
 import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, ApiFout, geleden, type Opdrachtgever, type Personeelslid } from './api';
-import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type Bron, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
+import { api, ApiFout, geleden, gesprekApi, type Opdrachtgever, type Personeelslid, type WhatsappContact } from './api';
+import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type BeeldQr, type Bron, type Gewist, type Knipsel, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
 import { kijk } from './whep';
+import { useSessie } from '../sessie/sessie';
+import { BeeldAi } from './BeeldAi';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -147,12 +149,21 @@ export function Beeld() {
             )}
             {dienst && <div data-dienst-stand={dienst.stand} style={{ fontSize: 12, color: dienst.stand === 'ok' ? GROEN : dienst.stand === 'kwijt' ? ROOD : GRIJS }}>
               Mediadienst: {dienst.stand === 'ok' ? `verbonden (${new URL(dienst.adres).host})` : dienst.stand === 'kwijt' ? 'antwoordt niet' : 'niet ingesteld'}
+              {dienst.stand === 'ok' && dienst.schijfVrijMb !== undefined && ` · schijf ${(dienst.schijfVrijMb / 1000).toFixed(1)} GB vrij`}
+            </div>}
+            {dienst?.stand === 'ok' && dienst.schijf === 'krap' && <div data-schijf="krap" role="alert" style={{ fontSize: 12, color: ROOD }}>
+              De schijf van de beeldserver is bijna vol. Meestal lukt het uploaden naar de opslag niet; nog niet opgeslagen beeld blijft staan, terugspoelen wordt korter.
             </div>}
             <div style={{ fontSize: 12, color: GRIJS }}>Hang borden of een QR-code bij de ingang, draag een bodycam zichtbaar en zeg bij het starten dat er gefilmd wordt.</div>
           </section>
 
-          {stand && <OpslagPaneel key={stand.project.id} o={stand.opslag} bezig={bezig}
+          {stand && <OpslagPaneel key={stand.project.id} o={stand.opslag} pid={stand.project.id} bezig={bezig}
             zet={x => doe(() => beeld.zetOpslag(stand.project.id, x), setStand)} />}
+
+          {stand && pid && <BeeldAi key={`ai-${pid}`} pid={pid} bronnen={bronnen} />}
+
+          {stand && pid && <CameraVragen key={pid} pid={pid} kan={kanKijken} klaar={laad} />}
+          {stand && pid && <CameraQrPaneel key={`qr-${pid}`} pid={pid} kan={kanKijken} klaar={laad} />}
 
           <section aria-label="Bronnen" style={paneel}>
             <div style={KOP}>Camera's en bodycams</div>
@@ -177,6 +188,7 @@ function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }:
         {ms(SOORTICOON[b.soort], 16, { color: b.live ? ROOD : GRIJS })}
         <b style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.naam}</b>
         {b.live && !kwijt && <span style={{ color: ROOD, font: "700 11px 'JetBrains Mono',monospace" }}>LIVE</span>}
+        {b.opslag === 'ok' && <span data-opslag="ok" title="Wordt opgeslagen" style={{ color: GROEN, font: "700 11px 'JetBrains Mono',monospace" }}>REC</span>}
         {groter && <button aria-label={`${b.naam} groot`} onClick={groter} style={knop()}>{ms('open_in_full', 14)}</button>}
         {klein && <button aria-label={`${b.naam} klein`} onClick={klein} style={knop()}>{ms('close_fullscreen', 14)}</button>}
       </div>
@@ -194,6 +206,11 @@ function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }:
           : kijken ? <Speler b={b} />
           : <button onClick={() => zetKijken(true)} style={knop(true)}>{ms('play_arrow', 16, { verticalAlign: -3 })} Kijken</button>}
       </div>
+      {b.opslag === 'stokt' && !kwijt && (
+        <div data-opslag="stokt" role="alert" style={{ padding: '4px 8px', fontSize: 12, background: 'rgba(255,95,87,.15)', color: ROOD, borderTop: `1px solid ${ROOD}` }}>
+          Opslaan stokt: al een paar minuten geen nieuw stuk bewaard. Live kijken werkt, maar dit beeld wordt nu mogelijk niet opgeslagen.
+        </div>
+      )}
       <div style={{ padding: '4px 8px', fontSize: 12, color: GRIJS, display: 'flex', gap: 6 }}>
         <span style={{ flex: 1 }}>{[SOORTNAAM[b.soort], wie(b), b.positie].filter(Boolean).join(' · ')}</span>
         {b.live && kijken && <button onClick={() => zetKijken(false)} style={{ ...knop(), padding: '0 6px', fontSize: 12 }}>Stop kijken</button>}
@@ -203,7 +220,78 @@ function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }:
 }
 
 /** Eén verbinding met de mediadienst. Staat het beeld 5 s stil, dan zegt de tegel dat. */
+// Terugspoelen tijdens live (Boaz 24-12-2026: "tijdens de live opname terug te spoelen en dan weer
+// vooruit te spoelen naar het live moment"). Het live beeld stopt even in deze tegel; de bron zendt door
+// en het opnemen loopt gewoon door. De beeldserver houdt het laatste uur op zijn schijf (playback).
 function Speler({ b }: { b: Bron }) {
+  const [terug, setTerug] = useState<number | null>(null);     // seconden terug vanaf "nu", of live
+  const [keuze, setKeuze] = useState(false);
+  const knoppen = (
+    <div style={{ position: 'absolute', right: 6, bottom: 6, display: 'flex', gap: 4, fontSize: 12 }}>
+      {keuze && [30, 120, 600, 1800].map(sec => (
+        <button key={sec} onClick={() => { setTerug(sec); setKeuze(false); }} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>
+          {sec < 60 ? `${sec} s` : `${sec / 60} min`}
+        </button>))}
+      <button aria-expanded={keuze} onClick={() => setKeuze(k => !k)} style={{ ...knop(), background: 'rgba(10,12,14,.85)', display: 'flex', alignItems: 'center', gap: 4 }}>
+        {ms('replay', 15)}Terugspoelen
+      </button>
+    </div>
+  );
+  if (terug !== null) return <TerugSpeler key={terug} b={b} sec={terug} kies={sec => setTerug(sec)} live={() => setTerug(null)} />;
+  return <><LiveSpeler b={b} />{knoppen}</>;
+}
+
+function TerugSpeler({ b, sec, kies, live }: { b: Bron; sec: number; kies: (sec: number) => void; live: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [begin] = useState(() => new Date(Date.now() - sec * 1000));
+  const [pos, setPos] = useState(0), [speelt, setSpeelt] = useState(true);
+  const [fout, setFout] = useState<string | null>(null);
+  const [hoorbaar, setHoorbaar] = useState(false);
+  useEffect(() => {
+    beeld.kijken(b.id).then(k => {
+      const q = new URLSearchParams({ path: k.pad, start: begin.toISOString(), duration: String(sec + 5), format: 'mp4', sleutel: k.sleutel });
+      setSrc(`${k.terug}/get?${q}`);
+    }).catch((e: ApiFout) => setFout(e.message));
+  }, [b.id, begin, sec]);
+  useEffect(() => { if (video.current) video.current.muted = !hoorbaar; }, [hoorbaar]);
+  const v = video.current;
+  const duur = v && Number.isFinite(v.duration) ? v.duration : sec;
+  const spring = (d: number) => { if (v) v.currentTime = Math.max(0, Math.min(duur - 0.5, v.currentTime + d)); };
+  const tijdstip = new Date(begin.getTime() + pos * 1000);
+  return (
+    <>
+      {src && <video ref={video} src={src} autoPlay muted playsInline data-terug-video
+        onTimeUpdate={e => setPos(e.currentTarget.currentTime)} onPlay={() => setSpeelt(true)} onPause={() => setSpeelt(false)}
+        onEnded={live}
+        onError={() => setFout('dit stuk staat niet (meer) op de beeldserver; ouder beeld vind je bij Opnames')}
+        style={{ width: '100%', height: '100%', objectFit: 'contain' }} aria-label={`Teruggespoeld beeld van ${b.naam}`} />}
+      <div data-terug style={{ position: 'absolute', left: 6, top: 6, background: 'rgba(10,12,14,.85)', color: GOUD, padding: '3px 6px', fontSize: 12, fontFamily: "'JetBrains Mono',monospace" }}>
+        Teruggespoeld · {tijd(tijdstip.toISOString())}
+      </div>
+      <div style={{ position: 'absolute', left: 6, right: 6, bottom: 6, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+        <input aria-label="Positie" type="range" min={0} max={Math.max(1, duur)} step={0.5} value={pos}
+          onChange={e => { if (v) v.currentTime = Number(e.target.value); }} style={{ width: '100%' }} />
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button onClick={() => spring(-10)} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>−10 s</button>
+          <button onClick={() => (speelt ? v?.pause() : v?.play())} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>{speelt ? 'Pauze' : 'Afspelen'}</button>
+          <button onClick={() => spring(10)} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>+10 s</button>
+          {sec < 1800 && <button onClick={() => kies(Math.min(1800, sec * 4))} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>Verder terug</button>}
+          {b.geluid && <button aria-pressed={hoorbaar} onClick={() => (hoorbaar ? setHoorbaar(false) : beeld.luisteren(b.id).then(() => setHoorbaar(true)).catch((e: ApiFout) => setFout(e.message)))}
+            style={{ ...knop(hoorbaar, GROEN), background: hoorbaar ? GROEN : 'rgba(10,12,14,.85)' }}>{hoorbaar ? 'Geluid uit' : 'Luister mee'}</button>}
+          <span style={{ flex: 1 }} />
+          <button data-naar-live onClick={live} style={{ ...knop(true, ROOD), display: 'flex', alignItems: 'center', gap: 4 }}>{ms('fiber_manual_record', 13)}Naar live</button>
+        </div>
+      </div>
+      {fout && <div role="alert" data-terug-fout style={{ position: 'absolute', inset: 0, background: 'rgba(10,12,14,.85)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 10, textAlign: 'center', fontSize: 13 }}>
+        <b style={{ color: ROOD }}>Terugspoelen lukt niet</b><span style={{ color: '#c3cad1' }}>{fout}.</span>
+        <button onClick={live} style={knop(true)}>Naar live</button>
+      </div>}
+    </>
+  );
+}
+
+function LiveSpeler({ b }: { b: Bron }) {
   const video = useRef<HTMLVideoElement>(null);
   const [stuk, setStuk] = useState<{ sinds: string; waarom: string } | null>(null);
   const [poging, setPoging] = useState(0);
@@ -373,6 +461,11 @@ function BronRij({ b, personeel, bezig, metOpnames, opslaan, intrekken }: {
       ) : (
         <div style={{ color: GRIJS }}>
           {[SOORTNAAM[b.soort], wie(b), b.positie, b.geluid ? 'geluid toegestaan' : 'alleen beeld'].filter(Boolean).join(' · ')}
+          {b.viaQr && <span data-via-qr style={{ color: GOUD }}> · via QR-code, naam niet gecontroleerd</span>}
+          {b.geldigTot && !b.viaQr && <span data-link-geldig={new Date(b.geldigTot) > new Date() ? 'ja' : 'verlopen'}
+            style={{ color: new Date(b.geldigTot) > new Date() ? GOUD : GRIJS }}>
+            {` · cameralink via WhatsApp${b.uitgenodigd ? ` (${b.uitgenodigd})` : ''} ${new Date(b.geldigTot) > new Date() ? `werkt tot ${tijd(b.geldigTot)}` : 'verlopen'}`}
+          </span>}
           {b.live ? ` · live sinds ${b.liveSinds ? tijd(b.liveSinds) : '…'}` : b.gestopt ? ` · gestopt ${tijd(b.gestopt)}` : ' · nog nooit live'}
         </div>
       )}
@@ -392,7 +485,8 @@ const datum = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 
 const mb = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`;
 
 // Termijn per evenement (cijferfilter: DOM meteen gelijktrekken, zie CLAUDE.md). Geldt voor nieuwe opnames; wat er staat houdt zijn termijn.
-function OpslagPaneel({ o, bezig, zet }: { o: Opslag; bezig: boolean; zet: (x: Omit<Opslag, 'ingesteld'>) => void }) {
+function OpslagPaneel({ o, pid, bezig, zet }: { o: Opslag; pid: string; bezig: boolean; zet: (x: Omit<Opslag, 'ingesteld'>) => void }) {
+  const beheerder = useSessie().gebruiker?.rollen.sak === 'beheerder';
   const [opslaan, setOpslaan] = useState(o.opslaan);
   const [dagen, setDagen] = useState(String(o.bewaarDagen)), [mdagen, setMdagen] = useState(String(o.meldingDagen));
   const d = Number(dagen), md = Number(mdagen);
@@ -419,6 +513,7 @@ function OpslagPaneel({ o, bezig, zet }: { o: Opslag; bezig: boolean; zet: (x: O
           {!geldig && <div style={{ fontSize: 12, color: ROOD }}>Tussen 1 en 365 dagen, en beeld bij een melding minstens zo lang als gewoon beeld.</div>}
           {gewijzigd && <button disabled={bezig || !geldig} onClick={() => zet({ opslaan, bewaarDagen: d, meldingDagen: md })} style={knop(true, GROEN)}>Termijn opslaan</button>}
           <div style={{ fontSize: 12, color: GRIJS }}>Standaard 90 dagen. De AP houdt vier weken aan tenzij er iets gebeurd is; leg een langere termijn vast in de DPIA. Na de termijn verwijdert SAK het beeld, ook uit de opslag. Een nieuwe termijn geldt voor nieuwe opnames.</div>
+          {beheerder && <WisAlles wat="al het beeld van dit evenement" doe={() => beeld.wisEvenement(pid)} klaar={() => undefined} />}
         </>}
     </section>
   );
@@ -426,6 +521,8 @@ function OpslagPaneel({ o, bezig, zet }: { o: Opslag; bezig: boolean; zet: (x: O
 
 // Opnames van een bron: per minuut, nieuwste boven. Drie standen (regel 2): laden, leeg, stuk.
 function Opnames({ b }: { b: Bron }) {
+  const beheerder = useSessie().gebruiker?.rollen.sak === 'beheerder';
+  const [wis, setWis] = useState<{ id: string; melding: boolean } | null>(null);
   const [lijst, setLijst] = useState<Opname[] | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState<string | null>(null);
@@ -433,11 +530,15 @@ function Opnames({ b }: { b: Bron }) {
   useEffect(() => { laad(); const t = setInterval(laad, 15000); return () => clearInterval(t); }, [laad]);
   if (fout) return <div role="alert" data-opnames="stuk" style={{ color: ROOD, fontSize: 12 }}>Opnames niet op te halen: {fout}</div>;
   if (!lijst) return <div style={{ color: GRIJS, fontSize: 12 }}>Opnames laden…</div>;
-  if (lijst.length === 0) return <div data-opnames="leeg" style={{ color: GRIJS, fontSize: 12 }}>Geen opnames van {b.naam}. Beeld wordt per minuut bewaard zodra deze bron zendt en opslaan aan staat.</div>;
-  return (
+  const wisAlles = beheerder && <WisAlles key="wis-alles" wat={`al het beeld van ${b.naam}`} doe={() => beeld.wisBron(b.id)} klaar={laad} />;
+  if (lijst.length === 0) return (<>
+    <div data-opnames="leeg" style={{ color: GRIJS, fontSize: 12 }}>Geen opnames van {b.naam}. Beeld wordt per minuut bewaard zodra deze bron zendt en opslaan aan staat.</div>
+    {wisAlles}
+  </>);
+  return (<>
     <div data-opnames={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 260, overflowY: 'auto', fontSize: 12 }}>
       {lijst.map(o => (
-        <div key={o.id} data-opname={o.stand} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto auto', gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
+        <div key={o.id} data-opname={o.stand} data-id={o.id} style={{ display: 'grid', gridTemplateColumns: beheerder ? 'auto 1fr auto auto auto' : 'auto 1fr auto auto', gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
           <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{datum(o.begin)} {tijd(o.begin)}</span>
           <span style={{ color: o.stand === 'mislukt' ? ROOD : GRIJS }}>
             {o.stand === 'klaar' ? `${Math.round(o.duurMs / 1000)} s · ${mb(o.bytes)}` : o.stand === 'upload' ? 'wordt opgeslagen…' : 'opslaan mislukt'}
@@ -447,8 +548,119 @@ function Opnames({ b }: { b: Bron }) {
           <button disabled={bezig === o.id || o.stand === 'mislukt'} title="Bewaren met de termijn voor beeld bij een melding"
             onClick={() => { setBezig(o.id); beeld.bewaren(o.id).then(n => setLijst(l => l?.map(x => x.id === n.id ? n : x) ?? l)).catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(null)); }}
             style={knop()}>Langer bewaren</button>
+          {beheerder && (o.stand === 'klaar'
+            ? <button data-wis-opname onClick={() => setWis({ id: o.id, melding: !!o.meldingId })} style={knop()}>Wis…</button>
+            : <span />)}
+          {wis?.id === o.id && (
+            <div data-wis-vraag role="alertdialog" aria-label="Opname wissen" style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: 6, border: `1px solid ${ROOD}`, borderRadius: 6 }}>
+              <span style={{ flex: 1, color: '#e6e9ec' }}>
+                {wis.melding
+                  ? <><b style={{ color: ROOD }}>Deze opname hangt aan melding {o.meldingNummer}.</b> Weet je zeker dat hij toch weg moet? Dat is niet terug te draaien.</>
+                  : <>Deze minuut beeld van {datum(o.begin)} {tijd(o.begin)} wissen? Dat is niet terug te draaien. Het logboek legt vast dat jij het deed.</>}
+              </span>
+              <button disabled={bezig === o.id} style={knop(true, ROOD)} onClick={() => {
+                setBezig(o.id);
+                beeld.wisOpname(o.id, wis.melding).then(() => { setWis(null); setLijst(l => l?.filter(x => x.id !== o.id) ?? l); })
+                  .catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(null));
+              }}>{wis.melding ? 'Toch wissen' : 'Ja, wissen'}</button>
+              <button onClick={() => setWis(null)} style={knop()}>Nee</button>
+            </div>
+          )}
         </div>
       ))}
+    </div>
+    <Knippen b={b} lijst={lijst} />
+    {wisAlles}
+  </>);
+}
+
+/** Grote wisactie (camera of evenement): alleen de beheerder, met een bevestiging. Beeld bij een melding blijft. */
+function WisAlles({ wat, doe, klaar }: { wat: string; doe: () => Promise<Gewist>; klaar: () => void }) {
+  const [vraag, setVraag] = useState(false);
+  const [bezig, setBezig] = useState(false);
+  const [uit, setUit] = useState<string | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  return (
+    <div data-wis-alles={wat} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+      {!vraag
+        ? <button onClick={() => { setVraag(true); setUit(null); }} style={{ ...knop(), alignSelf: 'flex-start' }}>Wis {wat}…</button>
+        : <div role="alertdialog" aria-label={`Wis ${wat}`} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: 6, border: `1px solid ${ROOD}`, borderRadius: 6 }}>
+          <span style={{ flex: 1 }}>Wis {wat}, ook knipsels en foto's? Beeld dat aan een melding hangt blijft staan, net als de minuut die nu nog wordt opgeslagen. Dat is niet terug te draaien; het logboek legt vast dat jij het deed.</span>
+          <button disabled={bezig} style={knop(true, ROOD)} onClick={() => {
+            setBezig(true); setFout(null);
+            doe().then(x => {
+              setVraag(false);
+              setUit(`${x.gewist} ${x.gewist === 1 ? 'minuut' : 'minuten'} beeld gewist${x.knipsels ? ` en ${x.knipsels} knipsel${x.knipsels === 1 ? '' : 's'}` : ''}.`
+                + (x.overgeslagenMelding ? ` ${x.overgeslagenMelding} bij een melding ${x.overgeslagenMelding === 1 ? 'is' : 'zijn'} blijven staan.` : ''));
+              klaar();
+            }).catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(false));
+          }}>Ja, wissen</button>
+          <button onClick={() => setVraag(false)} style={knop()}>Nee</button>
+        </div>}
+      {uit && <div data-gewist style={{ color: GRIJS }}>{uit} Uit de opslag gaat het binnen een paar minuten; terugspoelen kan op de beeldserver nog tot een uur.</div>}
+      {fout && <div role="alert" style={{ color: ROOD }}>Wissen mislukt: {fout}</div>}
+    </div>
+  );
+}
+
+// Hele opname, een zelfgekozen stuk of een foto (Boaz 24-12-2026: "de hele video kunnen downloaden.
+// een stukje film kunnen selecteren ... en ik moet er foto's uit kunnen halen"). De beeldserver maakt
+// het; hier de keuze en de stand. Tijden in Nederlandse tijd, zoals de klok in de meldkamer.
+const lokaal = (iso: string) => {
+  const d = new Date(iso), t = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${t(d.getMonth() + 1)}-${t(d.getDate())}T${t(d.getHours())}:${t(d.getMinutes())}:${t(d.getSeconds())}`;
+};
+const einde = (o: Opname) => new Date(new Date(o.begin).getTime() + o.duurMs).toISOString();
+
+/** De aaneengesloten opname (stukken met minder dan 10 s ertussen) rond het nieuwste stuk. */
+function heleOpname(lijst: Opname[]): { van: string; tot: string } | null {
+  const klaar = lijst.filter(o => o.stand === 'klaar').sort((a, b) => a.begin.localeCompare(b.begin));
+  if (!klaar.length) return null;
+  let i = klaar.length - 1;
+  while (i > 0 && new Date(klaar[i].begin).getTime() - new Date(einde(klaar[i - 1])).getTime() < 10_000) i--;
+  return { van: klaar[i].begin, tot: einde(klaar[klaar.length - 1]) };
+}
+
+function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
+  const hele = heleOpname(lijst);
+  const [van, setVan] = useState(hele ? lokaal(hele.van) : ''), [tot, setTot] = useState(hele ? lokaal(hele.tot) : '');
+  const [knipsels, setKnipsels] = useState<Knipsel[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null), [lijstFout, setLijstFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const laad = useCallback(() => beeld.knipsels(b.id).then(x => { setKnipsels(x.knipsels); setLijstFout(null); })
+    .catch((e: ApiFout) => setLijstFout(e.message)), [b.id]);
+  const loopt = knipsels?.some(k => k.stand === 'wacht' || k.stand === 'bezig');
+  useEffect(() => { laad(); const t = setInterval(laad, loopt ? 3000 : 20000); return () => clearInterval(t); }, [laad, loopt]);
+  async function vraag(soort: 'video' | 'foto') {
+    setBezig(true); setFout(null);
+    try {
+      await beeld.knippen(b.id, { soort, van: new Date(van).toISOString(), ...(soort === 'video' ? { tot: new Date(tot).toISOString() } : {}) });
+      laad();
+    } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); }
+  }
+  const veld = { ...invoer, width: 'auto', fontFamily: "'JetBrains Mono',monospace", fontSize: 12 } as const;
+  return (
+    <div data-knippen={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid #232a31', paddingTop: 6, fontSize: 12 }}>
+      <div style={{ color: GRIJS }}>Downloaden als één bestand: de hele opname of een stuk dat je kiest, of een foto op het begintijdstip. Datum en tijd zitten in het bestand; elke download staat in het logboek.</div>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>Van <input aria-label="Van" type="datetime-local" step={1} value={van} onChange={e => setVan(e.target.value)} style={veld} /></label>
+        <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>Tot <input aria-label="Tot" type="datetime-local" step={1} value={tot} onChange={e => setTot(e.target.value)} style={veld} /></label>
+        {hele && <button onClick={() => { setVan(lokaal(hele.van)); setTot(lokaal(hele.tot)); }} style={knop()}>Hele opname</button>}
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button disabled={bezig || !van || !tot} onClick={() => vraag('video')} style={knop(true)}>Maak video van dit stuk</button>
+        <button disabled={bezig || !van} onClick={() => vraag('foto')} style={knop()}>Foto op het begintijdstip</button>
+      </div>
+      {fout && <div role="alert" style={{ color: ROOD }}>{fout}</div>}
+      {lijstFout ? <div role="alert" style={{ color: ROOD }}>Knipsels niet op te halen: {lijstFout}</div>
+        : knipsels && knipsels.map(k => (
+          <div key={k.id} data-knipsel={k.stand} data-soort={k.soort} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{k.soort === 'foto' ? 'Foto' : 'Video'} {datum(k.van)} {tijd(k.van)}{k.soort === 'video' ? `–${tijd(k.tot)}` : ''}</span>
+            <span style={{ flex: 1, color: k.stand === 'mislukt' ? ROOD : GRIJS }}>
+              {k.stand === 'klaar' ? mb(k.bytes) : k.stand === 'mislukt' ? `mislukt: ${k.fout}` : 'wordt gemaakt op de beeldserver…'}{k.door ? ` · ${k.door}` : ''}
+            </span>
+            {k.stand === 'klaar' && <a href={beeld.knipselDownload(k.id)} download style={{ ...knop(), textDecoration: 'none' }}>Download</a>}
+          </div>))}
     </div>
   );
 }
@@ -463,5 +675,139 @@ function GeluidKeuze({ aan, zet, soort }: { aan: boolean; zet: (x: boolean) => v
         </span>
       </span>
     </label>
+  );
+}
+
+// Cameralink via WhatsApp (Boaz 24-12-2026: "de camera link direct uit de meldkamer kan
+// verzenden naar degene die ik nodig heb"). Per persoon een eigen link die na de gekozen
+// tijd dood is; Intrekken bij de bron maakt hem meteen dood, ook als hij al zendt.
+const DUREN = [[30, '30 minuten'], [60, '1 uur'], [120, '2 uur'], [240, '4 uur'], [480, '8 uur']] as const;
+
+function CameraVragen({ pid, kan, klaar }: { pid: string; kan: boolean; klaar: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [contacten, setContacten] = useState<WhatsappContact[] | null>(null);
+  const [lijstFout, setLijstFout] = useState<string | null>(null);
+  const [wie, setWie] = useState('');                 // contact-id, of 'nummer'
+  const [tel, setTel] = useState(''), [naam, setNaam] = useState('');
+  const [minuten, setMinuten] = useState(120), [geluid, setGeluid] = useState(true);
+  const [bezig, setBezig] = useState(false);
+  const [uit, setUit] = useState<{ ok: boolean; tekst: string } | null>(null);
+  const id = useRef(crypto.randomUUID());
+  useEffect(() => {
+    if (!open || contacten) return;
+    gesprekApi.contacten(pid).then(x => setContacten(x.contacten.filter(c => !c.afgemeld && c.telefoon)))
+      .catch((e: ApiFout) => setLijstFout(e.message));
+  }, [open, pid, contacten]);
+  async function stuur() {
+    setBezig(true); setUit(null);
+    try {
+      const x = await beeld.uitnodigen(pid, { id: id.current, minuten, geluid,
+        ...(wie === 'nummer' ? { telefoon: tel, naam } : { contact: wie }) });
+      id.current = crypto.randomUUID();
+      setUit({ ok: true, tekst: `Cameralink gestuurd naar ${x.bron.naam.replace(/^Telefoon /, '')}. Hij werkt tot ${x.bron.geldigTot ? tijd(x.bron.geldigTot) : '…'}; de tegel verschijnt zodra die persoon start. Of WhatsApp hem afleverde, zie je in Gesprekken.` });
+      klaar();
+    } catch (e) { setUit({ ok: false, tekst: (e as ApiFout).message }); } finally { setBezig(false); }
+  }
+  const compleet = wie === 'nummer' ? tel.replace(/\D/g, '').length >= 9 && naam.trim() !== '' : wie !== '';
+  return (
+    <section aria-label="Camera vragen via WhatsApp" style={paneel}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ ...KOP, flex: 1 }}>Camera vragen via WhatsApp</div>
+        <button aria-expanded={open} onClick={() => setOpen(x => !x)} style={knop(!open)}>{open ? 'Sluiten' : 'Link sturen…'}</button>
+      </div>
+      {open && (!kan
+        ? <div data-camera-vragen="kan niet" style={{ fontSize: 13, color: GOUD }}>Kan nu niet: zet camerabeeld aan, zet het evenement op Actief en controleer of de mediadienst verbonden is.</div>
+        : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontSize: 12, color: GRIJS }}>Die persoon krijgt een eigen link die alleen tot de gekozen tijd werkt. Doorgestuurd zendt hij nog steeds als deze ene bron; trek hem in als het niet klopt.</div>
+          {lijstFout && <div role="alert" style={{ fontSize: 12, color: ROOD }}>Contacten laden mislukt: {lijstFout}. Typ het nummer zelf.</div>}
+          <select aria-label="Naar wie" value={wie} onChange={e => setWie(e.target.value)} style={invoer}>
+            <option value="">{contacten === null && !lijstFout ? 'Contacten laden…' : 'Kies een contact'}</option>
+            {contacten?.map(c => <option key={c.id} value={c.id}>{c.naam} · {c.groepNaam}</option>)}
+            <option value="nummer">Ander nummer…</option>
+          </select>
+          {contacten?.length === 0 && <div style={{ fontSize: 12, color: GRIJS }}>Nog geen WhatsApp-contacten bij dit evenement: kies Ander nummer.</div>}
+          {wie === 'nummer' && <>
+            <input aria-label="Naam ontvanger" value={naam} onChange={e => setNaam(e.target.value)} placeholder="Naam (staat op de tegel)" style={invoer} />
+            <input aria-label="WhatsApp-nummer" inputMode="tel" value={tel} onChange={e => setTel(e.target.value)} placeholder="06 12345678" style={invoer} />
+          </>}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select aria-label="Werkt" value={minuten} onChange={e => setMinuten(Number(e.target.value))} style={{ ...invoer, width: 'auto' }}>
+              {DUREN.map(([m, t]) => <option key={m} value={m}>Werkt {t}</option>)}
+            </select>
+            <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input type="checkbox" checked={geluid} onChange={e => setGeluid(e.target.checked)} /> Geluid toestaan (die persoon kiest het zelf bij elke start)
+            </label>
+          </div>
+          <button disabled={bezig || !compleet} onClick={stuur} style={knop(true)}>{bezig ? 'Versturen…' : 'Stuur cameralink'}</button>
+          {uit && <div role={uit.ok ? 'status' : 'alert'} data-camera-vragen={uit.ok ? 'verstuurd' : 'fout'} style={{ fontSize: 13, color: uit.ok ? GROEN : ROOD }}>{uit.tekst}</div>}
+        </div>)}
+    </section>
+  );
+}
+
+// QR-code voor een evenement (Boaz 24-12-2026): wie scant, vult een naam in en zendt meteen.
+// De code staat alleen hier in beeld (SAK bewaart de hash); kwijt = nieuwe maken en de oude intrekken.
+function CameraQrPaneel({ pid, kan, klaar }: { pid: string; kan: boolean; klaar: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [lijst, setLijst] = useState<BeeldQr[] | null>(null);
+  const [lijstFout, setLijstFout] = useState<string | null>(null);
+  const [naam, setNaam] = useState(''), [uren, setUren] = useState(8), [max, setMax] = useState(5);
+  const [nieuw, setNieuw] = useState<(BeeldQr & { link: string; svg: string }) | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const laadLijst = useCallback(() => beeld.qrLijst(pid).then(x => { setLijst(x.qr); setLijstFout(null); })
+    .catch((e: ApiFout) => setLijstFout(e.message)), [pid]);
+  useEffect(() => { if (open) laadLijst(); }, [open, laadLijst]);
+  async function doe(f: () => Promise<unknown>) {
+    setBezig(true); setFout(null);
+    try { await f(); } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); laadLijst(); klaar(); }
+  }
+  const plaatje = nieuw ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nieuw.svg)}` : '';
+  const geldig = lijst?.filter(q => q.geldig) ?? [];
+  return (
+    <section aria-label="QR-code voor dit evenement" style={paneel}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ ...KOP, flex: 1 }}>QR-code: scannen en zenden</div>
+        <button aria-expanded={open} onClick={() => setOpen(x => !x)} style={knop(!open)}>{open ? 'Sluiten' : 'QR-code…'}</button>
+      </div>
+      {open && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ fontSize: 12, color: GRIJS }}>Eén code voor meerdere mensen, zonder account. Wie scant, typt een naam en zendt meteen; die naam controleert niemand. De code verloopt, je kunt hem intrekken, en er zenden er nooit meer tegelijk dan je kiest.</div>
+        {nieuw ? (
+          <div data-qr-nieuw style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+            <img src={plaatje} alt={`QR-code ${nieuw.naam}`} width={220} height={220} style={{ background: '#fff', padding: 6 }} />
+            <div style={{ fontSize: 13 }}>QR-code <b>{nieuw.naam}</b> · werkt tot {tijd(nieuw.tot)} · hooguit {nieuw.maxZenders} tegelijk</div>
+            <div style={{ fontSize: 12, color: GOUD }}>Je ziet deze code maar één keer. Download hem of laat hem nu scannen.</div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <a href={plaatje} download={`SAK-camera-${nieuw.naam}.svg`} style={{ ...knop(true), textDecoration: 'none' }}>Download</a>
+              <button onClick={() => navigator.clipboard?.writeText(nieuw.link).catch(() => {})} style={knop()}>Kopieer link</button>
+              {'share' in navigator && <button onClick={() => navigator.share({ title: `SAK · camera ${nieuw.naam}`, url: nieuw.link }).catch(() => {})} style={knop()}>Delen…</button>}
+              <button onClick={() => setNieuw(null)} style={knop()}>Klaar</button>
+            </div>
+          </div>
+        ) : !kan
+          ? <div style={{ fontSize: 13, color: GOUD }}>Kan nu niet: zet camerabeeld aan, zet het evenement op Actief en controleer of de mediadienst verbonden is.</div>
+          : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <input aria-label="Naam QR-code" value={naam} onChange={e => setNaam(e.target.value)} maxLength={40} placeholder="Waar hij hangt of voor wie, bijv. Ingang of Buurtteam" style={invoer} />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <select aria-label="Werkt (uren)" value={uren} onChange={e => setUren(Number(e.target.value))} style={{ ...invoer, width: 'auto' }}>
+                {[1, 2, 4, 8, 12, 24].map(u => <option key={u} value={u}>Werkt {u} uur</option>)}
+              </select>
+              <select aria-label="Tegelijk" value={max} onChange={e => setMax(Number(e.target.value))} style={{ ...invoer, width: 'auto' }}>
+                {[1, 2, 3, 5, 10, 20].map(n => <option key={n} value={n}>Hooguit {n} tegelijk</option>)}
+              </select>
+            </div>
+            <button disabled={bezig || !naam.trim()} onClick={() => doe(async () => { setNieuw(await beeld.qrMaken(pid, { naam, uren, maxZenders: max })); setNaam(''); })} style={knop(true)}>Maak QR-code</button>
+          </div>}
+        {fout && <div role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</div>}
+        {lijstFout ? <div role="alert" style={{ fontSize: 12, color: ROOD }}>QR-codes laden mislukt: {lijstFout}</div>
+          : lijst && (geldig.length === 0
+            ? <div data-qr-lijst="leeg" style={{ fontSize: 12, color: GRIJS }}>Geen geldige QR-code: niemand kan nu via een QR-code zenden.</div>
+            : geldig.map(q => (
+              <div key={q.id} data-qr={q.naam} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, borderTop: '1px solid #232a31', paddingTop: 6 }}>
+                <span style={{ flex: 1 }}><b>{q.naam}</b> · tot {tijd(q.tot)} · {q.live} live · {q.zenders} ooit gestart · max {q.maxZenders}</span>
+                <button disabled={bezig} onClick={() => doe(() => beeld.qrIntrekken(q.id))} style={knop(true, ROOD)}>Intrekken</button>
+              </div>)))}
+      </div>}
+    </section>
   );
 }

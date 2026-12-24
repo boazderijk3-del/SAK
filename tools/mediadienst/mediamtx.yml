@@ -18,7 +18,8 @@ api: true
 apiAddress: 127.0.0.1:9997
 metrics: false
 pprof: false
-playback: false
+playback: true            # terugspoelen tijdens live: de laatste LOKAAL_MIN minuten van de schijf (inhalen.sh)
+playbackAddress: 127.0.0.1:9996   # alleen via Caddy (/playback/...), en ook hier vraagt MediaMTX SAK om toestemming
 
 # ---- zenden
 rtsp: true

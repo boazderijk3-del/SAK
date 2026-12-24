@@ -146,3 +146,90 @@ function HoudVastStop({ stop }: { stop: () => void }) {
     </button>
   );
 }
+
+/**
+ * Een cameralink uit WhatsApp (beeld.py, uitnodigen): /sak/beeld/c/<sleutel>. De link is per
+ * persoon en tijdelijk; verlopen of ingetrokken staat er in woorden, nooit een leeg scherm.
+ */
+export function CameraLink() {
+  const sleutel = decodeURIComponent(location.pathname.split('/').pop() ?? '');
+  const [d, setD] = useState<{ naam: string; whip: string; geluid: boolean; tot: string | null } | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => {
+    fetch('/api/beeld/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sleutel }) })
+      .then(async r => {
+        const x = await r.json().catch(() => null);
+        if (!r.ok) throw new Error(x?.detail?.fout ?? `De server gaf fout ${r.status}. Vraag de meldkamer om een nieuwe link.`);
+        setD(x); document.title = `SAK · ${x.naam} zendt`;
+      })
+      .catch(e => setFout(e instanceof TypeError ? 'Geen verbinding met de server. Controleer je internet en open de link opnieuw.' : String(e.message)));
+  }, [sleutel]);
+  const tot = d?.tot ? new Date(d.tot).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : null;
+  return (
+    <div style={{ minHeight: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif', display: 'flex', flexDirection: 'column', gap: 12, padding: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+        <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: GOUD }}>SAK</span>
+        <span style={{ fontSize: 15 }}>{d?.naam ?? 'Cameralink'}</span>
+      </div>
+      {fout ? <div role="alert" data-link-stand="fout" style={{ color: ROOD, fontSize: 16 }}>{fout}</div>
+        : !d ? <div data-link-stand="laden" style={{ color: '#8a949e' }}>Link controleren…</div>
+        : <>
+          {tot && <div data-link-tot style={{ color: '#8a949e', fontSize: 14 }}>Deze link is alleen voor jou en werkt tot {tot}.</div>}
+          <Zender geluidMag={d.geluid} verbind={async () => ({ whip: d.whip, sleutel, geluid: d.geluid })} />
+        </>}
+    </div>
+  );
+}
+
+/**
+ * De QR-code van een evenement (beeld.py, qr_openen): /sak/beeld/q/<code>. Iedereen die scant
+ * vult een naam in en zendt meteen, als een eigen bron. Deze telefoon onthoudt zijn eigen sleutel,
+ * zodat opnieuw starten dezelfde tegel geeft.
+ */
+export function CameraQr() {
+  const code = decodeURIComponent(location.pathname.split('/').pop() ?? '');
+  const bewaar = `sak-beeld-qr:${code}`;
+  const [info, setInfo] = useState<{ evenement: string; tot: string } | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [naam, setNaam] = useState(() => localStorage.getItem(`${bewaar}:naam`) ?? '');
+  const [klaar, setKlaar] = useState(false);
+  async function vraag(b: Record<string, string>) {
+    let r: Response;
+    try { r = await fetch('/api/beeld/qr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, ...b }) }); }
+    catch { throw new Error('Geen verbinding met de server. Controleer je internet en scan opnieuw.'); }
+    const x = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(x?.detail?.fout ?? `De server gaf fout ${r.status}.`);
+    return x;
+  }
+  useEffect(() => { vraag({}).then(setInfo).catch(e => setFout(e.message)); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const tot = info ? new Date(info.tot).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : null;
+  return (
+    <div style={{ minHeight: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif', display: 'flex', flexDirection: 'column', gap: 12, padding: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+        <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: GOUD }}>SAK</span>
+        <span style={{ fontSize: 15 }}>{info ? `Live beeld naar de meldkamer · ${info.evenement}` : 'Live beeld naar de meldkamer'}</span>
+      </div>
+      {fout && !klaar ? <div role="alert" data-qr-stand="fout" style={{ color: ROOD, fontSize: 16 }}>{fout}</div>
+        : !info ? <div data-qr-stand="laden" style={{ color: '#8a949e' }}>Code controleren…</div>
+        : !klaar ? (
+          <form data-qr-stand="naam" onSubmit={e => { e.preventDefault(); if (naam.trim()) { localStorage.setItem(`${bewaar}:naam`, naam.trim()); setKlaar(true); } }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 15 }}>
+              Je naam, zodat de meldkamer weet wie er filmt
+              <input aria-label="Je naam" value={naam} onChange={e => setNaam(e.target.value)} maxLength={40} autoComplete="name"
+                style={{ background: '#151a1f', color: '#e6e9ec', border: '1px solid #2c343c', padding: '12px 10px', fontSize: 17, width: '100%', minWidth: 0, boxSizing: 'border-box' }} />
+            </label>
+            <button type="submit" disabled={!naam.trim()} style={{ minHeight: 52, border: 0, background: GOUD, color: '#0a0c0e', fontSize: 17, fontWeight: 700 }}>Verder</button>
+            <div style={{ color: '#8a949e', fontSize: 13 }}>Deze code werkt tot {tot}. Je krijgt geen account; de meldkamer ziet je naam zoals je hem hier typt.</div>
+          </form>
+        ) : (
+          <Zender verbind={async () => {
+            const eigen = localStorage.getItem(`${bewaar}:sleutel`);
+            const x = await vraag(eigen ? { naam, sleutel: eigen } : { naam });
+            localStorage.setItem(`${bewaar}:sleutel`, x.sleutel);
+            return { whip: x.whip, sleutel: x.sleutel, geluid: x.geluid };
+          }} />
+        )}
+    </div>
+  );
+}

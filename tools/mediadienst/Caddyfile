@@ -5,6 +5,10 @@
 	handle /v3/* {
 		reverse_proxy 127.0.0.1:9997
 	}
+	# Terugspoelen tijdens live (playback van MediaMTX), met de kijksleutel van SAK in het adres.
+	handle_path /playback/* {
+		reverse_proxy 127.0.0.1:9996
+	}
 	handle {
 		reverse_proxy 127.0.0.1:8889
 	}

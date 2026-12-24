@@ -160,12 +160,13 @@ def sjabloon_tekst(t: str) -> str:
 # ---------------------------------------------------------------- versturen
 
 def klaarzetten(con, gs, tekst: str, antwoorden: list[str] = (), ids: list[str] | None = None,
-                voorkeur: str | None = None, params: list[str] | None = None) -> dict:
+                voorkeur: str | None = None, params: list[str] | None = None, knop: str | None = None) -> dict:
     """Het bericht zoals Meta het wil. Weigert als het niet mag of niet kan.
     `ids`: eigen id's voor de antwoordknoppen (taken: t:<id>:op), anders a0, a1, a2.
     `voorkeur`: het SAK-sjabloon dat past (sak_info, sak_status), als Meta het goedkeurde;
     anders het gewone sjabloon. `params`: de invulvelden van dat sjabloon, als het er
-    meer dan één heeft (sak_gesprek: evenement en tekst); anders alleen de tekst."""
+    meer dan één heeft (sak_gesprek: evenement en tekst); anders alleen de tekst.
+    `knop`: het variabele eind van de link-knop van dat sjabloon (sak_camera)."""
     if not aangesloten():
         raise HTTPException(503, {"fout": "WhatsApp is nog niet aangesloten. Zie Beheer → WhatsApp."})
     c = instelling()
@@ -179,9 +180,11 @@ def klaarzetten(con, gs, tekst: str, antwoorden: list[str] = (), ids: list[str] 
                                        for i, a in enumerate(antwoorden[:3])]}}}
         return basis | {"type": "text", "text": {"preview_url": False, "body": tekst}}
     if voorkeur and c["aanbieder"] == "meta" and goedgekeurd(con, voorkeur) and params:
+        delen = [{"type": "body", "parameters": [{"type": "text", "text": sjabloon_tekst(p)} for p in params]}]
+        if knop:
+            delen.append({"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": knop}]})
         return basis | {"type": "template", "template": {
-            "name": voorkeur, "language": {"code": c["taal"]},
-            "components": [{"type": "body", "parameters": [{"type": "text", "text": sjabloon_tekst(p)} for p in params]}]}}
+            "name": voorkeur, "language": {"code": c["taal"]}, "components": delen}}
     naam = voorkeur if (voorkeur and c["aanbieder"] == "meta" and goedgekeurd(con, voorkeur)) else sjabloon(con)
     if not naam:
         raise HTTPException(409, {"fout": "Het laatste bericht van deze persoon is meer dan 24 uur oud (of er was nog geen "

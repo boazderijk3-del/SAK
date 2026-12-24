@@ -75,8 +75,10 @@ def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
     r = _rij(oid)
     assert r["stand"] == "upload" and r["duur_ms"] == 60040
     assert r["begin_op"] == datetime(2026, 12, 24, 2, 10, tzinfo=timezone.utc)
+    # De begintijd volgens de beeldserver gaat terug, voor creation_time in de mp4 (opslaan.sh).
+    assert regels[4] == "2026-12-24T02:10:00.000000Z"
     assert r["bewaren_tot"] == r["begin_op"] + timedelta(days=90)
-    # Nog niet klaar: niet te downloaden.
+    # Nog niet klaar: niet te downloaden. (In de naam: Nederlandse tijd.)
     assert beheer["c"].get(f"/api/sak/beeld/opnames/{oid}/download", follow_redirects=False).status_code == 404
     assert TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}").status_code == 200
     lijst = beheer["c"].get(f"/api/sak/beeld/bronnen/{br['id']}/opnames").json()
@@ -85,7 +87,7 @@ def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
     assert d.status_code == 302
     q = parse_qs(urlsplit(d.headers["location"]).query)
     assert q["X-Amz-Expires"] == ["300"]
-    assert q["response-content-disposition"] == ['attachment; filename="Telefoon-Jan_20261224-021000Z.mp4"']
+    assert q["response-content-disposition"] == ['attachment; filename="Telefoon-Jan_2026-12-24_03-10-00.mp4"']
     from sak_api.db import pool
     with pool().connection() as con:
         n = con.execute("select count(*) as n from audit.log where actie = 'beeld.gedownload'"
@@ -225,3 +227,144 @@ def test_personeel_streamt_met_een_knop_eigen_bron_en_elke_start_een_nieuwe_sleu
     assert bron["soort"] == "telefoon" and bron["dragerId"] and bron["naam"].startswith("Telefoon ")
     # Niet voor een evenement waar je niet werkt.
     assert tel.post(f"/api/mobiel/beeld/{uuid.uuid4()}/start").status_code == 403
+
+
+def test_knippen_over_minuten_heen_en_een_foto(beheer, s3):
+    """Een stuk over twee stukken van een minuut heen, met een gat erin; en een foto. De beeldserver
+    krijgt precies wat hij nodig heeft (knippen.sh), downloaden staat in het logboek."""
+    from sak_api.db import pool
+    with pool().connection() as con:      # gedeelde database: geen klussen van een eerdere run voor
+        con.execute("update sak.beeld_export set stand = 'mislukt' where stand in ('wacht', 'bezig')")
+    br = _bron(beheer, soort="telefoon", naam="Telefoon Knip")
+    _aan(beheer)
+    app, c = beheer["app"], beheer["c"]
+    ids = []
+    # 03:10:00-03:11:00 en, na een gat van 30 s, 03:11:30-03:12:30 (Nederlandse tijd = UTC+1)
+    for naam in ("2026-12-24_03-10-00-000000_+0100.mp4", "2026-12-24_03-11-30-000000_+0100.mp4"):
+        oid = _stuk(app, br["pad"], bestand=naam, duur="1m0s").text.splitlines()[1]
+        TestClient(app).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+        ids.append(oid)
+    mk = lambda **k: c.post(f"/api/sak/beeld/bronnen/{br['id']}/knippen", json=k)   # noqa: E731
+    assert mk(soort="video", van="2026-12-24T02:20:00Z", tot="2026-12-24T02:21:00Z").status_code == 422   # geen beeld
+    assert mk(soort="video", van="2026-12-24T02:10:00Z", tot="2026-12-24T04:11:00Z").status_code == 422   # te lang
+    r = mk(soort="video", van="2026-12-24T02:10:30Z", tot="2026-12-24T02:12:00Z")
+    assert r.status_code == 200, r.text
+    assert r.json()["stand"] == "wacht"
+    klus = TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text.splitlines()
+    assert TestClient(app).get("/api/beeld/klus?dienst=raden").status_code == 401
+    assert klus[0] == "klus" and klus[1] == r.json()["id"] and klus[2] == "video"
+    assert float(klus[3]) == 30.0              # 30 s in het eerste stuk
+    assert float(klus[4]) == 60.0              # 30 s + (gat telt niet) 30 s
+    assert klus[5] == "2026-12-24T02:10:30Z" and "Telefoon Knip" in klus[6] and "24-12-2026 03:10:30" in klus[6]
+    assert urlsplit(klus[7]).path.startswith(f"/sak-beeld/export/{beheer['pid']}/{br['id']}/")
+    assert len(klus[8:]) == 2 and all("X-Amz-Signature" in x for x in klus[8:])
+    assert TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text == "niets\n"      # al bezig: niet dubbel
+    knip = c.get(f"/api/sak/beeld/bronnen/{br['id']}/knipsels").json()["knipsels"][0]
+    assert knip["stand"] == "bezig"
+    assert c.get(f"/api/sak/beeld/knipsels/{knip['id']}/download", follow_redirects=False).status_code == 404
+    TestClient(app).post(f"/api/beeld/klus/{knip['id']}/klaar?dienst={GEHEIM}&bytes=1234")
+    d = c.get(f"/api/sak/beeld/knipsels/{knip['id']}/download", follow_redirects=False)
+    assert d.status_code == 302
+    assert parse_qs(urlsplit(d.headers["location"]).query)["response-content-disposition"] == [
+        'attachment; filename="Telefoon-Knip_2026-12-24_03-10-30_tot_03-12-00.mp4"']
+    # Foto: één stuk, het moment erin.
+    f = mk(soort="foto", van="2026-12-24T02:11:45Z").json()
+    klus = TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text.splitlines()
+    assert klus[2] == "foto" and float(klus[3]) == 15.0 and len(klus[8:]) == 1 and klus[7].split("?")[0].endswith(".jpg")
+    TestClient(app).post(f"/api/beeld/klus/{f['id']}/mislukt?dienst={GEHEIM}", json={"fout": "foto maken mislukt (ffmpeg)"})
+    lijst = {k["id"]: k for k in c.get(f"/api/sak/beeld/bronnen/{br['id']}/knipsels").json()["knipsels"]}
+    assert (lijst[f["id"]]["stand"], lijst[f["id"]]["fout"]) == ("mislukt", "foto maken mislukt (ffmpeg)")
+    from sak_api.db import pool
+    with pool().connection() as con:
+        acties = [x["actie"] for x in con.execute("select actie from audit.log where details->>'export' = %s order by tijd",
+                                                   (knip["id"],)).fetchall()]
+    assert acties == ["beeld.knip_gevraagd", "beeld.knip_gedownload"]
+    with pool().connection() as con:      # niets laten klaarstaan voor de beeldserver van de e2e
+        con.execute("update sak.beeld_export set stand = 'mislukt' where stand in ('wacht', 'bezig')")
+    # Opruimen: over de termijn gaat een knipsel ook uit de opslag.
+    with pool().connection() as con:
+        con.execute("update sak.beeld_export set bewaren_tot = now() - interval '1 day' where id = %s", (knip["id"],))
+    weg = []
+    from sak_api.beeld import opruimen
+    opruimen(verwijderaar=weg.append)
+    assert any(k.endswith(".mp4") and "/export/" in "/" + k for k in weg)
+
+
+def test_opslaan_stokt_en_een_krappe_schijf_staan_in_rood(beheer, s3):
+    """Live, maar al minuten geen nieuw opgeslagen stuk: 'stokt'. En de beeldserver meldt zijn vrije schijf."""
+    from sak_api.db import pool
+    br = _bron(beheer, soort="telefoon", naam="Telefoon Stokt")
+    _aan(beheer)
+    with pool().connection() as con:
+        con.execute("update sak.beeld_bron set live = true, live_sinds = now() - interval '10 minutes' where id = %s", (br["id"],))
+        con.execute("insert into sak.beeld_dienst (id, bereikbaar, gecontroleerd) values (true, true, now())"
+                    " on conflict (id) do update set bereikbaar = true, gecontroleerd = now()")
+    stand = lambda: next(b for b in beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()["bronnen"] if b["id"] == br["id"])  # noqa: E731
+    assert stand()["opslag"] == "stokt"
+    oid = _stuk(beheer["app"], br["pad"], bestand="x.mp4").text.splitlines()[1]
+    TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+    assert stand()["opslag"] == "ok"
+    # Vrije schijf: bij elk stuk meegestuurd, krap onder 5 GB.
+    TestClient(beheer["app"]).post(f"/api/beeld/opname?dienst={GEHEIM}",
+                                   json={"pad": br["pad"], "bestand": "y.mp4", "duur": "60", "bytes": 1, "vrij_mb": 3200})
+    d = beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()["mediadienst"]
+    assert d["schijfVrijMb"] == 3200 and d["schijf"] == "krap"
+    with pool().connection() as con:
+        con.execute("update sak.beeld_bron set live = false where id = %s", (br["id"],))
+
+
+def test_beheerder_wist_zelf_per_opname_camera_en_evenement_beeld_bij_een_melding_blijft(beheer, s3, monkeypatch):
+    """Boaz 24-12-2026: "ik kan zelf de beelden ook gewoon wissen. als er niets mee aan de hand is."""
+    from sak_api import beeld
+    from sak_api.db import pool
+    from test_beheer import ingelogd
+    weg = []
+    monkeypatch.setattr(beeld, "opruimen", lambda verwijderaar=None: weg.append(1) or 0)
+    a_bron, b_bron = _bron(beheer, naam="Wis A"), _bron(beheer, naam="Wis B")
+    _aan(beheer)
+    nu = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=1))).strftime("%Y-%m-%d_%H-%M-%S-%f_+0100")
+
+    def klaar(pad):
+        oid = _stuk(beheer["app"], pad, bestand=nu).text.splitlines()[1]
+        TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+        return oid
+    a1, a2, a_melding = klaar(a_bron["pad"]), klaar(a_bron["pad"]), klaar(a_bron["pad"])
+    b1 = klaar(b_bron["pad"])
+    bezig = _stuk(beheer["app"], b_bron["pad"], bestand=nu).text.splitlines()[1]      # nog niet geüpload
+    with pool().connection() as con:
+        m = con.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, type, prioriteit)"
+                        " select %s, opdrachtgever_id, id, now(), 'medewerker', 'Overig', 'P3' from ssot.project where id = %s"
+                        " returning id", (uuid.uuid4(), beheer["pid"])).fetchone()
+    assert beheer["c"].post(f"/api/sak/beeld/opnames/{a_melding}/bewaren", json={"meldingId": str(m["id"])}).status_code == 200
+
+    # Alleen de beheerder, en alleen met bevestiging.
+    centralist = ingelogd(beheer["app"], {"sak": "centralist"})
+    assert centralist.post(f"/api/sak/beeld/opnames/{a1}/wissen", json={"bevestigd": True}).status_code == 403
+    assert beheer["c"].post(f"/api/sak/beeld/opnames/{a1}/wissen", json={}).status_code == 422
+
+    # Eén opname.
+    r = beheer["c"].post(f"/api/sak/beeld/opnames/{a1}/wissen", json={"bevestigd": True})
+    assert r.status_code == 200 and r.json()["gewist"] == 1 and weg
+    lijst = lambda bid: [x["id"] for x in beheer["c"].get(f"/api/sak/beeld/bronnen/{bid}/opnames").json()["opnames"]]  # noqa: E731
+    assert a1 not in lijst(a_bron["id"]) and a2 in lijst(a_bron["id"])
+    assert beheer["c"].get(f"/api/sak/beeld/opnames/{a1}/download", follow_redirects=False).status_code == 404
+    # Een opname bij een melding alleen met een eigen, tweede bevestiging.
+    r = beheer["c"].post(f"/api/sak/beeld/opnames/{a_melding}/wissen", json={"bevestigd": True})
+    assert r.status_code == 409 and r.json()["detail"]["melding"] is True
+
+    # Per camera: de melding blijft staan en wordt geteld.
+    r = beheer["c"].post(f"/api/sak/beeld/bronnen/{a_bron['id']}/wissen", json={"bevestigd": True})
+    assert r.json() == {"gewist": 1, "knipsels": 0, "overgeslagenMelding": 1}
+    assert lijst(a_bron["id"]) == [a_melding]
+    # Per evenement: b1 weg, wat nog wordt geüpload blijft (anders blijft het in de opslag staan).
+    r = beheer["c"].post(f"/api/sak/beeld/{beheer['pid']}/wissen", json={"bevestigd": True})
+    assert r.status_code == 200 and r.json()["gewist"] >= 1
+    assert b1 not in lijst(b_bron["id"]) and bezig in lijst(b_bron["id"]) and a_melding in lijst(a_bron["id"])
+
+    # Het logboek: wie, wat, wanneer.
+    with pool().connection() as con:
+        regels = con.execute("select gebruiker_id, details from audit.log where actie = 'beeld.gewist'"
+                             " and details->>'project' = %s order by tijd desc limit 3", (str(beheer["pid"]),)).fetchall()
+    assert [("evenement" in x["details"], x["details"].get("bron"), x["details"].get("opname")) for x in regels] == [
+        (True, None, None), (False, a_bron["id"], None), (False, None, a1)]
+    assert regels[1]["details"]["overgeslagen_melding"] == 1 and all(x["gebruiker_id"] for x in regels)

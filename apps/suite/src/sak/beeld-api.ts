@@ -7,11 +7,19 @@ export type Bron = {
   dragerId: string | null; drager: string | null; roepnaam: string | null; actief: boolean;
   live: boolean; liveSinds: string | null; gestopt: string | null;
   gezien: boolean; gezienDoor: string | null; gezienOp: string | null; geluid: boolean;
+  geldigTot: string | null; uitgenodigd: string | null;
+  viaQr: string | null;
+  opslag: 'ok' | 'stokt' | null;   // live en wordt bewaard, of: live maar er komt geen nieuw stuk bij       // via de QR-code: naam zelf ingevuld, niet gecontroleerd     // cameralink via WhatsApp: tot wanneer, naar welk nummer (laatste 4)
 };
 export type Mediadienst =
   | { stand: 'niet ingesteld'; uitleg: string }
   | { stand: 'kwijt'; adres: string; sinds: string | null; uitleg: string }
-  | { stand: 'ok'; adres: string; gecontroleerd: string };
+  | { stand: 'ok'; adres: string; gecontroleerd: string; schijfVrijMb?: number; schijf?: 'krap' };
+export type Knipsel = {
+  id: string; soort: 'video' | 'foto'; van: string; tot: string; stand: 'wacht' | 'bezig' | 'klaar' | 'mislukt';
+  fout: string | null; bytes: number; gemaakt: string; bewarenTot: string; door: string | null;
+};
+export type BeeldQr = { id: string; naam: string; maxZenders: number; tot: string; ingetrokken: string | null; geldig: boolean; zenders: number; live: number };
 export type Opslag = { ingesteld: boolean; opslaan: boolean; bewaarDagen: number; meldingDagen: number };
 export type Beeld = {
   project: { id: string; naam: string; actief: boolean }; aan: boolean; mediadienst: Mediadienst; bronnen: Bron[]; nu: string;
@@ -38,6 +46,20 @@ async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
   return d as T;
 }
 
+// Zoeken met AI in opgeslagen beeld (beeld_ai.py). Een treffer is goud tot een mens oordeelt.
+export type AiStand = { aan: boolean; ingesteld: boolean; waarom: string; model: string; maandKosten: number; maandLimiet: number; opslag: boolean };
+export type Treffer = { id: string; bronId: string; bron: string; tijd: string; opnameId: string; mate: 'sterk' | 'mogelijk'; waarom: string; oordeel: 'klopt' | 'klopt niet' | null; oordeelDoor: string | null };
+export type Zoekopdracht = {
+  id: string; soort: 'zoek' | 'beschrijf'; vraag: string; reden: 'vermissing' | 'incident'; van: string; tot: string;
+  stand: 'beelden' | 'kijkt' | 'klaar' | 'mislukt' | 'limiet' | 'gestopt'; fout: string; model: string; kosten: number; schatting: number;
+  beelden: number; gedaan: number; gemaakt: string; door: string | null; beschrijving: { tijd: string; tekst: string }[] | null; twijfel: string;
+  treffers: Treffer[];
+};
+export type ZoekVraag = { soort: 'zoek' | 'beschrijf'; vraag: string; reden: 'vermissing' | 'incident'; bronIds: string[]; van: string; tot: string };
+export type Schatting = { beelden: number; schatting: number; model: string; max: number; maandOver: number };
+
+export type Gewist = { gewist: number; knipsels: number; overgeslagenMelding: number };
+
 export const SOORTNAAM: Record<Soort, string> = { vast: 'Vaste camera', bodycam: 'Bodycam', drone: 'Drone', telefoon: 'Telefoon' };
 export const SOORTICOON: Record<Soort, string> = { vast: 'videocam', bodycam: 'video_camera_front', drone: 'flight', telefoon: 'smartphone' };
 
@@ -55,9 +77,35 @@ export const beeld = {
   zetOpslag: (pid: string, o: Omit<Opslag, 'ingesteld'>) =>
     vraag<Beeld>(`/api/sak/beeld/${pid}/opslag`, { method: 'PUT', body: JSON.stringify(o) }),
   download: (oid: string) => `/api/sak/beeld/opnames/${oid}/download`,
-  kijken: (bid: string) => vraag<{ whep: string; sleutel: string; geldigTot: string; geluid: boolean }>(`/api/sak/beeld/bronnen/${bid}/kijken`, { method: 'POST' }),
+  ai: (pid: string) => vraag<AiStand>(`/api/sak/beeld/${pid}/ai`),
+  zetAi: (pid: string, aan: boolean) => vraag<AiStand>(`/api/sak/beeld/${pid}/ai`, { method: 'PUT', body: JSON.stringify({ aan }) }),
+  zoekopdrachten: (pid: string) => vraag<{ zoekopdrachten: Zoekopdracht[]; ai: AiStand }>(`/api/sak/beeld/${pid}/zoeken`),
+  schatting: (pid: string, z: ZoekVraag) => vraag<Schatting>(`/api/sak/beeld/${pid}/zoeken`, { method: 'POST', body: JSON.stringify({ ...z, alleenSchatting: true }) }),
+  zoeken: (pid: string, z: ZoekVraag) => vraag<Schatting & { id: string }>(`/api/sak/beeld/${pid}/zoeken`, { method: 'POST', body: JSON.stringify(z) }),
+  stopZoeken: (zid: string) => vraag<{ ok: boolean }>(`/api/sak/beeld/zoeken/${zid}/stoppen`, { method: 'POST' }),
+  oordeel: (tid: string, oordeel: 'klopt' | 'klopt niet' | null) =>
+    vraag<{ ok: boolean }>(`/api/sak/beeld/treffers/${tid}/oordeel`, { method: 'POST', body: JSON.stringify({ oordeel }) }),
+  trefferBeeld: (tid: string) => `/api/sak/beeld/treffers/${tid}/beeld`,
+  // Wissen (alleen de beheerder). Een grote wisactie slaat beeld bij een melding over.
+  wisOpname: (oid: string, ookBijMelding = false) =>
+    vraag<Gewist>(`/api/sak/beeld/opnames/${oid}/wissen`, { method: 'POST', body: JSON.stringify({ bevestigd: true, ookBijMelding }) }),
+  wisBron: (bid: string) => vraag<Gewist>(`/api/sak/beeld/bronnen/${bid}/wissen`, { method: 'POST', body: JSON.stringify({ bevestigd: true }) }),
+  wisEvenement: (pid: string) => vraag<Gewist>(`/api/sak/beeld/${pid}/wissen`, { method: 'POST', body: JSON.stringify({ bevestigd: true }) }),
+  kijken: (bid: string) => vraag<{ whep: string; sleutel: string; geldigTot: string; geluid: boolean; terug: string; pad: string }>(`/api/sak/beeld/bronnen/${bid}/kijken`, { method: 'POST' }),
   // Personeel: zelf streamen met één knop (beeld.py, zelf_starten).
   mijn: () => vraag<{ evenementen: { projectId: string; aan: boolean; kan: boolean; waarom: string | null }[] }>('/api/mobiel/beeld'),
   zelf: (pid: string) => vraag<{ bron: string; naam: string; whip: string; sleutel: string; geluid: boolean }>(`/api/mobiel/beeld/${pid}/start`, { method: 'POST' }),
+  // Cameralink via WhatsApp: per persoon, tijdelijk, in te trekken (beeld.py, uitnodigen).
+  uitnodigen: (pid: string, u: { id: string; contact?: string; telefoon?: string; naam?: string; minuten: number; geluid: boolean }) =>
+    vraag<{ bron: Bron; status: string }>(`/api/sak/beeld/${pid}/uitnodigen`, { method: 'POST', body: JSON.stringify(u) }),
+  // Knippen en foto's: de beeldserver maakt ze (knippen.sh); downloaden staat in het logboek.
+  knippen: (bid: string, k: { soort: 'video' | 'foto'; van: string; tot?: string }) =>
+    vraag<Knipsel>(`/api/sak/beeld/bronnen/${bid}/knippen`, { method: 'POST', body: JSON.stringify(k) }),
+  knipsels: (bid: string) => vraag<{ knipsels: Knipsel[] }>(`/api/sak/beeld/bronnen/${bid}/knipsels`),
+  knipselDownload: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download`,
+  qrLijst: (pid: string) => vraag<{ qr: BeeldQr[] }>(`/api/sak/beeld/${pid}/qr`),
+  qrMaken: (pid: string, q: { naam: string; uren: number; maxZenders: number }) =>
+    vraag<BeeldQr & { link: string; svg: string }>(`/api/sak/beeld/${pid}/qr`, { method: 'POST', body: JSON.stringify(q) }),
+  qrIntrekken: (qid: string) => vraag<BeeldQr>(`/api/sak/beeld/qr/${qid}/intrekken`, { method: 'POST' }),
   luisteren: (bid: string) => vraag<{ ok: boolean }>(`/api/sak/beeld/bronnen/${bid}/luisteren`, { method: 'POST' }),
 };

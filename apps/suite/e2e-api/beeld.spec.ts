@@ -14,7 +14,30 @@ import { inloggen, maakAccount, python, sineRegno } from './helpers';
 
 const MTX = process.env.MEDIAMTX;
 const GEHEIM = 'e2e-beeld-geheim';
-let mtx: ChildProcess | null = null, ff: ChildProcess | null = null;
+let mtx: ChildProcess | null = null, ff: ChildProcess | null = null, knipper: ChildProcess | null = null, zoeker: ChildProcess | null = null;
+
+// Nep-taalmodel in de OpenAI-vorm voor zoeken met AI (beeld_ai.py): het eerste beeld "past sterk",
+// de rest niet. Het kijkt niet echt; de test gaat over de keten en het scherm, niet over het model.
+let nepAi: Server | null = null;
+const aiVragen: { beelden: number; plaatjes: number }[] = [];
+function startNepAi(): Promise<string> {
+  nepAi = createServer((req, res) => {
+    let lijf = '';
+    req.on('data', d => { lijf += d; });
+    req.on('end', () => {
+      const v = JSON.parse(lijf);
+      const delen: { type: string; text?: string }[] = v.messages[1].content;
+      const nrs = delen.filter(d => d.type === 'text' && d.text!.startsWith('Beeld ')).map(d => Number(d.text!.split(' ')[1]));
+      aiVragen.push({ beelden: nrs.length, plaatjes: delen.filter(d => d.type === 'image_url').length });
+      const antwoord = { beelden: nrs.map((n, i) => ({ nr: n, past: aiVragen.length === 1 && i === 0 ? 'sterk' : 'nee',
+        waarom: aiVragen.length === 1 && i === 0 ? 'midden in beeld: rode jas' : '' })) };
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(antwoord) }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 4700, completion_tokens: 300 } }));
+    });
+  });
+  return new Promise(r => nepAi!.listen(0, '127.0.0.1', () => { const a = nepAi!.address(); r(`http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}/v1`); }));
+}
 
 // Nep-objectopslag (S3) op 8016: PUT bewaart, GET geeft terug, met de kop die SAK in de link zette.
 const opslag = new Map<string, Buffer>();
@@ -37,7 +60,7 @@ function startOpslag() {
 }
 function startMediadienst() {
   const yml = readFileSync('../../tools/mediadienst/mediamtx.yml', 'utf8')
-    .replace('127.0.0.1:9997', '127.0.0.1:8015').replace('127.0.0.1:8889', '127.0.0.1:8014')
+    .replace('127.0.0.1:9997', '127.0.0.1:8015').replace('127.0.0.1:8889', '127.0.0.1:8014').replace('127.0.0.1:9996', '127.0.0.1:8017')
     .replace('rtspAddress: :8554', 'rtspAddress: :18554').replace('rtmpAddress: :1935', 'rtmpAddress: :11935')
     .replace('srtAddress: :8890', 'srtAddress: :18890').replaceAll(':8189', ':18189')
     // Opnemen: stukken van 4 s in /tmp, met het echte opslaan.sh.
@@ -46,6 +69,10 @@ function startMediadienst() {
   rmSync('/tmp/sak-e2e-opnames', { recursive: true, force: true });
   mkdirSync('/tmp/sak-e2e-opnames');
   writeFileSync('/tmp/sak-e2e-mediamtx.yml', yml);
+  knipper = spawn('sh', [resolve('../../tools/mediadienst/knippen.sh')], {
+    stdio: 'ignore', env: { ...process.env, SAK_ADRES: 'http://127.0.0.1:8012', BEELD_SLEUTEL: GEHEIM, KNIP_WACHT: '1' } });
+  zoeker = spawn('sh', [resolve('../../tools/mediadienst/zoekbeelden.sh')], {
+    stdio: 'ignore', env: { ...process.env, SAK_ADRES: 'http://127.0.0.1:8012', BEELD_SLEUTEL: GEHEIM, KNIP_WACHT: '1' } });
   mtx = spawn(MTX!, ['/tmp/sak-e2e-mediamtx.yml'], {
     stdio: 'ignore',
     env: { ...process.env, SAK_ADRES: 'http://127.0.0.1:8012', BEELD_SLEUTEL: GEHEIM,
@@ -53,7 +80,7 @@ function startMediadienst() {
   });
 }
 
-test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); s3?.close(); });
+test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); knipper?.kill('SIGKILL'); zoeker?.kill('SIGKILL'); s3?.close(); nepAi?.close(); });
 
 test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode mediadienst', async ({ page }) => {
   test.setTimeout(150_000);
@@ -158,6 +185,17 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     await expect(ttegel.locator('[data-geluid="aan"]')).toBeVisible();
     expect(await ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).muted)).toBe(false);
     await tp.waitForTimeout(5000);     // een paar stukken opnemen
+    // Terugspoelen tijdens live: 30 s terug, beeld van de schijf van de beeldserver, dan terug naar live.
+    await expect(ttegel.locator('[data-opslag="ok"]')).toBeVisible({ timeout: 20_000 });
+    await ttegel.getByRole('button', { name: 'Terugspoelen' }).click();
+    await ttegel.getByRole('button', { name: '30 s' }).click();
+    await expect(ttegel.locator('[data-terug]')).toContainText('Teruggespoeld');
+    await expect.poll(() => ttegel.locator('[data-terug-video]').evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 20_000 }).toBeGreaterThan(1);
+    await expect(ttegel.locator('[data-terug-fout]')).toHaveCount(0);
+    await page.screenshot({ path: 'test-results/beeld-terug.png' });
+    await ttegel.locator('[data-naar-live]').click();
+    await expect(ttegel.locator('[data-terug]')).toHaveCount(0);
+    await expect.poll(() => ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 20_000 }).toBeGreaterThan(0.5);
     // Stoppen: twee seconden vasthouden.
     const stopknop = tp.locator('[data-stoppen]');
     await stopknop.hover();
@@ -196,6 +234,36 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     await expect(page).toHaveURL(/van=mobiel/);
     await expect(page.locator(`[data-tegel="Telefoon ${mnaam}"]`).first()).toHaveAttribute('data-live', 'true');
     await expect(page.locator('[data-muur-openen]')).toHaveCount(0);
+
+    // QR-code: wie scant, typt een naam en zendt; intrekken haalt hem eraf.
+    await page.goto(`/sak/beeld?project=${sr}`);
+    const qrv = page.getByRole('region', { name: 'QR-code voor dit evenement' });
+    await qrv.getByRole('button', { name: 'QR-code…' }).click();
+    const qnaam = 'Ingang ' + randomUUID().slice(0, 4);
+    await qrv.getByLabel('Naam QR-code').fill(qnaam);
+    const [qantw] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith(`/api/sak/beeld/${sr}/qr`) && r.request().method() === 'POST'),
+      qrv.getByRole('button', { name: 'Maak QR-code' }).click()]);
+    const qlink = (await qantw.json()).link as string;
+    await expect(qrv.locator('[data-qr-nieuw] img')).toBeVisible();
+    expect(await qrv.locator('[data-qr-nieuw] img').evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(100);
+    await page.screenshot({ path: 'test-results/beeld-qr.png' });
+    const qp = await (await tel.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 402, height: 874 } })).newPage();
+    qp.on('pageerror', e => fouten.push(e.message));
+    await qp.goto(qlink);
+    await qp.getByLabel('Je naam').fill('Lisa');
+    await qp.getByRole('button', { name: 'Verder' }).click();
+    await qp.getByRole('button', { name: 'Start met geluid' }).click();
+    await expect(qp.locator('[data-zend-stand="live"]')).toBeVisible({ timeout: 20_000 });
+    const qbron = `Lisa (QR ${qnaam})`;
+    await expect(page.locator(`[data-tegel="${qbron}"]`).first()).toHaveAttribute('data-live', 'true', { timeout: 20_000 });
+    await expect(page.locator(`[data-bron="${qbron}"] [data-via-qr]`)).toContainText('naam niet gecontroleerd');
+    await qrv.getByRole('button', { name: 'Klaar' }).click();
+    await qrv.locator(`[data-qr="${qnaam}"]`).getByRole('button', { name: 'Intrekken' }).click();
+    await expect(qrv.locator(`[data-qr="${qnaam}"]`)).toHaveCount(0);
+    // De mediadienst gooit hem eraf (volgende controle), en opnieuw verbinden mag niet meer.
+    await expect.poll(async () => (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen
+      .find((x: { naam: string }) => x.naam === qbron)?.live, { timeout: 30_000 }).toBe(false);
     await tel.close();
 
     // De bodycam stopt: "Geen beeld" in woorden.
@@ -213,7 +281,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     const href = await klaar.getByRole('link', { name: 'Download' }).getAttribute('href');
     const d = await page.request.get(href!);
     expect(d.status()).toBe(200);
-    expect(d.headers()['content-disposition']).toMatch(/attachment; filename="Bodycam-B-[0-9a-f]{4}_\d{8}-\d{6}Z\.mp4"/);
+    expect(d.headers()['content-disposition']).toMatch(/attachment; filename="Bodycam-B-[0-9a-f]{4}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.mp4"/);
     const mp4 = await d.body();
     expect(mp4.length).toBeGreaterThan(1000);
     expect(mp4.subarray(4, 8).toString()).toBe('ftyp');      // een echte mp4, geen foutpagina
@@ -221,6 +289,77 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     writeFileSync('/tmp/sak-e2e-download.mp4', mp4);
     const sporen = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '/tmp/sak-e2e-download.mp4']).toString().trim();
     expect(sporen).toBe('video');
+    // Datum en tijd zitten in het bestand zelf, volgens de klok van de beeldserver: binnen een paar minuten van nu.
+    const gemaakt = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=creation_time', '-of', 'csv=p=0', '/tmp/sak-e2e-download.mp4']).toString().trim();
+    expect(Math.abs(Date.parse(gemaakt) - Date.now())).toBeLessThan(5 * 60_000);
+    const opn = (await (await page.request.get(`/api/sak/beeld/bronnen/${bron.id}/opnames`)).json()).opnames.find((o: { id: string }) => href!.includes(o.id));
+    // De mp4 bewaart hele seconden.
+    expect(Math.abs(Date.parse(gemaakt) - Date.parse(opn.begin))).toBeLessThan(1000);
+    // De hele opname als één bestand, en een foto; de beeldserver maakt ze (knippen.sh).
+    const knip = rij.locator('[data-knippen]');
+    await knip.getByRole('button', { name: 'Hele opname' }).click();
+    await knip.getByRole('button', { name: 'Maak video van dit stuk' }).click();
+    const kv = knip.locator('[data-knipsel="klaar"][data-soort="video"]').first();
+    await expect(kv).toBeVisible({ timeout: 30_000 });
+    const kd = await page.request.get((await kv.getByRole('link', { name: 'Download' }).getAttribute('href'))!);
+    expect(kd.headers()['content-disposition']).toMatch(/filename="Bodycam-B-[0-9a-f]{4}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_tot_\d{2}-\d{2}-\d{2}\.mp4"/);
+    writeFileSync('/tmp/sak-e2e-hele.mp4', await kd.body());
+    const heleDuur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', '/tmp/sak-e2e-hele.mp4']).toString().trim());
+    expect(heleDuur).toBeGreaterThan(8);          // meer dan twee stukken van 4 s, aan elkaar
+    expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=creation_time', '-of', 'csv=p=0', '/tmp/sak-e2e-hele.mp4']).toString().trim()).not.toBe('');
+    await knip.getByRole('button', { name: 'Foto op het begintijdstip' }).click();
+    const kf = knip.locator('[data-knipsel="klaar"][data-soort="foto"]').first();
+    await expect(kf).toBeVisible({ timeout: 30_000 });
+    const foto = await (await page.request.get((await kf.getByRole('link', { name: 'Download' }).getAttribute('href'))!)).body();
+    expect(foto.subarray(0, 2).toString('hex')).toBe('ffd8');       // een echte jpg
+    writeFileSync('test-results/beeld-foto.jpg', foto);
+    await expect(knip.locator('[data-knipsel="mislukt"]')).toHaveCount(0);
+
+    // Zoeken met AI in de opnames: aanzetten (beheerder), signalement, schatting, de beeldserver leest
+    // de beelden uit (zoekbeelden.sh), het (nep)model kijkt, de treffer is goud tot een mens oordeelt.
+    const aiAdres = await startNepAi();
+    process.env.SAK_SLEUTEL ??= 'e2e-hoofdsleutel-alleen-voor-de-tests-0123456789';
+    python(`from sak_api.sleutels import versleutel
+from sak_api.db import pool
+import sys
+with pool().connection() as c:
+    for naam, w in (("AI_AANBIEDER", "eigen"), ("AI_MODEL", "testmodel"), ("AI_EIGEN_ADRES", sys.argv[1])):
+        n, g, v = versleutel(naam, w)
+        c.execute("insert into sak.sleutel (naam, nonce, versleuteld, hoofdsleutel, laatste, lengte) values (%s, %s, %s, %s, '', %s)"
+                  " on conflict (naam) do update set nonce = excluded.nonce, versleuteld = excluded.versleuteld, hoofdsleutel = excluded.hoofdsleutel",
+                  (naam, n, g, v, len(w)))`, aiAdres);
+    try {
+      const paneel = page.locator('[data-beeld-ai]');
+      await page.request.put(`/api/sak/beeld/${sr}/ai`, { data: { aan: false } });     // een eerdere run in dezelfde database
+      await expect(paneel.locator('[data-ai="uit"]')).toContainText('Staat uit', { timeout: 15_000 });
+      await paneel.getByRole('button', { name: 'Aanzetten…' }).click();
+      await paneel.getByRole('button', { name: 'Zet AI in beeld aan' }).click();
+      await expect(paneel.locator('[data-ai="aan"]')).toContainText('testmodel', { timeout: 15_000 });
+      await expect(paneel.locator('[data-ai="aan"] [role="alert"]')).toHaveCount(0, { timeout: 30_000 });
+      await paneel.getByLabel('Wie of wat zoek je').fill('volwassene, rode jas');
+      await paneel.getByRole('group', { name: "Camera's" }).getByLabel(naam).check();
+      await expect(paneel.locator('[data-ai-schatting]')).toContainText('beelden (elke 5 s)');
+      await page.screenshot({ path: 'test-results/beeld-ai-vraag.png' });
+      await paneel.getByRole('button', { name: 'Zoek met AI' }).click();
+      const opdracht = paneel.locator('[data-zoekopdracht]').filter({ hasText: 'volwassene, rode jas' }).first();
+      await expect(opdracht).toHaveAttribute('data-zoekopdracht', 'klaar', { timeout: 60_000 });
+      const treffer = opdracht.locator('[data-treffer="open"]');
+      await expect(treffer).toHaveCount(1);
+      await expect(treffer).toContainText('midden in beeld: rode jas');
+      // Het plaatje is echt uitgelezen uit de opname: een jpg, verkleind.
+      await expect.poll(() => treffer.locator('img').evaluate(i => (i as HTMLImageElement).naturalWidth), { timeout: 10_000 }).toBe(768);
+      expect(aiVragen.length).toBeGreaterThan(0);
+      expect(aiVragen.every(v => v.beelden === v.plaatjes && v.beelden <= 10)).toBe(true);
+      await page.screenshot({ path: 'test-results/beeld-ai-treffer.png' });
+      await treffer.getByRole('button', { name: 'Klopt', exact: true }).click();
+      await expect(opdracht.locator('[data-treffer="klopt"]')).toBeVisible();
+      // Plaatjes zonder treffer zijn weg uit de opslag; alleen de treffer staat er nog.
+      expect([...opslag.keys()].filter(k => k.includes('/ai/'))).toHaveLength(1);
+    } finally {
+      await page.request.put(`/api/sak/beeld/${sr}/ai`, { data: { aan: false } });
+      python(`from sak_api.db import pool
+with pool().connection() as c: c.execute("delete from sak.sleutel where naam in ('AI_AANBIEDER', 'AI_MODEL', 'AI_EIGEN_ADRES')")`);
+    }
     // De telefoon deelde zijn microfoon en de bron mag geluid: daar staat het geluid wél in de opslag.
     const tbron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === tnaam);
     let tstuk: { id: string } | undefined;
@@ -235,6 +374,19 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     await klaar.getByRole('button', { name: 'Langer bewaren' }).click();
     await expect(rij.locator('[data-opname="klaar"]').first()).toContainText('tot');
     await page.screenshot({ path: 'test-results/beeld-opnames.png' });
+
+    // Zelf wissen (alleen de beheerder, met een bevestiging): één minuut, daarna de hele camera.
+    const eerste = rij.locator('[data-opname="klaar"]').first();
+    const wisId = await eerste.getAttribute('data-id');
+    await eerste.locator('[data-wis-opname]').click();
+    await expect(rij.locator('[data-wis-vraag]')).toContainText('niet terug te draaien');
+    await rij.locator('[data-wis-vraag]').getByRole('button', { name: 'Ja, wissen' }).click();
+    await expect(rij.locator(`[data-id="${wisId}"]`)).toHaveCount(0);
+    expect((await page.request.get(`/api/sak/beeld/opnames/${wisId}/download`, { maxRedirects: 0 })).status()).toBe(404);
+    await rij.getByRole('button', { name: `Wis al het beeld van ${naam}…` }).click();
+    await rij.locator(`[data-wis-alles="al het beeld van ${naam}"]`).getByRole('button', { name: 'Ja, wissen' }).click();
+    await expect(rij.locator('[data-gewist]')).toContainText('beeld gewist');
+    await page.screenshot({ path: 'test-results/beeld-gewist.png' });
 
     // Beeld op een eigen scherm: alleen de tegels, zonder beheer.
     const [muur] = await Promise.all([page.waitForEvent('popup'), page.locator('[data-muur-openen]').click()]);

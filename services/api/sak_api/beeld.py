@@ -43,7 +43,9 @@ import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from .auth import _audit, _ip
@@ -53,6 +55,9 @@ from .meldkamer import sak_gebruiker
 router = APIRouter()
 
 KIJK_GELDIG = timedelta(minutes=5)
+_NL = __import__("zoneinfo").ZoneInfo("Europe/Amsterdam")
+SCHIJF_KRAP_MB = 5000            # minder vrij op de beeldserver: rood in de meldkamer
+STOKT = timedelta(minutes=3)     # live, maar zo lang geen nieuw opgeslagen stuk: het opslaan stokt
 CONTROLE = 10.0                  # s tussen twee keer de mediadienst vragen wat er live is
 OUD = timedelta(seconds=35)      # zo lang geen geslaagde controle: de mediadienst is kwijt
 SOORTEN = ("vast", "bodycam", "drone", "telefoon")
@@ -70,7 +75,9 @@ def instelling() -> dict | None:
         return None
     # De API van MediaMTX zit achter dezelfde Caddy (/v3), zie tools/mediadienst/Caddyfile.
     api = os.environ.get("BEELD_API", "").strip().rstrip("/") or adres
-    return {"adres": adres, "api": api, "sleutel": sleutel}
+    # Terugspoelen (playback van MediaMTX) zit ook achter Caddy, op /playback.
+    terug = os.environ.get("BEELD_PLAYBACK", "").strip().rstrip("/") or f"{adres}/playback"
+    return {"adres": adres, "api": api, "sleutel": sleutel, "terug": terug}
 
 
 def _dienst_ok(geheim: str | None) -> bool:
@@ -116,7 +123,9 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
         if hmac.compare_digest(body.password, instelling()["sleutel"]):
             return {"ok": True}
         raise HTTPException(401, {"fout": "Nee."})
-    if body.action not in ("publish", "read") or not sleutel or not body.path:
+    # playback: terugspoelen in wat er de laatste tijd op de schijf van de beeldserver staat; zelfde
+    # kijksleutel als live kijken, en ook elke keer in het logboek (beeld.verbonden, protocol playback).
+    if body.action not in ("publish", "read", "playback") or not sleutel or not body.path:
         raise HTTPException(401, {"fout": "Nee."})
     with pool().connection() as con:
         b = con.execute(
@@ -125,6 +134,8 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
             " left join sak.beeld_project bp on bp.project_id = b.project_id where b.pad = %s", (body.path,)).fetchone()
         if b is None or not b["actief"] or not b["aan"] or b["status"] != "Actief":
             raise HTTPException(401, {"fout": "Nee."})
+        if body.action == "publish" and b["geldig_tot"] is not None and b["geldig_tot"] <= datetime.now(timezone.utc):
+            raise HTTPException(401, {"fout": "Nee."})      # een cameralink die verlopen is
         if body.action == "publish":
             if not hmac.compare_digest(_hash(sleutel), b["sleutel_hash"]):
                 raise HTTPException(401, {"fout": "Nee."})
@@ -134,7 +145,7 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
         if k is None:
             raise HTTPException(401, {"fout": "Nee."})
         _audit(con, k["gebruiker_id"], "beeld.verbonden", body.ip or _ip(request), project=str(b["project_id"]),
-               bron=str(b["id"]), protocol=body.protocol)
+               bron=str(b["id"]), protocol="playback" if body.action == "playback" else body.protocol)
     return {"ok": True}
 
 
@@ -173,8 +184,30 @@ def _vraag_live(c: dict) -> set[str]:
     return {p["name"] for p in d.get("items", []) if p.get("ready")}
 
 
-def ronde(vrager=None) -> dict:
-    """Zet `live` gelijk aan wat de mediadienst zegt. `vrager` is voor de tests."""
+# Soort zender (zoals MediaMTX hem noemt) -> het stuk van de API om hem eraf te halen.
+_SCHOP = {"webRTCSession": "webrtcsessions", "rtspSession": "rtspsessions", "rtspsSession": "rtspssessions",
+          "rtmpConn": "rtmpconns", "rtmpsConn": "rtmpsconns", "srtConn": "srtconns"}
+
+
+def _api(c: dict, pad: str, methode: str = "GET") -> dict:
+    req = urllib.request.Request(f"{c['api']}{pad}", method=methode, data=b"" if methode == "POST" else None)
+    req.add_header("Authorization", "Basic " + base64.b64encode(f"sak:{c['sleutel']}".encode()).decode())
+    with urllib.request.urlopen(req, timeout=4) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def _schop_eraf(c: dict, pad: str) -> None:
+    """Haalt de zender van dit pad af. MediaMTX vraagt alleen bij het verbinden of het mag;
+    een ingetrokken of verlopen link moet ook een lopende uitzending stoppen."""
+    bron = (_api(c, f"/v3/paths/get/{pad}").get("source") or {})
+    soort = _SCHOP.get(bron.get("type", ""))
+    if soort and bron.get("id"):
+        _api(c, f"/v3/{soort}/kick/{bron['id']}", "POST")
+
+
+def ronde(vrager=None, schopper=None) -> dict:
+    """Zet `live` gelijk aan wat de mediadienst zegt, en haalt zenders eraf die niet
+    (meer) mogen: bron ingetrokken of cameralink verlopen. `vrager`/`schopper` zijn voor de tests."""
     c = instelling()
     if c is None and vrager is None:
         return {"ingesteld": False}
@@ -194,7 +227,15 @@ def ronde(vrager=None) -> dict:
             _zet_live(con, pad, True)
         for pad in nu_live - live:
             _zet_live(con, pad, False)
-    return {"bereikbaar": True, "live": sorted(live)}
+        weg = {r["pad"] for r in con.execute(
+            "select pad from sak.beeld_bron where pad = any(%s) and (not actief or geldig_tot <= now())",
+            (list(live),)).fetchall()}
+    for pad in sorted(weg):
+        try:
+            (schopper or _schop_eraf)(c, pad)
+        except Exception as e:      # volgende ronde opnieuw
+            print("Zender eraf halen mislukt:", pad, repr(e), flush=True)
+    return {"bereikbaar": True, "live": sorted(live), "eraf": sorted(weg)}
 
 
 async def lus(stop: asyncio.Event) -> None:
@@ -230,7 +271,12 @@ def _dienst_stand(con) -> dict:
         return {"stand": "kwijt", "adres": c["adres"],
                 "sinds": d["gecontroleerd"].isoformat() if d and d["gecontroleerd"] else None,
                 "uitleg": "De mediadienst antwoordt niet. Wat er nu gefilmd wordt, komt hier niet binnen."}
-    return {"stand": "ok", "adres": c["adres"], "gecontroleerd": d["gecontroleerd"].isoformat()}
+    uit = {"stand": "ok", "adres": c["adres"], "gecontroleerd": d["gecontroleerd"].isoformat()}
+    if d.get("vrij_mb") is not None and d["vrij_op"] and nu - d["vrij_op"] < timedelta(minutes=15):
+        uit["schijfVrijMb"] = d["vrij_mb"]
+        if d["vrij_mb"] < SCHIJF_KRAP_MB:
+            uit["schijf"] = "krap"
+    return uit
 
 
 def _bron(r: dict) -> dict:
@@ -240,10 +286,29 @@ def _bron(r: dict) -> dict:
             "dragerId": str(r["drager_id"]) if r["drager_id"] else None, "drager": r.get("drager"),
             "roepnaam": r.get("roepnaam"), "actief": r["actief"], "live": r["live"], "liveSinds": t(r["live_sinds"]),
             "gestopt": t(r["gestopt_op"]), "geluid": r["geluid"], "gezien": r["gezien_op"] is not None, "gezienDoor": r.get("kijker"),
-            "gezienOp": t(r["gezien_op"])}
+            "gezienOp": t(r["gezien_op"]), "geldigTot": t(r.get("geldig_tot")),
+            "uitgenodigd": ("…" + r["uitgenodigd"][-4:]) if r.get("uitgenodigd") else None,
+            # Via de QR-code: de naam vulde die persoon zelf in, niemand heeft hem gecontroleerd.
+            "viaQr": str(r["qr_id"]) if r.get("qr_id") else None,
+            "opslag": _opslag_stand(r)}
 
 
-_BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker from sak.beeld_bron b"
+def _opslag_stand(r: dict) -> str | None:
+    """Wordt wat live binnenkomt ook echt bewaard? 'stokt' als een bron al even live is maar er
+    geen nieuw stuk bijkwam (uploaden vast, schijf vol, beeldserver oud): rood, nooit stil."""
+    if not r.get("live") or not r.get("opslaan_aan") or objectopslag.instelling() is None:
+        return None
+    nu = datetime.now(timezone.utc)
+    if not r["live_sinds"] or nu - r["live_sinds"] < STOKT:
+        return "ok"
+    laatste = r.get("laatste_stuk")
+    return "ok" if laatste and nu - laatste < STOKT else "stokt"
+
+
+_BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker,"
+            " (select max(o.gemaakt) from sak.beeld_opname o where o.bron_id = b.id and o.stand = 'klaar') as laatste_stuk,"
+            " coalesce(bp.opslaan, true) and coalesce(bp.aan, false) as opslaan_aan from sak.beeld_bron b"
+            " left join sak.beeld_project bp on bp.project_id = b.project_id"
             " left join auth.gebruiker g on g.id = b.drager_id"
             " left join sak.personeel pe on pe.gebruiker_id = b.drager_id and pe.project_id = b.project_id"
             " left join auth.gebruiker k on k.id = b.gezien_door")
@@ -388,6 +453,8 @@ def kijken(bid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
             con.execute("update sak.beeld_bron set gezien_door = %s, gezien_op = now() where id = %s", (g["id"], bid))
         _audit(con, g["id"], "beeld.bekeken", _ip(request), project=str(b["project_id"]), bron=str(bid))
     return {"whep": f"{c['adres']}/{b['pad']}/whep", "sleutel": sleutel, "geluid": b["geluid"],
+            # Terugspoelen: <terug>/get?path=<pad>&start=…&duration=…&format=mp4&sleutel=<sleutel>
+            "terug": c["terug"], "pad": b["pad"],
             "geldigTot": (datetime.now(timezone.utc) + KIJK_GELDIG).isoformat()}
 
 
@@ -452,6 +519,7 @@ class Stuk(BaseModel):
     bestand: str = Field(default="", max_length=200)
     duur: str = Field(default="0", max_length=40)
     bytes: int = Field(default=0, ge=0)
+    vrij_mb: int | None = Field(default=None, ge=0)      # vrije schijf op de beeldserver
 
 
 @router.post("/api/beeld/opname", response_class=PlainTextResponse)
@@ -465,6 +533,10 @@ def nieuw_stuk(body: Stuk, dienst: str | None = None):
         return "weg\ngeen objectopslag ingesteld\n"
     duur = _duur_ms(body.duur)
     begin = _begin(body.bestand, duur)
+    if body.vrij_mb is not None:
+        with pool().connection() as con:
+            con.execute("insert into sak.beeld_dienst (id, vrij_mb, vrij_op) values (true, %s, now())"
+                        " on conflict (id) do update set vrij_mb = excluded.vrij_mb, vrij_op = now()", (body.vrij_mb,))
     with pool().connection() as con:
         b = con.execute("select b.id, b.project_id, b.actief, b.geluid, coalesce(bp.aan, false) as aan,"
                         " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 90) as dagen"
@@ -479,8 +551,11 @@ def nieuw_stuk(body: Stuk, dienst: str | None = None):
                     (oid, b["id"], b["project_id"], begin, duur, body.bytes, sleutel,
                      begin + timedelta(days=b["dagen"])))
     # Vierde regel: mag het geluid mee? Alleen als de bron geluid mag; anders haalt opslaan.sh het eruit.
+    # Vijfde: het begin volgens de klok van de beeldserver (NTP), niet van de telefoon. opslaan.sh zet
+    # het als creation_time in de mp4 zelf, zodat datum en tijd ook in een losse download kloppen.
     return (f"bewaar\n{oid}\n{objectopslag.link(s3, 'PUT', sleutel, 900)}\n"
-            f"{'met-geluid' if b['geluid'] else 'zonder-geluid'}\n")
+            f"{'met-geluid' if b['geluid'] else 'zonder-geluid'}\n"
+            f"{begin.astimezone(timezone.utc):%Y-%m-%dT%H:%M:%S.%f}Z\n")
 
 
 @router.post("/api/beeld/opname/{oid}/klaar")
@@ -513,7 +588,31 @@ def opruimen(verwijderaar=None) -> int:
             con.execute("update sak.beeld_opname set stand = 'verwijderd', verwijderd_op = now() where id = %s",
                         (r["id"],))
             _audit(con, None, "beeld.opname_verwijderd", "", opname=str(r["id"]))
-    return len(rijen)
+    with pool().connection() as con:
+        knip = con.execute("select id, sleutel from sak.beeld_export where stand <> 'verwijderd'"
+                           " and bewaren_tot < now() order by bewaren_tot limit 200").fetchall()
+    for r in knip:
+        try:
+            (verwijderaar or (lambda k: objectopslag.verwijder(s3, k)))(r["sleutel"])
+        except Exception as e:
+            print("Knipsel verwijderen mislukt:", repr(e), flush=True)
+            continue
+        with pool().connection() as con:
+            con.execute("update sak.beeld_export set stand = 'verwijderd', verwijderd_op = now() where id = %s", (r["id"],))
+            _audit(con, None, "beeld.knip_verwijderd", "", export=str(r["id"]))
+    # Plaatjes van AI-treffers (beeld_ai.py) gaan mee met de opname waar ze uit komen.
+    with pool().connection() as con:
+        ai = con.execute("select b.zoek_id, b.nr, b.sleutel from sak.beeld_zoek_beeld b join sak.beeld_opname o"
+                         " on o.id = b.opname_id where o.stand = 'verwijderd' and b.stand <> 'weg' limit 500").fetchall()
+    for r in ai:
+        try:
+            (verwijderaar or (lambda k: objectopslag.verwijder(s3, k)))(r["sleutel"])
+        except Exception as e:
+            print("Zoekbeeld verwijderen mislukt:", repr(e), flush=True)
+            continue
+        with pool().connection() as con:
+            con.execute("update sak.beeld_zoek_beeld set stand = 'weg' where zoek_id = %s and nr = %s", (r["zoek_id"], r["nr"]))
+    return len(rijen) + len(knip)
 
 
 def _opname(r: dict) -> dict:
@@ -530,7 +629,8 @@ def _opname(r: dict) -> dict:
 def opnames(bid: uuid.UUID, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
         rijen = con.execute("select o.*, m.nummer from sak.beeld_opname o left join sak.melding m on m.id = o.melding_id"
-                            " where o.bron_id = %s and o.stand <> 'verwijderd' order by o.begin_op desc limit 300",
+                            " where o.bron_id = %s and o.stand <> 'verwijderd' and o.bewaren_tot > now()"
+                            " order by o.begin_op desc limit 300",
                             (bid,)).fetchall()
     return {"opnames": [_opname(r) for r in rijen], "opslag": objectopslag.instelling() is not None}
 
@@ -541,13 +641,14 @@ def download(oid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
         r = con.execute("select o.*, b.naam from sak.beeld_opname o join sak.beeld_bron b on b.id = o.bron_id"
                         " where o.id = %s", (oid,)).fetchone()
-        if r is None or r["stand"] != "klaar":
+        if r is None or r["stand"] != "klaar" or r["bewaren_tot"] <= datetime.now(timezone.utc):
             raise HTTPException(404, {"fout": "Deze opname is er niet (meer)."})
         if s3 is None:
             raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
         _audit(con, g["id"], "beeld.gedownload", _ip(request), project=str(r["project_id"]), opname=str(oid))
     naam = _re.sub(r"[^A-Za-z0-9-]+", "-", r["naam"]).strip("-") or "beeld"
-    bestand = f"{naam}_{r['begin_op'].astimezone(timezone.utc):%Y%m%d-%H%M%S}Z.mp4"
+    # Nederlandse tijd in de naam (zo leest de meldkamer hem); de mp4 draagt zelf de tijd in UTC.
+    bestand = f"{naam}_{r['begin_op'].astimezone(_NL):%Y-%m-%d_%H-%M-%S}.mp4"
     return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], 300,
                                               extra={"response-content-disposition": f'attachment; filename="{bestand}"'}),
                             status_code=302)
@@ -577,6 +678,93 @@ def langer_bewaren(oid: uuid.UUID, body: Langer, request: Request, g: dict = Dep
         r = con.execute("select o.*, m.nummer from sak.beeld_opname o left join sak.melding m on m.id = o.melding_id"
                         " where o.id = %s", (oid,)).fetchone()
     return _opname(r)
+
+
+# ------------------------------------------------------------------ zelf wissen (24-12-2026)
+# "ik kan zelf de beelden ook gewoon wissen. als er niets mee aan de hand is." (Boaz)
+# Alleen de beheerder, met een bevestiging, en het logboek legt vast wie wat wanneer wiste.
+# Een grote wisactie (camera, evenement) slaat beeld over dat aan een melding hangt; één
+# opname bij een melding wis je alleen met een tweede, eigen bevestiging. Wissen zet de
+# termijn op nu: de opruimronde haalt het uit de objectopslag, zoals na de gewone termijn.
+# Een stuk dat nog wordt geüpload gaat niet mee (anders blijft het in de opslag staan).
+
+class Wissen(BaseModel):
+    bevestigd: bool = False
+    ookBijMelding: bool = False
+
+
+def _beheerder(g: dict) -> None:
+    if g.get("sakRol") != "beheerder":
+        raise HTTPException(403, {"fout": "Alleen de beheerder kan beeld wissen."})
+
+
+def _wis(con, g, request, waar: str, waarde, scope: dict, ook_melding: bool) -> dict:
+    """`waar` is een vaste SQL-voorwaarde op o (opname); nooit tekst van buiten."""
+    nu = datetime.now(timezone.utc) - timedelta(seconds=1)
+    overgeslagen = con.execute(f"select count(*) as n from sak.beeld_opname o where {waar}"
+                               " and o.stand = 'klaar' and o.bewaren_tot > now() and o.melding_id is not null", (waarde,)).fetchone()["n"]
+    melding = "" if ook_melding else " and o.melding_id is null"
+    gewist = con.execute(f"update sak.beeld_opname o set bewaren_tot = %s where {waar} and o.stand = 'klaar' and o.bewaren_tot > now(){melding}"
+                         " returning o.id", (nu, waarde)).fetchall()
+    # Knipsels (video en foto) zijn afgeleid beeld: die gaan mee, behalve bij een enkele opname.
+    knip = []
+    if "bron_id" in waar or "project_id" in waar:
+        knip = con.execute(f"update sak.beeld_export o set bewaren_tot = %s where {waar}"
+                           " and o.stand in ('klaar', 'mislukt') and o.bewaren_tot > now() returning o.id", (nu, waarde)).fetchall()
+    _audit(con, g["id"], "beeld.gewist", _ip(request), **scope, opnames=len(gewist), knipsels=len(knip),
+           overgeslagen_melding=0 if ook_melding else overgeslagen)
+    return {"gewist": len(gewist), "knipsels": len(knip), "overgeslagenMelding": 0 if ook_melding else overgeslagen}
+
+
+def _wis_meteen(bt: BackgroundTasks) -> None:
+    bt.add_task(lambda: [opruimen() for _ in range(5)])   # 200 per ronde; de lus haalt de rest later
+
+
+@router.post("/api/sak/beeld/opnames/{oid}/wissen")
+def wis_opname(oid: uuid.UUID, body: Wissen, request: Request, bt: BackgroundTasks, g: dict = Depends(meldkamer)):
+    _beheerder(g)
+    if not body.bevestigd:
+        raise HTTPException(422, {"fout": "Bevestig eerst dat je deze opname wilt wissen."})
+    with pool().connection() as con:
+        r = con.execute("select * from sak.beeld_opname where id = %s", (oid,)).fetchone()
+        if r is None or r["stand"] == "verwijderd":
+            raise HTTPException(404, {"fout": "Deze opname is er niet (meer)."})
+        if r["stand"] != "klaar":
+            raise HTTPException(409, {"fout": "Deze opname wordt nog opgeslagen; wis hem als hij klaar is."})
+        if r["melding_id"] and not body.ookBijMelding:
+            raise HTTPException(409, {"fout": "Deze opname hangt aan een melding. Bevestig apart dat hij toch weg mag.",
+                                      "melding": True})
+        uit = _wis(con, g, request, "o.id = %s", oid, {"project": str(r["project_id"]), "opname": str(oid),
+                                                       "melding": str(r["melding_id"]) if r["melding_id"] else None},
+                   body.ookBijMelding)
+    _wis_meteen(bt)
+    return uit
+
+
+@router.post("/api/sak/beeld/bronnen/{bid}/wissen")
+def wis_bron(bid: uuid.UUID, body: Wissen, request: Request, bt: BackgroundTasks, g: dict = Depends(meldkamer)):
+    _beheerder(g)
+    if not body.bevestigd:
+        raise HTTPException(422, {"fout": "Bevestig eerst dat je het beeld van deze camera wilt wissen."})
+    with pool().connection() as con:
+        b = con.execute("select project_id, naam from sak.beeld_bron where id = %s", (bid,)).fetchone()
+        if b is None:
+            raise HTTPException(404, {"fout": "Deze camera is er niet."})
+        uit = _wis(con, g, request, "o.bron_id = %s", bid,
+                   {"project": str(b["project_id"]), "bron": str(bid), "naam": b["naam"]}, False)
+    _wis_meteen(bt)
+    return uit
+
+
+@router.post("/api/sak/beeld/{pid}/wissen")
+def wis_evenement(pid: uuid.UUID, body: Wissen, request: Request, bt: BackgroundTasks, g: dict = Depends(meldkamer)):
+    _beheerder(g)
+    if not body.bevestigd:
+        raise HTTPException(422, {"fout": "Bevestig eerst dat je al het beeld van dit evenement wilt wissen."})
+    with pool().connection() as con:
+        uit = _wis(con, g, request, "o.project_id = %s", pid, {"project": str(pid), "evenement": True}, False)
+    _wis_meteen(bt)
+    return uit
 
 
 class Opslag(BaseModel):
@@ -659,3 +847,387 @@ def zelf_starten(pid: uuid.UUID, request: Request, g: dict = Depends(personeel_g
                         (_hash(sleutel), naam, plek["post"] or "", bid))
         _audit(con, g["id"], "beeld.zelf_gestart", _ip(request), project=str(pid), bron=str(bid))
     return {"bron": str(bid), "naam": naam, "whip": _zenden(pad, sleutel)["whip"], "sleutel": sleutel, "geluid": geluid}
+
+
+# ------------------------------------------------------------------ cameralink via WhatsApp
+
+CAMERA_SJABLOON = "sak_camera"
+
+
+class Uitnodigen(BaseModel):
+    id: uuid.UUID                                  # van het bericht: opnieuw versturen = één uitnodiging
+    contact: uuid.UUID | None = None               # een WhatsApp-contact uit de lijst van het evenement
+    telefoon: str | None = Field(default=None, max_length=30)
+    naam: str = Field(default="", max_length=50)
+    minuten: int = Field(default=120, ge=15, le=720)
+    geluid: bool = True                            # mag wie zendt de microfoon delen (hij kiest het zelf ook)
+
+
+def _basis(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}"
+
+
+@router.post("/api/sak/beeld/{pid}/uitnodigen")
+def uitnodigen(pid: uuid.UUID, body: Uitnodigen, request: Request, g: dict = Depends(meldkamer)):
+    """De meldkamer stuurt iemand een cameralink via WhatsApp. Per ontvanger een eigen
+    bron en sleutel, tijdelijk (`minuten`) en in te trekken; een doorgestuurde link
+    werkt dus hooguit tot de tijd om is, en alleen als die ene bron."""
+    from . import whatsapp
+    from .whatsapp_taken import _evenement, _gesprek_met, nummer
+    if not whatsapp.aangesloten():
+        raise HTTPException(503, {"fout": "WhatsApp is nog niet aangesloten. Zie Beheer → WhatsApp."})
+    if instelling() is None:
+        raise HTTPException(409, {"fout": "Er is nog geen mediadienst gekoppeld."})
+    sleutel = "beeld_" + secrets.token_urlsafe(32)
+    with pool().connection() as con:
+        oud = con.execute("select b.* from sak.gesprek_bericht m join sak.beeld_bron b on b.gesprek_id = m.gesprek_id"
+                          " where m.id = %s and b.project_id = %s order by b.aangemaakt desc limit 1",
+                          (body.id, pid)).fetchone()
+        if oud is not None:        # dezelfde klik nog eens (verbinding weg): niets dubbel
+            return {"bron": _bron(oud), "status": "verstuurd"}
+        kan, waarom = _kan_zelf(con, pid)
+        if not kan:
+            raise HTTPException(409, {"fout": waarom})
+        contact_id = None
+        if body.contact:
+            c = con.execute("select * from sak.whatsapp_contact where id = %s and project_id = %s",
+                            (body.contact, pid)).fetchone()
+            if c is None:
+                raise HTTPException(404, {"fout": "Dit contact bestaat niet (meer)."})
+            if c["afgemeld"]:
+                raise HTTPException(409, {"fout": f"{c['naam']} heeft zich afgemeld voor WhatsApp."})
+            tel, naam, contact_id = c["telefoon"], c["naam"], c["id"]
+        else:
+            tel, naam = nummer(body.telefoon or ""), " ".join(body.naam.split())
+            if not naam:
+                raise HTTPException(422, {"fout": "Geef een naam: die staat op de tegel in de meldkamer."})
+        gs = _gesprek_met(con, pid, tel, naam, contact_id, "personeel" if contact_id else "bericht")
+        if gs["project_id"] != pid:
+            raise HTTPException(409, {"fout": "Met dit nummer loopt al een gesprek bij een ander evenement. Sluit dat eerst."})
+        tot = con.execute("select now() + make_interval(mins => %s) as t", (body.minuten,)).fetchone()["t"]
+        tot_tekst = tot.astimezone(_NL).strftime("%H:%M")
+        link = f"{_basis(request)}/sak/beeld/c/{sleutel}"
+        ev = _evenement(con, pid) or "het evenement"
+        tekst = (f"De meldkamer van de beveiliging bij {ev} vraagt je om live beeld te delen met je telefooncamera. "
+                 f"Open deze link: {link}\n\nDe link werkt tot {tot_tekst} en is alleen voor jou: stuur hem niet door. "
+                 "Je kiest zelf of je geluid meestuurt.")
+        # Mag WhatsApp het? Zo niet: de fout, en niets aangemaakt (de transactie rolt terug).
+        payload = whatsapp.klaarzetten(con, gs, tekst, voorkeur=CAMERA_SJABLOON, params=[ev, tot_tekst], knop=sleutel)
+        # Hetzelfde nummer opnieuw: dezelfde bron, nieuwe sleutel. De vorige link is daarmee dood.
+        b = con.execute("select id, pad from sak.beeld_bron where project_id = %s and uitgenodigd = %s and actief"
+                        " order by aangemaakt desc limit 1", (pid, tel)).fetchone()
+        bnaam = f"Telefoon {naam}"[:60]
+        if b is None:
+            bid, pad = uuid.uuid4(), f"t-{secrets.token_hex(5)}"
+            con.execute("insert into sak.beeld_bron (id, project_id, naam, soort, positie, pad, sleutel_hash, aangemaakt_door,"
+                        " geluid, geldig_tot, uitgenodigd, gesprek_id) values (%s, %s, %s, 'telefoon', '', %s, %s, %s, %s, %s, %s, %s)",
+                        (bid, pid, bnaam, pad, _hash(sleutel), g["id"], body.geluid, tot, tel, gs["id"]))
+        else:
+            bid = b["id"]
+            con.execute("update sak.beeld_bron set sleutel_hash = %s, geldig_tot = %s, geluid = %s, gesprek_id = %s,"
+                        " naam = %s where id = %s", (_hash(sleutel), tot, body.geluid, gs["id"], bnaam, bid))
+        con.execute("insert into sak.gesprek_bericht (id, gesprek_id, richting, door, tekst, status)"
+                    " values (%s, %s, 'uit', %s, %s, 'wacht')", (body.id, gs["id"], g["id"], tekst.replace(sleutel, "…")))
+        con.execute("update sak.gesprek set gelezen_tot = now() where id = %s", (gs["id"],))
+        _audit(con, g["id"], "beeld.uitgenodigd", _ip(request), project=str(pid), bron=str(bid), gesprek=str(gs["id"]),
+               contact=str(contact_id) if contact_id else None, tot=tot.isoformat(), geluid=body.geluid)
+        r = con.execute(_BRONNEN + " where b.id = %s", (bid,)).fetchone()
+    whatsapp.verstuur_later(body.id, payload)
+    return {"bron": _bron(r), "status": "wacht"}
+
+
+class Link(BaseModel):
+    sleutel: str = Field(min_length=10, max_length=100)
+
+
+@router.post("/api/beeld/link")
+def link_openen(body: Link):
+    """De pagina achter een cameralink: waar zend ik heen, en mag het nog? Zonder inloggen;
+    de sleutel in de link is het bewijs. POST, zodat de sleutel niet in een adresregel of log staat."""
+    with pool().connection() as con:
+        b = con.execute("select b.*, coalesce(bp.aan, false) as aan, p.status from sak.beeld_bron b"
+                        " join ssot.project p on p.id = b.project_id"
+                        " left join sak.beeld_project bp on bp.project_id = b.project_id where b.sleutel_hash = %s",
+                        (_hash(body.sleutel),)).fetchone()
+    if b is None or not b["actief"]:
+        raise HTTPException(410, {"fout": "Deze cameralink is ingetrokken of vervangen door een nieuwe. Vraag de meldkamer om een nieuwe link."})
+    if b["geldig_tot"] is not None and b["geldig_tot"] <= datetime.now(timezone.utc):
+        raise HTTPException(410, {"fout": "Deze cameralink is verlopen. Vraag de meldkamer om een nieuwe link."})
+    if not b["aan"] or b["status"] != "Actief" or instelling() is None:
+        raise HTTPException(409, {"fout": "De meldkamer kan nu geen beeld ontvangen. Probeer het later, of bel of app de meldkamer."})
+    return {"naam": b["naam"], "whip": _zenden(b["pad"], body.sleutel)["whip"], "geluid": b["geluid"],
+            "tot": b["geldig_tot"].isoformat() if b["geldig_tot"] else None}
+
+
+# ------------------------------------------------------------------ QR-code voor een evenement
+
+class NieuweQr(BaseModel):
+    naam: str = Field(min_length=1, max_length=40)
+    uren: int = Field(default=8, ge=1, le=24)
+    maxZenders: int = Field(default=5, ge=1, le=20)
+
+
+def _qr_uit(r: dict, con) -> dict:
+    n = con.execute("select count(*) as n, count(*) filter (where live) as live from sak.beeld_bron"
+                    " where qr_id = %s and actief", (r["id"],)).fetchone()
+    return {"id": str(r["id"]), "naam": r["naam"], "maxZenders": r["max_zenders"], "tot": r["geldig_tot"].isoformat(),
+            "ingetrokken": r["ingetrokken"].isoformat() if r["ingetrokken"] else None,
+            "geldig": r["ingetrokken"] is None and r["geldig_tot"] > datetime.now(timezone.utc),
+            "zenders": n["n"], "live": n["live"]}
+
+
+@router.get("/api/sak/beeld/{pid}/qr")
+def qr_lijst(pid: uuid.UUID, g: dict = Depends(meldkamer)):
+    with pool().connection() as con:
+        rijen = con.execute("select * from sak.beeld_qr where project_id = %s and geldig_tot > now() - interval '1 day'"
+                            " order by gemaakt desc limit 20", (pid,)).fetchall()
+        return {"qr": [_qr_uit(r, con) for r in rijen]}
+
+
+@router.post("/api/sak/beeld/{pid}/qr")
+def qr_maken(pid: uuid.UUID, body: NieuweQr, request: Request, g: dict = Depends(meldkamer)):
+    """De code staat alleen in dit antwoord (als link en als plaatje); SAK bewaart de hash.
+    Kwijt? Maak een nieuwe en trek de oude in."""
+    import io
+    import segno
+    code = "qr_" + secrets.token_urlsafe(18)
+    qid = uuid.uuid4()
+    with pool().connection() as con:
+        kan, waarom = _kan_zelf(con, pid)
+        if not kan:
+            raise HTTPException(409, {"fout": waarom})
+        con.execute("insert into sak.beeld_qr (id, project_id, naam, sleutel_hash, max_zenders, gemaakt_door, geldig_tot)"
+                    " values (%s, %s, %s, %s, %s, %s, now() + make_interval(hours => %s))",
+                    (qid, pid, " ".join(body.naam.split()), _hash(code), body.maxZenders, g["id"], body.uren))
+        _audit(con, g["id"], "beeld.qr_gemaakt", _ip(request), project=str(pid), qr=str(qid), uren=body.uren,
+               maxZenders=body.maxZenders)
+        r = con.execute("select * from sak.beeld_qr where id = %s", (qid,)).fetchone()
+        uit = _qr_uit(r, con)
+    link = f"{_basis(request)}/sak/beeld/q/{code}"
+    # Een los bestand: MET xmlns, anders tekent een <img> het niet (svg_inline laat hem weg).
+    buf = io.BytesIO()
+    segno.make(link, error="m").save(buf, kind="svg", scale=8, border=2, xmldecl=False, dark="#000", light="#fff")
+    return uit | {"link": link, "svg": buf.getvalue().decode()}
+
+
+@router.post("/api/sak/beeld/qr/{qid}/intrekken")
+def qr_intrekken(qid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+    """De code werkt niet meer, en wie ermee zendt gaat eraf (ronde, binnen ~10 s)."""
+    with pool().connection() as con:
+        r = con.execute("update sak.beeld_qr set ingetrokken = coalesce(ingetrokken, now()) where id = %s returning *",
+                        (qid,)).fetchone()
+        if r is None:
+            raise HTTPException(404, {"fout": "Onbekende QR-code."})
+        con.execute("update sak.beeld_bron set geldig_tot = least(coalesce(geldig_tot, now()), now()) where qr_id = %s", (qid,))
+        _audit(con, g["id"], "beeld.qr_ingetrokken", _ip(request), project=str(r["project_id"]), qr=str(qid))
+        return _qr_uit(r, con)
+
+
+def _qr_geldig(con, code: str) -> dict:
+    q = con.execute("select * from sak.beeld_qr where sleutel_hash = %s", (_hash(code),)).fetchone()
+    if q is None or q["ingetrokken"]:
+        raise HTTPException(410, {"fout": "Deze QR-code is ingetrokken. Vraag de meldkamer om een nieuwe."})
+    if q["geldig_tot"] <= datetime.now(timezone.utc):
+        raise HTTPException(410, {"fout": "Deze QR-code is verlopen. Vraag de meldkamer om een nieuwe."})
+    kan, _ = _kan_zelf(con, q["project_id"])
+    if not kan:
+        raise HTTPException(409, {"fout": "De meldkamer kan nu geen beeld ontvangen. Probeer het later, of bel of app de meldkamer."})
+    return q
+
+
+class QrStart(BaseModel):
+    code: str = Field(min_length=10, max_length=60)
+    naam: str = Field(default="", max_length=40)
+    sleutel: str | None = Field(default=None, max_length=100)    # opnieuw starten: dezelfde bron
+
+
+@router.post("/api/beeld/qr")
+def qr_openen(body: QrStart, request: Request):
+    """Zonder naam: mag deze code nog (voor de pagina)? Met naam: een eigen bron met een eigen
+    sleutel, zolang de code geldt. Wie opnieuw start (zelfde telefoon), houdt zijn bron."""
+    with pool().connection() as con:
+        q = _qr_geldig(con, body.code)
+        uit = {"evenement": con.execute("select naam from ssot.project where id = %s", (q["project_id"],)).fetchone()["naam"],
+               "tot": q["geldig_tot"].isoformat()}
+        if body.sleutel:
+            b = con.execute("select * from sak.beeld_bron where sleutel_hash = %s and qr_id = %s and actief",
+                            (_hash(body.sleutel), q["id"])).fetchone()
+            if b is not None:
+                return uit | {"naam": b["naam"], "whip": _zenden(b["pad"], body.sleutel)["whip"], "sleutel": body.sleutel,
+                              "geluid": b["geluid"]}
+        naam = " ".join(body.naam.split())
+        if not naam:
+            return uit
+        # Op slot: twee mensen die tegelijk scannen, tellen niet allebei onder de grens door.
+        con.execute("select 1 from sak.beeld_qr where id = %s for update", (q["id"],))
+        # Tegelijk: wie live is, of net begon (nog niet live); wie stopte, telt niet meer.
+        n = con.execute("select count(*) as n from sak.beeld_bron where qr_id = %s and actief"
+                        " and (live or aangemaakt > now() - interval '2 minutes')", (q["id"],)).fetchone()["n"]
+        if n >= q["max_zenders"]:
+            raise HTTPException(429, {"fout": f"Met deze QR-code zenden nu al {n} telefoons, het maximum. Probeer het zo opnieuw, of vraag de meldkamer om ruimte."})
+        sleutel = "beeld_" + secrets.token_urlsafe(32)
+        bid, pad = uuid.uuid4(), f"t-{secrets.token_hex(5)}"
+        bnaam = f"{naam} (QR {q['naam']})"[:60]
+        con.execute("insert into sak.beeld_bron (id, project_id, naam, soort, positie, pad, sleutel_hash, geluid, geldig_tot, qr_id)"
+                    " values (%s, %s, %s, 'telefoon', %s, %s, %s, true, %s, %s)",
+                    (bid, q["project_id"], bnaam, q["naam"], pad, _hash(sleutel), q["geldig_tot"], q["id"]))
+        _audit(con, None, "beeld.qr_zender", _ip(request), project=str(q["project_id"]), qr=str(q["id"]), bron=str(bid),
+               naam=naam)
+    return uit | {"naam": bnaam, "whip": _zenden(pad, sleutel)["whip"], "sleutel": sleutel, "geluid": True}
+
+
+# ------------------------------------------------------------------ knippen en foto's
+
+MAX_KNIP = timedelta(hours=2)       # één uitsnede; langer = meer keer downloaden (schijf en tijd van de beeldserver)
+# Een foto op 06:15:38 terwijl het stuk om 06:15:38,4 begint (de meldkamer kiest hele seconden):
+# dan het eerste beeld van dat stuk, niet "geen beeld".
+FOTO_SPEELRUIMTE = timedelta(seconds=2)
+KLUS_VAST = timedelta(minutes=15)   # een klus die zo lang "bezig" is, is mislukt (beeldserver herstart)
+
+
+class Knip(BaseModel):
+    soort: Literal["video", "foto"]
+    van: datetime
+    tot: datetime | None = None     # foto: leeg
+
+
+def _export(r: dict) -> dict:
+    nu = datetime.now(timezone.utc)
+    stand = r["stand"]
+    if stand == "bezig" and r["begonnen"] and nu - r["begonnen"] > KLUS_VAST:
+        stand = "mislukt"
+    return {"id": str(r["id"]), "soort": r["soort"], "van": r["van"].isoformat(), "tot": r["tot"].isoformat(),
+            "stand": stand, "fout": r["fout"] if stand == "mislukt" else None, "bytes": r["bytes"],
+            "gemaakt": r["gemaakt"].isoformat(), "bewarenTot": r["bewaren_tot"].isoformat(), "door": r.get("door")}
+
+
+def _stukken(con, bid, van: datetime, tot: datetime) -> list[dict]:
+    return con.execute("select * from sak.beeld_opname where bron_id = %s and stand = 'klaar' and bewaren_tot > now()"
+                       " and begin_op < %s and begin_op + make_interval(secs => duur_ms / 1000.0) > %s"
+                       " order by begin_op", (bid, tot, van)).fetchall()
+
+
+@router.post("/api/sak/beeld/bronnen/{bid}/knippen")
+def knippen(bid: uuid.UUID, body: Knip, request: Request, g: dict = Depends(meldkamer)):
+    """Een stuk film (van-tot, ook over meerdere minuten heen) of één foto. De beeldserver maakt hem;
+    de meldkamer ziet de stand bij de opnames en downloadt hem als hij klaar is."""
+    if objectopslag.instelling() is None:
+        raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
+    van = body.van.astimezone(timezone.utc)
+    tot = van if body.soort == "foto" else (body.tot or van).astimezone(timezone.utc)
+    if body.soort == "video" and tot <= van:
+        raise HTTPException(422, {"fout": "Het einde moet na het begin liggen."})
+    if tot - van > MAX_KNIP:
+        raise HTTPException(422, {"fout": "Hooguit twee uur per keer. Knip het in delen."})
+    with pool().connection() as con:
+        b = con.execute("select project_id from sak.beeld_bron where id = %s", (bid,)).fetchone()
+        if b is None:
+            raise HTTPException(404, {"fout": "Onbekende bron."})
+        stukken = _stukken(con, bid, van, tot if body.soort == "video" else van + FOTO_SPEELRUIMTE)
+        if not stukken:
+            raise HTTPException(422, {"fout": "Er is geen opgeslagen beeld van deze bron in die tijd."})
+        eid = uuid.uuid4()
+        ext = "mp4" if body.soort == "video" else "jpg"
+        sleutel = f"export/{b['project_id']}/{bid}/{van:%Y-%m-%d}/{eid.hex}.{ext}"
+        con.execute("insert into sak.beeld_export (id, bron_id, project_id, soort, van, tot, sleutel, gevraagd_door, bewaren_tot)"
+                    " values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (eid, bid, b["project_id"], body.soort, van, tot, sleutel, g["id"], max(x["bewaren_tot"] for x in stukken)))
+        _audit(con, g["id"], "beeld.knip_gevraagd", _ip(request), project=str(b["project_id"]), bron=str(bid),
+               export=str(eid), soort=body.soort, van=van.isoformat(), tot=tot.isoformat(),
+               opnames=[str(x["id"]) for x in stukken])
+        r = con.execute("select * from sak.beeld_export where id = %s", (eid,)).fetchone()
+    return _export(r)
+
+
+@router.get("/api/sak/beeld/bronnen/{bid}/knipsels")
+def knipsels(bid: uuid.UUID, g: dict = Depends(meldkamer)):
+    with pool().connection() as con:
+        rijen = con.execute("select e.*, u.naam as door from sak.beeld_export e left join auth.gebruiker u on u.id = e.gevraagd_door"
+                            " where e.bron_id = %s and e.stand <> 'verwijderd' and e.bewaren_tot > now() order by e.gemaakt desc limit 50", (bid,)).fetchall()
+    return {"knipsels": [_export(r) for r in rijen]}
+
+
+@router.get("/api/sak/beeld/knipsels/{eid}/download")
+def knipsel_download(eid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+    s3 = objectopslag.instelling()
+    with pool().connection() as con:
+        r = con.execute("select e.*, b.naam from sak.beeld_export e join sak.beeld_bron b on b.id = e.bron_id where e.id = %s",
+                        (eid,)).fetchone()
+        if r is None or r["stand"] != "klaar" or r["bewaren_tot"] <= datetime.now(timezone.utc):
+            raise HTTPException(404, {"fout": "Dit knipsel is er niet (meer)."})
+        if s3 is None:
+            raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
+        _audit(con, g["id"], "beeld.knip_gedownload", _ip(request), project=str(r["project_id"]), export=str(eid))
+    naam = _re.sub(r"[^A-Za-z0-9-]+", "-", r["naam"]).strip("-") or "beeld"
+    van = r["van"].astimezone(_NL)
+    bestand = (f"{naam}_{van:%Y-%m-%d_%H-%M-%S}_tot_{r['tot'].astimezone(_NL):%H-%M-%S}.mp4" if r["soort"] == "video"
+               else f"{naam}_foto_{van:%Y-%m-%d_%H-%M-%S}.jpg")
+    return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], 300,
+                                              extra={"response-content-disposition": f'attachment; filename="{bestand}"'}),
+                            status_code=302)
+
+
+@router.get("/api/beeld/klus", response_class=PlainTextResponse)
+def klus(dienst: str | None = None):
+    """knippen.sh vraagt elke paar seconden of er werk is. Platte tekst, zodat de beeldserver
+    geen JSON hoeft te lezen:
+    klus / id / video|foto / begin in het eerste stuk (s) / duur (s) / tijd (ISO, UTC) / tekst op de foto /
+    uploadlink / daarna per regel een downloadlink van een stuk, op volgorde. Of: "niets"."""
+    if not _dienst_ok(dienst):
+        raise HTTPException(401, {"fout": "Onbekende mediadienst."})
+    s3 = objectopslag.instelling()
+    if s3 is None:
+        return "niets\n"
+    with pool().connection() as con:
+        # Wat vastzit (beeldserver herstart midden in een klus), krijgt de stand mislukt.
+        con.execute("update sak.beeld_export set stand = 'mislukt', fout = 'de beeldserver maakte hem niet af'"
+                    " where stand = 'bezig' and begonnen < now() - %s", (KLUS_VAST,))
+        r = con.execute("select e.*, b.naam from sak.beeld_export e join sak.beeld_bron b on b.id = e.bron_id"
+                        " where e.stand = 'wacht' order by e.gemaakt limit 1 for update of e skip locked").fetchone()
+        if r is None:
+            return "niets\n"
+        einde = r["tot"] if r["soort"] == "video" else r["van"] + FOTO_SPEELRUIMTE
+        stukken = _stukken(con, r["bron_id"], r["van"], einde)
+        if not stukken:
+            con.execute("update sak.beeld_export set stand = 'mislukt', fout = 'de opnames zijn er niet meer' where id = %s",
+                        (r["id"],))
+            return "niets\n"
+        con.execute("update sak.beeld_export set stand = 'bezig', begonnen = now() where id = %s", (r["id"],))
+    begin = max(0.0, (r["van"] - stukken[0]["begin_op"]).total_seconds())
+    # De duur is het beeld dat er tussen van en tot echt is: zat er een gat in (bron even weg),
+    # dan telt dat niet mee, anders liep de uitsnede na het gat door tot voorbij "tot".
+    duur = sum(max(0.0, (min(r["tot"], x["begin_op"] + timedelta(milliseconds=x["duur_ms"]))
+                         - max(r["van"], x["begin_op"])).total_seconds()) for x in stukken)
+    tekst = f"{r['naam']}  {r['van'].astimezone(_NL):%d-%m-%Y %H:%M:%S}"
+    tekst = _re.sub(r"[^A-Za-z0-9 .:\-()]", "", tekst)[:80]       # veilig in een ffmpeg-filter
+    regels = ["klus", str(r["id"]), r["soort"], f"{begin:.3f}", f"{duur:.3f}",
+              f"{r['van'].astimezone(timezone.utc):%Y-%m-%dT%H:%M:%S}Z", tekst,
+              objectopslag.link(s3, "PUT", r["sleutel"], 1800)]
+    regels += [objectopslag.link(s3, "GET", x["sleutel"], 1800) for x in stukken]
+    return "\n".join(regels) + "\n"
+
+
+@router.post("/api/beeld/klus/{eid}/klaar")
+def klus_klaar(eid: uuid.UUID, dienst: str | None = None, bytes: int = 0):
+    if not _dienst_ok(dienst):
+        raise HTTPException(401, {"fout": "Onbekende mediadienst."})
+    with pool().connection() as con:
+        con.execute("update sak.beeld_export set stand = 'klaar', klaar_op = now(), bytes = %s where id = %s"
+                    " and stand = 'bezig'", (max(0, bytes), eid))
+    return {"ok": True}
+
+
+class KlusFout(BaseModel):
+    fout: str = Field(default="", max_length=300)
+
+
+@router.post("/api/beeld/klus/{eid}/mislukt")
+def klus_mislukt(eid: uuid.UUID, body: KlusFout, dienst: str | None = None):
+    if not _dienst_ok(dienst):
+        raise HTTPException(401, {"fout": "Onbekende mediadienst."})
+    with pool().connection() as con:
+        con.execute("update sak.beeld_export set stand = 'mislukt', fout = %s where id = %s and stand = 'bezig'",
+                    (body.fout or "onbekende fout op de beeldserver", eid))
+    return {"ok": True}

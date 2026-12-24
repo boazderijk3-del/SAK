@@ -70,13 +70,25 @@ mediadienst ── stuk van 1 minuut (mp4) ──▶ objectopslag (S3, EU)
 
 **Aanmaken (eenmalig, ~10 minuten)**
 
-1. Hetzner Cloud → Object Storage → bucket `sak-beeld`, locatie Falkenstein (fsn1), **privé** (geen publieke toegang).
-2. Object Storage → S3-sleutels → een sleutel en geheim maken (alleen deze bucket).
-3. Vangnet in de bucket: een lifecycle-regel "verwijder na 366 dagen", voor als SAK ooit niet opruimt.
-4. Op Render (dienst `sak`) bij een onderhoudsmoment: `BEELD_S3_ADRES=https://fsn1.your-objectstorage.com`,
-   `BEELD_S3_BAK=sak-beeld`, `BEELD_S3_REGIO=fsn1`, `BEELD_S3_SLEUTEL=…`, `BEELD_S3_GEHEIM=…`.
+1. Hetzner Console → je project → **Object Storage** → **Create Bucket**: locatie Falkenstein (fsn1), een naam die
+   bij heel Hetzner nog vrij is (bijv. `sak-beeld-` met een paar eigen letters erachter), zichtbaarheid **Private**.
+2. **Security** → **S3 Credentials** → **Generate credentials**: Access key en Secret key. Het geheim zie je maar één
+   keer. Let op: een sleutel geldt voor alle buckets in dit project, dus houd beeld in een eigen project of zet er
+   niets anders bij.
+3. Op Render (dienst `sak`, Environment) bij een onderhoudsmoment: `BEELD_S3_ADRES=https://fsn1.your-objectstorage.com`,
+   `BEELD_S3_BAK=<de bucketnaam>`, `BEELD_S3_REGIO=fsn1`, `BEELD_S3_SLEUTEL=<Access key>`, `BEELD_S3_GEHEIM=<Secret key>`.
+4. Deze map op de beeldserver bijwerken en opnieuw bouwen (`docker compose up -d --build`): pas dan neemt hij op.
+   Controleer met `timedatectl` dat de klok gesynchroniseerd is: die klok is de tijd van elke opname.
 
-Zonder stap 4 zegt de pagina Beeld "geen objectopslag gekoppeld" en wist de mediadienst elk stuk; live kijken werkt.
+Een vangnet in de bucket ("verwijder na 366 dagen") kan bij Hetzner alleen via de S3-API (lifecycle), niet in de
+Console; SAK ruimt zelf elke 10 minuten op wat over de termijn is.
+
+**Datum en tijd**: de begintijd van elk stuk komt van de klok van de beeldserver (NTP), nooit van de telefoon. SAK
+legt hem vast, `opslaan.sh` zet hem als `creation_time` in de mp4 zelf (alleen kopiëren, geen hercodering), en de
+download heet `<bron>_<jjjj-mm-dd>_<uu-mm-ss>.mp4` in Nederlandse tijd. Bewust niet in het beeld gebrand: dat is
+hercoderen, en dat trekt de CX23 bij een paar streams tegelijk niet. Het origineel blijft zo ook ongewijzigd.
+
+Zonder stap 3 zegt de pagina Beeld "geen objectopslag gekoppeld" en wist de mediadienst elk stuk; live kijken werkt.
 `MTX_RECORD=no` in `.env` zet opnemen op de mediadienst helemaal uit.
 
 **Kosten** (Hetzner Object Storage, prijzen december 2026: €6,49 per maand voor 1 TB opslag en 1 TB verkeer naar
@@ -91,6 +103,19 @@ buiten, daarboven ongeveer €6,50 per TB per maand). Een stream van 720p is ong
 **AP en DPIA**: de AP houdt voor camerabeeld vier weken aan, tenzij er een incident is; Boaz koos 24-12
 drie maanden voor alles als standaard, dus die termijn moet in de DPIA onderbouwd worden. De termijn
 is per evenement aan te passen.
+
+## Terugspoelen, schijf en zoeken met AI
+
+- **Terugspoelen tijdens live**: MediaMTX serveert de opnames van de eigen schijf (`playback`,
+  achter Caddy op `/playback`). Een stuk blijft lokaal staan tot het in de objectopslag staat
+  (`.ok`) en daarna nog een uur (`LOKAAL_MIN`), zodat terugspoelen het laatste uur werkt.
+- **Schijf**: elk stuk meldt de vrije ruimte aan SAK; onder 5 GB staat er rood "schijf bijna vol"
+  in de meldkamer. `inhalen.sh` wist bij krapte (`KRAP_MB`, 8 GB) eerst wat al veilig in de
+  opslag staat, nooit iets dat nog niet geüpload is.
+- **Zoeken met AI** (`zoekbeelden.sh`): bij een zoekopdracht van de meldkamer leest de
+  beeldserver elke 5 s (beschrijving: elke 2 s) een beeld uit de opgeslagen stukken, verkleind tot
+  768 pixels breed, en zet het rechtstreeks in de objectopslag. De opnames zelf gaan niet naar
+  het taalmodel. Zie `services/api/sak_api/beeld_ai.py`.
 
 ## Een vaste camera of een bodycam aansluiten
 

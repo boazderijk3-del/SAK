@@ -259,11 +259,11 @@ def test_sjablonen_aanvragen_bij_meta(wa, monkeypatch):
         return {"id": "1", "status": "PENDING"}
     monkeypatch.setattr(whatsapp_taken, "_graph", nep)
     st = bh.post("/api/sak/whatsapp/sjablonen/aanvragen").json()
-    assert [d["name"] for d in gevraagd] == ["sak_taak", "sak_gesprek", "sak_inzet", "sak_dienst", "sak_info", "sak_status"]  # alleen wat ontbrak
+    assert [d["name"] for d in gevraagd] == ["sak_taak", "sak_gesprek", "sak_inzet", "sak_dienst", "sak_info", "sak_camera", "sak_status"]  # alleen wat ontbrak
     assert gevraagd[0]["category"] == "UTILITY" and gevraagd[0]["language"] == "nl"
     assert {s["naam"]: s["status"] for s in st["sjablonen"]} == {"sak_bericht": "APPROVED", "sak_taak": "PENDING",
                                                                  "sak_gesprek": "PENDING", "sak_inzet": "PENDING", "sak_dienst": "PENDING",
-                                                                 "sak_info": "PENDING", "sak_status": "PENDING"}
+                                                                 "sak_info": "PENDING", "sak_camera": "PENDING", "sak_status": "PENDING"}
     body = gevraagd[0]["components"][0]["text"]
     assert not body.startswith("{{") and not body.endswith("}}")                         # Meta weigert dat
     assert wa["mk"].get("/api/sak/whatsapp/sjablonen").status_code == 403

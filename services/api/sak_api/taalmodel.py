@@ -250,10 +250,34 @@ class Antwoord:
     seconden: float = 0.0
 
 
+# Invoer is tekst, of (voor camerabeeld, beeld_ai.py) een lijst delen: ("tekst", str) of
+# ("jpg", bytes). Elke aanbieder krijgt dat in zijn eigen vorm; de rest van SAK merkt er niets van.
+Deel = tuple[str, "str | bytes"]
+
+
+def _anthropic_inhoud(invoer):
+    if isinstance(invoer, str):
+        return invoer
+    import base64
+    return [{"type": "text", "text": d} if soort == "tekst" else
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                         "data": base64.standard_b64encode(d).decode()}}
+            for soort, d in invoer]
+
+
+def _openai_inhoud(invoer):
+    if isinstance(invoer, str):
+        return invoer
+    import base64
+    return [{"type": "text", "text": d} if soort == "tekst" else
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.standard_b64encode(d).decode()}}
+            for soort, d in invoer]
+
+
 class Taalmodel(Protocol):
     naam: str
 
-    def vraag(self, systeem: str, invoer: str, schema: dict) -> Antwoord: ...
+    def vraag(self, systeem: str, invoer: "str | list[Deel]", schema: dict) -> Antwoord: ...
 
 
 class Anthropic:
@@ -276,7 +300,7 @@ class Anthropic:
                 model=self.naam,
                 max_tokens=4000,
                 system=[{"type": "text", "text": systeem, "cache_control": {"type": "ephemeral"}}],
-                messages=[{"role": "user", "content": invoer}],
+                messages=[{"role": "user", "content": _anthropic_inhoud(invoer)}],
                 output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
             )
         except Exception as e:  # storing is een antwoord, geen crash (regel 2)
@@ -317,7 +341,7 @@ class OpenAIVorm:
         import urllib.request
         t = time.monotonic()
         lijf = {"model": self.naam,
-                "messages": [{"role": "system", "content": systeem}, {"role": "user", "content": invoer}],
+                "messages": [{"role": "system", "content": systeem}, {"role": "user", "content": _openai_inhoud(invoer)}],
                 "response_format": {"type": "json_schema",
                                     "json_schema": {"name": "voorstel", "strict": True, "schema": schema}}}
         req = urllib.request.Request(f"{self.adres}/chat/completions", data=json.dumps(lijf).encode(), method="POST",
@@ -377,7 +401,7 @@ class NietIngesteld(RuntimeError):
     """Er ontbreekt iets op de Systeempagina. De tekst zegt wat."""
 
 
-def maak(aanbieder: str | None = None, model: str | None = None, waarde=None) -> Taalmodel:
+def maak(aanbieder: str | None = None, model: str | None = None, waarde=None, tijdslimiet: float = 30.0) -> Taalmodel:
     """Het taalmodel zoals het op de Systeempagina staat (of zoals gevraagd).
     `waarde(naam)` leest een veld; standaard `sleutels.waarde`."""
     if waarde is None:
@@ -393,13 +417,13 @@ def maak(aanbieder: str | None = None, model: str | None = None, waarde=None) ->
     if aanbieder == "anthropic":
         if not sleutel:
             raise NietIngesteld("De sleutel van Anthropic ontbreekt.")
-        return Anthropic(model, sleutel=sleutel)
+        return Anthropic(model, sleutel=sleutel, tijdslimiet=tijdslimiet)
     adres = a["adres"] or waarde("AI_EIGEN_ADRES").strip()
     if not adres:
         raise NietIngesteld("Het adres van je eigen server ontbreekt.")
     if not sleutel and aanbieder != "eigen":
         raise NietIngesteld(f"De sleutel van {a['naam']} ontbreekt.")
-    return OpenAIVorm(model, adres, sleutel, aanbieder=aanbieder)
+    return OpenAIVorm(model, adres, sleutel, tijdslimiet=tijdslimiet, aanbieder=aanbieder)
 
 
 def voorstel(model: Taalmodel, berichten: list[str], kanaal: str, ctx: Context,
