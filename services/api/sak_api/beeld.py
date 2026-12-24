@@ -197,12 +197,19 @@ def ronde(vrager=None) -> dict:
 
 
 async def lus(stop: asyncio.Event) -> None:
+    n = 0
     while not stop.is_set():
         if instelling() is not None:
             try:
                 await asyncio.to_thread(ronde)
             except Exception as e:      # nooit de server laten vallen om camerabeeld
                 print("Beeldcontrole mislukt:", repr(e), flush=True)
+        if n % 60 == 0:                 # elke ~10 minuten: wat over de termijn is, weg
+            try:
+                await asyncio.to_thread(opruimen)
+            except Exception as e:
+                print("Beeld opruimen mislukt:", repr(e), flush=True)
+        n += 1
         try:
             await asyncio.wait_for(stop.wait(), timeout=CONTROLE)
         except asyncio.TimeoutError:
@@ -244,7 +251,9 @@ _BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker from sa
 @router.get("/api/sak/beeld/{pid}")
 def overzicht(pid: uuid.UUID, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
-        p = con.execute("select p.id, p.naam, p.status, coalesce(bp.aan, false) as aan from ssot.project p"
+        p = con.execute("select p.id, p.naam, p.status, coalesce(bp.aan, false) as aan,"
+                        " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 28) as bewaar_dagen,"
+                        " coalesce(bp.melding_dagen, 90) as melding_dagen from ssot.project p"
                         " left join sak.beeld_project bp on bp.project_id = p.id where p.id = %s", (pid,)).fetchone()
         if p is None:
             raise HTTPException(404, {"fout": "Onbekend evenement."})
@@ -253,6 +262,8 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(meldkamer)):
         dienst = _dienst_stand(con)
     return {"project": {"id": str(p["id"]), "naam": p["naam"], "actief": p["status"] == "Actief"},
             "aan": p["aan"], "mediadienst": dienst, "bronnen": [_bron(b) for b in bronnen],
+            "opslag": {"ingesteld": objectopslag.instelling() is not None, "opslaan": p["opslaan"],
+                       "bewaarDagen": p["bewaar_dagen"], "meldingDagen": p["melding_dagen"]},
             "nu": datetime.now(timezone.utc).isoformat()}
 
 
@@ -371,3 +382,196 @@ def kijken(bid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
         _audit(con, g["id"], "beeld.bekeken", _ip(request), project=str(b["project_id"]), bron=str(bid))
     return {"whep": f"{c['adres']}/{b['pad']}/whep", "sleutel": sleutel,
             "geldigTot": (datetime.now(timezone.utc) + KIJK_GELDIG).isoformat()}
+
+
+# ------------------------------------------------------------------ opslaan (24-12-2026)
+# "die beelden moeten allemaal worden opgeslagen. in ieder geval drie maanden en in die
+# tijd kan je het downloaden en daarna wordt het verwijderd" (Boaz). MediaMTX knipt het
+# beeld in stukken van een minuut (fMP4). Per stuk vraagt tools/mediadienst/opslaan.sh
+# hier een ondertekende uploadlink; het stuk gaat rechtstreeks naar de objectopslag,
+# nooit door deze server. Termijn per evenement: gewoon beeld `bewaar_dagen`, beeld dat
+# aan een melding hangt `melding_dagen`. Daarna verwijdert de lus het, ook uit de opslag.
+# Later AI-vragen over het beeld: de stukken staan als gewone mp4 met bron en tijd.
+
+import re as _re
+from fastapi.responses import PlainTextResponse, RedirectResponse
+
+from . import objectopslag
+
+_GO = _re.compile(r"(\d+(?:\.\d+)?)(h|ms|m|s|us|µs|ns)")
+
+
+def _duur_ms(x: str) -> int:
+    """MediaMTX geeft de duur als Go-duur ("1m0.5s") of als seconden."""
+    x = (x or "").strip()
+    try:
+        return int(float(x) * 1000)
+    except ValueError:
+        pass
+    keer = {"h": 3_600_000, "m": 60_000, "s": 1000, "ms": 1, "us": 0.001, "µs": 0.001, "ns": 0.000001}
+    return int(sum(float(g) * keer[e] for g, e in _GO.findall(x)))
+
+
+def _begin(bestand: str, duur_ms: int) -> datetime:
+    """Uit de bestandsnaam van MediaMTX (%Y-%m-%d_%H-%M-%S-%f_%z, zie mediamtx.yml)."""
+    m = _re.match(r"(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-\d+)(?:_([+-]\d{4}))?", bestand or "")
+    if m:
+        try:
+            t = datetime.strptime(m.group(1), "%Y-%m-%d_%H-%M-%S-%f")
+            if m.group(2):
+                t = datetime.strptime(m.group(1) + m.group(2), "%Y-%m-%d_%H-%M-%S-%f%z")
+                return t.astimezone(timezone.utc)
+            return t.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    return datetime.now(timezone.utc) - timedelta(milliseconds=duur_ms)
+
+
+class Stuk(BaseModel):
+    pad: str = Field(max_length=60)
+    bestand: str = Field(default="", max_length=200)
+    duur: str = Field(default="0", max_length=40)
+    bytes: int = Field(default=0, ge=0)
+
+
+@router.post("/api/beeld/opname", response_class=PlainTextResponse)
+def nieuw_stuk(body: Stuk, dienst: str | None = None):
+    """Platte tekst, zodat opslaan.sh geen JSON hoeft te lezen:
+    "bewaar\\n<id>\\n<uploadlink>" of "weg\\n<reden>" (dan gooit het kastje het stuk weg)."""
+    if not _dienst_ok(dienst):
+        raise HTTPException(401, {"fout": "Onbekende mediadienst."})
+    s3 = objectopslag.instelling()
+    if s3 is None:
+        return "weg\ngeen objectopslag ingesteld\n"
+    duur = _duur_ms(body.duur)
+    begin = _begin(body.bestand, duur)
+    with pool().connection() as con:
+        b = con.execute("select b.id, b.project_id, b.actief, coalesce(bp.aan, false) as aan,"
+                        " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 28) as dagen"
+                        " from sak.beeld_bron b left join sak.beeld_project bp on bp.project_id = b.project_id"
+                        " where b.pad = %s", (body.pad,)).fetchone()
+        if b is None or not b["actief"] or not b["aan"] or not b["opslaan"]:
+            return "weg\nopslaan staat uit voor deze bron\n"
+        oid = uuid.uuid4()
+        sleutel = f"beeld/{b['project_id']}/{b['id']}/{begin:%Y-%m-%d}/{begin:%H%M%S}-{oid.hex[:8]}.mp4"
+        con.execute("insert into sak.beeld_opname (id, bron_id, project_id, begin_op, duur_ms, bytes, sleutel,"
+                    " bewaren_tot) values (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    (oid, b["id"], b["project_id"], begin, duur, body.bytes, sleutel,
+                     begin + timedelta(days=b["dagen"])))
+    return f"bewaar\n{oid}\n{objectopslag.link(s3, 'PUT', sleutel, 900)}\n"
+
+
+@router.post("/api/beeld/opname/{oid}/klaar")
+def stuk_klaar(oid: uuid.UUID, dienst: str | None = None):
+    if not _dienst_ok(dienst):
+        raise HTTPException(401, {"fout": "Onbekende mediadienst."})
+    with pool().connection() as con:
+        con.execute("update sak.beeld_opname set stand = 'klaar' where id = %s and stand = 'upload'", (oid,))
+    return {"ok": True}
+
+
+ONAF = timedelta(hours=1)    # een upload die na een uur nog niet klaar is, is mislukt
+
+
+def opruimen(verwijderaar=None) -> int:
+    """Verwijdert wat over de termijn is, ook uit de objectopslag. `verwijderaar` voor de tests."""
+    s3 = objectopslag.instelling()
+    if s3 is None and verwijderaar is None:
+        return 0
+    with pool().connection() as con:
+        rijen = con.execute("select id, sleutel from sak.beeld_opname where stand <> 'verwijderd'"
+                            " and bewaren_tot < now() order by bewaren_tot limit 200").fetchall()
+    for r in rijen:
+        try:
+            (verwijderaar or (lambda k: objectopslag.verwijder(s3, k)))(r["sleutel"])
+        except Exception as e:      # volgende ronde opnieuw; nooit als "weg" boeken wat er nog staat
+            print("Beeld verwijderen mislukt:", repr(e), flush=True)
+            continue
+        with pool().connection() as con:
+            con.execute("update sak.beeld_opname set stand = 'verwijderd', verwijderd_op = now() where id = %s",
+                        (r["id"],))
+            _audit(con, None, "beeld.opname_verwijderd", "", opname=str(r["id"]))
+    return len(rijen)
+
+
+def _opname(r: dict) -> dict:
+    nu = datetime.now(timezone.utc)
+    stand = r["stand"]
+    if stand == "upload" and nu - r["gemaakt"] > ONAF:
+        stand = "mislukt"
+    return {"id": str(r["id"]), "begin": r["begin_op"].isoformat(), "duurMs": r["duur_ms"], "bytes": r["bytes"],
+            "stand": stand, "bewarenTot": r["bewaren_tot"].isoformat(),
+            "meldingId": str(r["melding_id"]) if r["melding_id"] else None, "meldingNummer": r.get("nummer")}
+
+
+@router.get("/api/sak/beeld/bronnen/{bid}/opnames")
+def opnames(bid: uuid.UUID, g: dict = Depends(meldkamer)):
+    with pool().connection() as con:
+        rijen = con.execute("select o.*, m.nummer from sak.beeld_opname o left join sak.melding m on m.id = o.melding_id"
+                            " where o.bron_id = %s and o.stand <> 'verwijderd' order by o.begin_op desc limit 300",
+                            (bid,)).fetchall()
+    return {"opnames": [_opname(r) for r in rijen], "opslag": objectopslag.instelling() is not None}
+
+
+@router.get("/api/sak/beeld/opnames/{oid}/download")
+def download(oid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+    s3 = objectopslag.instelling()
+    with pool().connection() as con:
+        r = con.execute("select o.*, b.naam from sak.beeld_opname o join sak.beeld_bron b on b.id = o.bron_id"
+                        " where o.id = %s", (oid,)).fetchone()
+        if r is None or r["stand"] != "klaar":
+            raise HTTPException(404, {"fout": "Deze opname is er niet (meer)."})
+        if s3 is None:
+            raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
+        _audit(con, g["id"], "beeld.gedownload", _ip(request), project=str(r["project_id"]), opname=str(oid))
+    naam = _re.sub(r"[^A-Za-z0-9-]+", "-", r["naam"]).strip("-") or "beeld"
+    bestand = f"{naam}_{r['begin_op'].astimezone(timezone.utc):%Y%m%d-%H%M%S}Z.mp4"
+    return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], 300,
+                                              extra={"response-content-disposition": f'attachment; filename="{bestand}"'}),
+                            status_code=302)
+
+
+class Langer(BaseModel):
+    meldingId: uuid.UUID | None = None
+
+
+@router.post("/api/sak/beeld/opnames/{oid}/bewaren")
+def langer_bewaren(oid: uuid.UUID, body: Langer, request: Request, g: dict = Depends(meldkamer)):
+    """Beeld bij een melding: bewaren tot begin + melding_dagen van het evenement."""
+    with pool().connection() as con:
+        r = con.execute("select o.*, coalesce(bp.melding_dagen, 90) as dagen from sak.beeld_opname o"
+                        " left join sak.beeld_project bp on bp.project_id = o.project_id where o.id = %s",
+                        (oid,)).fetchone()
+        if r is None or r["stand"] == "verwijderd":
+            raise HTTPException(404, {"fout": "Deze opname is er niet (meer)."})
+        if body.meldingId and not con.execute("select 1 from sak.melding where id = %s and project_id = %s",
+                                              (body.meldingId, r["project_id"])).fetchone():
+            raise HTTPException(422, {"fout": "Die melding hoort niet bij dit evenement."})
+        tot = max(r["bewaren_tot"], r["begin_op"] + timedelta(days=r["dagen"]))
+        con.execute("update sak.beeld_opname set bewaren_tot = %s, melding_id = coalesce(%s, melding_id),"
+                    " langer_door = %s where id = %s", (tot, body.meldingId, g["id"], oid))
+        _audit(con, g["id"], "beeld.langer_bewaard", _ip(request), project=str(r["project_id"]), opname=str(oid),
+               melding=str(body.meldingId) if body.meldingId else None, tot=tot.isoformat())
+        r = con.execute("select o.*, m.nummer from sak.beeld_opname o left join sak.melding m on m.id = o.melding_id"
+                        " where o.id = %s", (oid,)).fetchone()
+    return _opname(r)
+
+
+class Opslag(BaseModel):
+    opslaan: bool
+    bewaarDagen: int = Field(ge=1, le=365)
+    meldingDagen: int = Field(ge=1, le=365)
+
+
+@router.put("/api/sak/beeld/{pid}/opslag")
+def zet_opslag(pid: uuid.UUID, body: Opslag, request: Request, g: dict = Depends(meldkamer)):
+    """Geldt voor nieuwe opnames; wat er al staat houdt zijn termijn (geen stille verlenging)."""
+    if body.meldingDagen < body.bewaarDagen:
+        raise HTTPException(422, {"fout": "Beeld bij een melding bewaar je minstens zo lang als gewoon beeld."})
+    with pool().connection() as con:
+        con.execute("insert into sak.beeld_project (project_id, opslaan, bewaar_dagen, melding_dagen)"
+                    " values (%s, %s, %s, %s) on conflict (project_id) do update set opslaan = excluded.opslaan,"
+                    " bewaar_dagen = excluded.bewaar_dagen, melding_dagen = excluded.melding_dagen, gewijzigd = now()",
+                    (pid, body.opslaan, body.bewaarDagen, body.meldingDagen))
+        _audit(con, g["id"], "beeld.opslag", _ip(request), project=str(pid), **body.model_dump())
+    return overzicht(pid, g)

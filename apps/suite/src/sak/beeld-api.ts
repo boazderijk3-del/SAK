@@ -12,8 +12,14 @@ export type Mediadienst =
   | { stand: 'niet ingesteld'; uitleg: string }
   | { stand: 'kwijt'; adres: string; sinds: string | null; uitleg: string }
   | { stand: 'ok'; adres: string; gecontroleerd: string };
+export type Opslag = { ingesteld: boolean; opslaan: boolean; bewaarDagen: number; meldingDagen: number };
 export type Beeld = {
   project: { id: string; naam: string; actief: boolean }; aan: boolean; mediadienst: Mediadienst; bronnen: Bron[]; nu: string;
+  opslag: Opslag;
+};
+export type Opname = {
+  id: string; begin: string; duurMs: number; bytes: number; stand: 'upload' | 'klaar' | 'mislukt';
+  bewarenTot: string; meldingId: string | null; meldingNummer: number | null;
 };
 export type NieuweBron = {
   id: string; naam: string; pad: string; sleutel: string;
@@ -43,5 +49,11 @@ export const beeld = {
   wijzig: (bid: string, b: { naam: string; positie: string; dragerId: string | null }) =>
     vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}`, { method: 'PUT', body: JSON.stringify(b) }),
   intrekken: (bid: string) => vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}/intrekken`, { method: 'POST' }),
+  opnames: (bid: string) => vraag<{ opnames: Opname[]; opslag: boolean }>(`/api/sak/beeld/bronnen/${bid}/opnames`),
+  bewaren: (oid: string, meldingId: string | null = null) =>
+    vraag<Opname>(`/api/sak/beeld/opnames/${oid}/bewaren`, { method: 'POST', body: JSON.stringify({ meldingId }) }),
+  zetOpslag: (pid: string, o: Omit<Opslag, 'ingesteld'>) =>
+    vraag<Beeld>(`/api/sak/beeld/${pid}/opslag`, { method: 'PUT', body: JSON.stringify(o) }),
+  download: (oid: string) => `/api/sak/beeld/opnames/${oid}/download`,
   kijken: (bid: string) => vraag<{ whep: string; sleutel: string; geldigTot: string }>(`/api/sak/beeld/bronnen/${bid}/kijken`, { method: 'POST' }),
 };

@@ -1,6 +1,8 @@
 import { test, expect, chromium } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { inloggen, maakAccount, sineRegno } from './helpers';
 
@@ -14,11 +16,35 @@ const MTX = process.env.MEDIAMTX;
 const GEHEIM = 'e2e-beeld-geheim';
 let mtx: ChildProcess | null = null, ff: ChildProcess | null = null;
 
+// Nep-objectopslag (S3) op 8016: PUT bewaart, GET geeft terug, met de kop die SAK in de link zette.
+const opslag = new Map<string, Buffer>();
+let s3: Server | null = null;
+function startOpslag() {
+  s3 = createServer((req, res) => {
+    const u = new URL(req.url!, 'http://x');
+    if (req.method === 'PUT') {
+      const delen: Buffer[] = [];
+      req.on('data', d => delen.push(d));
+      req.on('end', () => { opslag.set(u.pathname, Buffer.concat(delen)); res.end(); });
+    } else if (req.method === 'GET' && opslag.has(u.pathname)) {
+      res.setHeader('Content-Type', 'video/mp4');
+      const cd = u.searchParams.get('response-content-disposition');
+      if (cd) res.setHeader('Content-Disposition', cd);
+      res.end(opslag.get(u.pathname));
+    } else if (req.method === 'DELETE') { opslag.delete(u.pathname); res.statusCode = 204; res.end(); }
+    else { res.statusCode = 404; res.end(); }
+  }).listen(8016, '127.0.0.1');
+}
 function startMediadienst() {
   const yml = readFileSync('../../tools/mediadienst/mediamtx.yml', 'utf8')
     .replace('127.0.0.1:9997', '127.0.0.1:8015').replace('127.0.0.1:8889', '127.0.0.1:8014')
     .replace('rtspAddress: :8554', 'rtspAddress: :18554').replace('rtmpAddress: :1935', 'rtmpAddress: :11935')
-    .replace('srtAddress: :8890', 'srtAddress: :18890').replaceAll(':8189', ':18189');
+    .replace('srtAddress: :8890', 'srtAddress: :18890').replaceAll(':8189', ':18189')
+    // Opnemen: stukken van 4 s in /tmp, met het echte opslaan.sh.
+    .replace('recordPath: /opnames/', 'recordPath: /tmp/sak-e2e-opnames/').replace('recordSegmentDuration: 60s', 'recordSegmentDuration: 4s')
+    .replace('sh /opslaan.sh', `sh ${resolve('../../tools/mediadienst/opslaan.sh')}`);
+  rmSync('/tmp/sak-e2e-opnames', { recursive: true, force: true });
+  mkdirSync('/tmp/sak-e2e-opnames');
   writeFileSync('/tmp/sak-e2e-mediamtx.yml', yml);
   mtx = spawn(MTX!, ['/tmp/sak-e2e-mediamtx.yml'], {
     stdio: 'ignore',
@@ -27,7 +53,7 @@ function startMediadienst() {
   });
 }
 
-test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); });
+test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); s3?.close(); });
 
 test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode mediadienst', async ({ page }) => {
   test.setTimeout(150_000);
@@ -68,12 +94,14 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
   const bron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === naam);
 
   if (MTX) {
+    startOpslag();
     startMediadienst();
     await expect(page.locator('[data-dienst-stand="ok"]')).toBeVisible({ timeout: 25_000 });
     await expect(page.locator('[data-mediadienst="kwijt"]')).toHaveCount(0);
     // De bodycam gaat aan: een testbeeld via RTSP met de zendsleutel.
     ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15',
-      '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', '15',
+      '-f', 'lavfi', '-i', 'sine=frequency=440',     // een bodycam die zelf geluid meestuurt
+      '-c:a', 'aac', '-b:a', '64k', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', '15',
       '-f', 'rtsp', '-rtsp_transport', 'tcp', `rtsp://sak:${sleutel}@127.0.0.1:18554/${bron.pad}`], { stdio: 'ignore' });
 
     // In de meldkamer: goud tot iemand kijkt.
@@ -118,6 +146,35 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     ff.kill('SIGKILL'); ff = null;
     await page.goto(`/sak/beeld?project=${sr}`);
     await expect(page.locator(`[data-tegel="${naam}"] [data-tegel-stand="geen beeld"]`)).toContainText('de bodycam neemt nu niet op', { timeout: 25_000 });
+
+    // Opgeslagen: per stuk in de objectopslag, te downloaden, met de termijn erbij.
+    await expect(page.getByRole('region', { name: 'Beeld opslaan' })).toContainText('Beeld van dit evenement opslaan');
+    const rij = page.locator(`[data-bron="${naam}"]`);
+    await rij.getByRole('button', { name: 'Opnames' }).click();
+    const klaar = rij.locator('[data-opname="klaar"]').first();
+    await expect(klaar).toBeVisible({ timeout: 20_000 });
+    await expect(rij.locator('[data-opname="mislukt"]')).toHaveCount(0);
+    const href = await klaar.getByRole('link', { name: 'Download' }).getAttribute('href');
+    const d = await page.request.get(href!);
+    expect(d.status()).toBe(200);
+    expect(d.headers()['content-disposition']).toMatch(/attachment; filename="Bodycam-B-[0-9a-f]{4}_\d{8}-\d{6}Z\.mp4"/);
+    const mp4 = await d.body();
+    expect(mp4.length).toBeGreaterThan(1000);
+    expect(mp4.subarray(4, 8).toString()).toBe('ftyp');      // een echte mp4, geen foutpagina
+    // De bodycam stuurde geluid mee; in de opslag staat alleen beeld.
+    writeFileSync('/tmp/sak-e2e-download.mp4', mp4);
+    const sporen = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '/tmp/sak-e2e-download.mp4']).toString().trim();
+    expect(sporen).toBe('video');
+    await klaar.getByRole('button', { name: 'Langer bewaren' }).click();
+    await expect(rij.locator('[data-opname="klaar"]').first()).toContainText('tot');
+    await page.screenshot({ path: 'test-results/beeld-opnames.png' });
+
+    // Beeld op een eigen scherm: alleen de tegels, zonder beheer.
+    const [muur] = await Promise.all([page.waitForEvent('popup'), page.locator('[data-muur-openen]').click()]);
+    await expect(muur).toHaveURL(/muur=1/);
+    await expect(muur.locator(`[data-tegel="${naam}"]`)).toBeVisible();
+    await expect(muur.getByRole('region', { name: 'Bronnen' })).toHaveCount(0);
+    await muur.close();
 
     // De mediadienst valt om: rood, binnen een controle.
     mtx!.kill('SIGKILL'); mtx = null;

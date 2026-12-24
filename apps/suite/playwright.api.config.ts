@@ -30,6 +30,9 @@ export default defineConfig({
       BEELD_ADRES: 'http://127.0.0.1:8014',
       BEELD_API: 'http://127.0.0.1:8015',
       BEELD_SLEUTEL: 'e2e-beeld-geheim',
+      // Nep-objectopslag op 8016 (beeld.spec): bewaart de opgenomen stukken in het geheugen.
+      BEELD_S3_ADRES: 'http://127.0.0.1:8016', BEELD_S3_BAK: 'sak-beeld', BEELD_S3_REGIO: 'test',
+      BEELD_S3_SLEUTEL: 'e2e', BEELD_S3_GEHEIM: 'e2e-geheim',
     },
     url: 'http://127.0.0.1:8012/api/gezond',
     reuseExistingServer: false,

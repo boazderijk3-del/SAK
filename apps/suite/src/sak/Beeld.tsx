@@ -9,7 +9,7 @@ import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, geleden, type Opdrachtgever, type Personeelslid } from './api';
-import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type Bron, type NieuweBron, type Soort } from './beeld-api';
+import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type Bron, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
 import { kijk } from './whep';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
@@ -35,6 +35,8 @@ export function Beeld() {
   const [melding, setMelding] = useState<string | null>(null);
   const [bezig, setBezig] = useState(false);
   const [groot, setGroot] = useState<string | null>(zoek.get('bron'));
+  // Muur: alleen het beeld, voor een eigen scherm in een meldkamer met meerdere schermen (Boaz, 24-12-2026).
+  const muur = zoek.get('muur') === '1';
   const [open, setOpen] = useState<Set<string>>(() => new Set(zoek.get('bron') ? [zoek.get('bron')!] : []));
   const [nieuw, setNieuw] = useState<NieuweBron | null>(null);
   const [personeel, setPersoneel] = useState<Personeelslid[]>([]);
@@ -75,7 +77,14 @@ export function Beeld() {
         </select>
         <span data-live={!fout} style={{ fontSize: 12, color: fout ? ROOD : GROEN }}>{fout ? '● Verbinding kwijt' : '● Live'}</span>
         <div style={{ flex: 1 }} />
-        <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('notifications', 17)}Meldkamer</Link>
+        {!muur && pid && (
+          <button data-muur-openen onClick={() => window.open(`/sak/beeld?project=${pid}&muur=1`, `sak-beeld-${pid}`, 'popup,width=1280,height=800')}
+            title="Alleen het beeld, in een eigen venster: sleep het naar een ander scherm en zet het op volledig scherm (F11)"
+            style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6 }}>{ms('open_in_new', 17)}Op eigen scherm</button>
+        )}
+        {muur
+          ? <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6 }}>{ms('fullscreen', 17)}Volledig scherm</button>
+          : <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('notifications', 17)}Meldkamer</Link>}
       </header>
       {fout && <div role="alert" style={{ padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: `1px solid ${ROOD}`, fontSize: 13 }}>{fout} Wat je ziet kan verouderd zijn.</div>}
       {melding && <div role="alert" style={{ padding: '8px 14px', background: 'rgba(242,179,61,.1)', borderBottom: `1px solid ${GOUD}`, fontSize: 13 }}>{melding}</div>}
@@ -93,7 +102,7 @@ export function Beeld() {
         </div>
       ))}
 
-      <main style={{ padding: 16, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(280px,1fr)', gap: 16, alignItems: 'start' }}>
+      <main data-muur={muur} style={{ padding: muur ? 10 : 16, display: 'grid', gridTemplateColumns: muur ? 'minmax(0,1fr)' : 'minmax(0,2fr) minmax(280px,1fr)', gap: 16, alignItems: 'start' }}>
         <section aria-label="Beeld" style={paneel}>
           <div style={KOP}>Beeld</div>
           {!stand ? <div style={{ color: GRIJS, fontSize: 13 }}>{fout ? '' : 'Laden…'}</div>
@@ -116,10 +125,12 @@ export function Beeld() {
                 </div>
               </>
             )}
-          <div style={{ fontSize: 12, color: GRIJS }}>Geen geluid. SAK bewaart geen beeld; elke keer kijken staat in het logboek. Alleen beheerder en centralist zien dit.</div>
+          <div style={{ fontSize: 12, color: GRIJS }}>
+            Geen geluid. {opslagZin(stand?.opslag)} Elke keer kijken en downloaden staat in het logboek. Alleen beheerder en centralist zien dit.
+          </div>
         </section>
 
-        <aside style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {!muur && <aside style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <section aria-label="Camerabeeld aan of uit" style={paneel}>
             <div style={KOP}>Camerabeeld voor dit evenement</div>
             {stand && (
@@ -138,14 +149,17 @@ export function Beeld() {
             <div style={{ fontSize: 12, color: GRIJS }}>Hang borden of een QR-code bij de ingang, draag een bodycam zichtbaar en zeg bij het starten dat er gefilmd wordt.</div>
           </section>
 
+          {stand && <OpslagPaneel key={stand.project.id} o={stand.opslag} bezig={bezig}
+            zet={x => doe(() => beeld.zetOpslag(stand.project.id, x), setStand)} />}
+
           <section aria-label="Bronnen" style={paneel}>
             <div style={KOP}>Camera's en bodycams</div>
-            {bronnen.map(b => <BronRij key={b.id} b={b} personeel={personeel} bezig={bezig}
+            {bronnen.map(b => <BronRij key={b.id} b={b} personeel={personeel} bezig={bezig} metOpnames={!!stand?.opslag.ingesteld}
               opslaan={x => doe(() => beeld.wijzig(b.id, x), setStand)} intrekken={() => doe(() => beeld.intrekken(b.id), setStand)} />)}
             {nieuw ? <Zendgegevens n={nieuw} sluit={() => setNieuw(null)} />
               : pid && <NieuweBronForm personeel={personeel} bezig={bezig} maak={x => doe(() => beeld.nieuw(pid, x), setNieuw)} />}
           </section>
-        </aside>
+        </aside>}
       </main>
     </div>
   );
@@ -273,18 +287,20 @@ function Zendgegevens({ n, sluit }: { n: NieuweBron; sluit: () => void }) {
   );
 }
 
-function BronRij({ b, personeel, bezig, opslaan, intrekken }: {
-  b: Bron; personeel: Personeelslid[]; bezig: boolean;
+function BronRij({ b, personeel, bezig, metOpnames, opslaan, intrekken }: {
+  b: Bron; personeel: Personeelslid[]; bezig: boolean; metOpnames: boolean;
   opslaan: (x: { naam: string; positie: string; dragerId: string | null }) => void; intrekken: () => void;
 }) {
   const [zeker, setZeker] = useState(false);
   const [bewerk, setBewerk] = useState(false);
+  const [opnames, setOpnames] = useState(false);
   const [naam, setNaam] = useState(b.naam), [positie, setPositie] = useState(b.positie), [drager, setDrager] = useState(b.dragerId ?? '');
   return (
     <div data-bron={b.naam} style={{ borderTop: '1px solid #232a31', paddingTop: 8, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ color: b.live ? ROOD : GRIJS }}>●</span>
         <b style={{ flex: 1 }}>{b.naam}</b>
+        {metOpnames && <button aria-expanded={opnames} onClick={() => setOpnames(x => !x)} style={knop()}>Opnames</button>}
         {!bewerk && <button onClick={() => setBewerk(true)} style={knop()}>Wijzig</button>}
         {zeker
           ? <><button disabled={bezig} onClick={intrekken} style={knop(true, ROOD)}>Intrekken</button><button onClick={() => setZeker(false)} style={knop()}>Nee</button></>
@@ -311,6 +327,79 @@ function BronRij({ b, personeel, bezig, opslaan, intrekken }: {
           {b.live ? ` · live sinds ${b.liveSinds ? tijd(b.liveSinds) : '…'}` : b.gestopt ? ` · gestopt ${tijd(b.gestopt)}` : ' · nog nooit live'}
         </div>
       )}
+      {opnames && <Opnames b={b} />}
+    </div>
+  );
+}
+
+function opslagZin(o?: Opslag) {
+  if (!o) return '';
+  if (!o.ingesteld) return 'Er is geen opslag gekoppeld: SAK bewaart nu geen beeld.';
+  if (!o.opslaan) return 'Opslaan staat uit voor dit evenement: beeld is alleen live te zien.';
+  return `Beeld wordt opgeslagen: ${o.bewaarDagen} dagen, bij een melding ${o.meldingDagen} dagen, daarna automatisch verwijderd.`;
+}
+
+const datum = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+const mb = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`;
+
+// Termijn per evenement (cijferfilter: DOM meteen gelijktrekken, zie CLAUDE.md). Geldt voor nieuwe opnames; wat er staat houdt zijn termijn.
+function OpslagPaneel({ o, bezig, zet }: { o: Opslag; bezig: boolean; zet: (x: Omit<Opslag, 'ingesteld'>) => void }) {
+  const [opslaan, setOpslaan] = useState(o.opslaan);
+  const [dagen, setDagen] = useState(String(o.bewaarDagen)), [mdagen, setMdagen] = useState(String(o.meldingDagen));
+  const d = Number(dagen), md = Number(mdagen);
+  const geldig = Number.isInteger(d) && Number.isInteger(md) && d >= 1 && d <= 365 && md >= d && md <= 365;
+  const gewijzigd = opslaan !== o.opslaan || d !== o.bewaarDagen || md !== o.meldingDagen;
+  return (
+    <section aria-label="Beeld opslaan" style={paneel}>
+      <div style={KOP}>Beeld opslaan</div>
+      {!o.ingesteld
+        ? <div data-opslag="niet ingesteld" style={{ fontSize: 13, color: GOUD }}>Er is geen objectopslag gekoppeld (BEELD_S3_… op de server). Tot dan bewaart SAK geen beeld; live kijken werkt wel.</div>
+        : <>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+            <input type="checkbox" checked={opslaan} onChange={e => setOpslaan(e.target.checked)} />
+            Beeld van dit evenement opslaan
+          </label>
+          <label style={{ display: 'grid', gridTemplateColumns: '1fr 70px', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            Gewoon beeld bewaren (dagen)
+            <input aria-label="Bewaartermijn in dagen" inputMode="numeric" value={dagen} onChange={e => { e.target.value = e.target.value.replace(/\D/g, ''); setDagen(e.target.value); }} style={invoer} />
+          </label>
+          <label style={{ display: 'grid', gridTemplateColumns: '1fr 70px', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            Beeld bij een melding (dagen)
+            <input aria-label="Bewaartermijn bij een melding in dagen" inputMode="numeric" value={mdagen} onChange={e => { e.target.value = e.target.value.replace(/\D/g, ''); setMdagen(e.target.value); }} style={invoer} />
+          </label>
+          {!geldig && <div style={{ fontSize: 12, color: ROOD }}>Tussen 1 en 365 dagen, en beeld bij een melding minstens zo lang als gewoon beeld.</div>}
+          {gewijzigd && <button disabled={bezig || !geldig} onClick={() => zet({ opslaan, bewaarDagen: d, meldingDagen: md })} style={knop(true, GROEN)}>Termijn opslaan</button>}
+          <div style={{ fontSize: 12, color: GRIJS }}>De AP houdt vier weken aan, tenzij er iets gebeurd is. Na de termijn verwijdert SAK het beeld, ook uit de opslag. Een nieuwe termijn geldt voor nieuwe opnames.</div>
+        </>}
+    </section>
+  );
+}
+
+// Opnames van een bron: per minuut, nieuwste boven. Drie standen (regel 2): laden, leeg, stuk.
+function Opnames({ b }: { b: Bron }) {
+  const [lijst, setLijst] = useState<Opname[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState<string | null>(null);
+  const laad = useCallback(() => beeld.opnames(b.id).then(x => { setLijst(x.opnames); setFout(null); }).catch((e: ApiFout) => setFout(e.message)), [b.id]);
+  useEffect(() => { laad(); const t = setInterval(laad, 15000); return () => clearInterval(t); }, [laad]);
+  if (fout) return <div role="alert" data-opnames="stuk" style={{ color: ROOD, fontSize: 12 }}>Opnames niet op te halen: {fout}</div>;
+  if (!lijst) return <div style={{ color: GRIJS, fontSize: 12 }}>Opnames laden…</div>;
+  if (lijst.length === 0) return <div data-opnames="leeg" style={{ color: GRIJS, fontSize: 12 }}>Geen opnames van {b.naam}. Beeld wordt per minuut bewaard zodra deze bron zendt en opslaan aan staat.</div>;
+  return (
+    <div data-opnames={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 260, overflowY: 'auto', fontSize: 12 }}>
+      {lijst.map(o => (
+        <div key={o.id} data-opname={o.stand} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto auto', gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
+          <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{datum(o.begin)} {tijd(o.begin)}</span>
+          <span style={{ color: o.stand === 'mislukt' ? ROOD : GRIJS }}>
+            {o.stand === 'klaar' ? `${Math.round(o.duurMs / 1000)} s · ${mb(o.bytes)}` : o.stand === 'upload' ? 'wordt opgeslagen…' : 'opslaan mislukt'}
+            {' · '}tot {datum(o.bewarenTot)}{o.meldingNummer ? ` · melding ${o.meldingNummer}` : ''}
+          </span>
+          {o.stand === 'klaar' ? <a href={beeld.download(o.id)} download style={{ ...knop(), textDecoration: 'none' }}>Download</a> : <span />}
+          <button disabled={bezig === o.id || o.stand === 'mislukt'} title="Bewaren met de termijn voor beeld bij een melding"
+            onClick={() => { setBezig(o.id); beeld.bewaren(o.id).then(n => setLijst(l => l?.map(x => x.id === n.id ? n : x) ?? l)).catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(null)); }}
+            style={knop()}>Langer bewaren</button>
+        </div>
+      ))}
     </div>
   );
 }
