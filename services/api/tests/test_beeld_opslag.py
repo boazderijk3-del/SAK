@@ -382,3 +382,30 @@ def test_beheerder_wist_zelf_per_opname_camera_en_evenement_beeld_bij_een_meldin
     assert [("evenement" in x["details"], x["details"].get("bron"), x["details"].get("opname")) for x in regels] == [
         (True, None, None), (False, a_bron["id"], None), (False, None, a1)]
     assert regels[1]["details"]["overgeslagen_melding"] == 1 and all(x["gebruiker_id"] for x in regels)
+
+
+def test_rustige_kopie_hooguit_vijf_minuten_en_een_eigen_naam(beheer, s3):
+    """Achteraf stabiliseren (knippen.sh, vidstab): een eigen soort knipsel, hooguit 5 minuten, het
+    origineel blijft staan; de download heet _rustig."""
+    from sak_api.db import pool
+    with pool().connection() as con:
+        con.execute("update sak.beeld_export set stand = 'mislukt' where stand in ('wacht', 'bezig')")
+    br = _bron(beheer, soort="telefoon", naam="Telefoon Rustig")
+    _aan(beheer)
+    app, c = beheer["app"], beheer["c"]
+    oid = _stuk(app, br["pad"], bestand="2026-12-24_04-00-00-000000_+0100.mp4", duur="1m0s").text.splitlines()[1]
+    TestClient(app).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+    mk = lambda **k: c.post(f"/api/sak/beeld/bronnen/{br['id']}/knippen", json={"soort": "rustig", **k})
+    r = mk(van="2026-12-24T03:00:00Z", tot="2026-12-24T03:06:00Z")
+    assert r.status_code == 422 and "5 minuten" in r.json()["detail"]["fout"]
+    assert mk(van="2026-12-24T03:00:10Z", tot="2026-12-24T03:00:10Z").status_code == 422
+    k = mk(van="2026-12-24T03:00:10Z", tot="2026-12-24T03:00:40Z").json()
+    assert k["soort"] == "rustig" and k["stand"] == "wacht"
+    klus = TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text.splitlines()
+    assert klus[1] == k["id"] and klus[2] == "rustig" and float(klus[3]) == 10.0 and float(klus[4]) == 30.0
+    assert klus[7].split("?")[0].endswith(".mp4")
+    TestClient(app).post(f"/api/beeld/klus/{k['id']}/klaar?dienst={GEHEIM}&bytes=99")
+    d = c.get(f"/api/sak/beeld/knipsels/{k['id']}/download", follow_redirects=False)
+    assert parse_qs(urlsplit(d.headers["location"]).query)["response-content-disposition"] == [
+        'attachment; filename="Telefoon-Rustig_2026-12-24_04-00-10_tot_04-00-40_rustig.mp4"']
+    assert _rij(oid)["stand"] == "klaar"           # het origineel blijft

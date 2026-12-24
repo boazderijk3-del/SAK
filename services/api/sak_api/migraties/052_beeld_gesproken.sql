@@ -15,3 +15,8 @@ create table sak.beeld_transcript (
 -- Zoeken op een kenteken (een deel ervan): de beelden op volle breedte (1280), want op 768 is een
 -- kenteken op afstand niet te lezen. Duurder per beeld; de schatting rekent het mee.
 alter table sak.beeld_zoek add column breedte integer not null default 768 check (breedte in (768, 1280));
+
+-- Rustige kopie (achteraf stabiliseren, vidstab op de beeldserver met lage voorrang). Het origineel
+-- blijft ongewijzigd; de kopie is een knipsel zoals de rest, met een eigen soort.
+alter table sak.beeld_export drop constraint beeld_export_soort_check;
+alter table sak.beeld_export add constraint beeld_export_soort_check check (soort in ('video', 'foto', 'rustig'));

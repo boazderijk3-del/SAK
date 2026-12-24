@@ -2,7 +2,8 @@
 # Knippen en foto's voor de meldkamer (beeld.py, /api/beeld/klus). Elke paar seconden: is er werk?
 # Video: de stukken van een minuut achter elkaar en precies van-tot eruit, zonder hercoderen
 # (alleen kopiëren: weinig rekenwerk, en het beeld blijft het origineel). Foto: één beeld, met
-# bron, datum en tijd erop. Alles gaat rechtstreeks naar de objectopslag, niet door SAK.
+# bron, datum en tijd erop. Rustig: een gestabiliseerde kopie (het origineel blijft). Alles gaat
+# rechtstreeks naar de objectopslag, niet door SAK.
 # Werkmap buiten /opnames: inhalen.sh zou een .mp4 daar voor een nieuw stuk aanzien.
 werk=/tmp/knip
 font=$(ls /usr/share/fonts/dejavu/DejaVuSans.ttf /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf 2>/dev/null | head -1)
@@ -28,7 +29,17 @@ while true; do
     echo "file '$werk/$n.stuk'" >> "$werk/lijst"
   done < "$werk/links"
   [ "$binnen" = 1 ] && [ "$n" -gt 0 ] || { mislukt "$id" "opnames ophalen uit de opslag mislukt"; continue; }
-  if [ "$soort" = "video" ]; then
+  if [ "$soort" = "rustig" ]; then
+    # Rustige kopie: eerst het stuk eruit (kopiëren), dan stabiliseren in twee rondes (vidstab).
+    # Eén kern en de laagste voorrang: het live beeld en het opslaan gaan altijd voor.
+    uit="$werk/uit.mp4"; type=video/mp4
+    ffmpeg -nostdin -v error -y -f concat -safe 0 -ss "$begin" -i "$werk/lijst" -t "$duur" -map 0 -c copy "$werk/ruw.mp4" &&
+    nice -n 19 ffmpeg -nostdin -v error -y -threads 1 -i "$werk/ruw.mp4" -vf "vidstabdetect=shakiness=6:result=$werk/t.trf" -f null - &&
+    nice -n 19 ffmpeg -nostdin -v error -y -threads 1 -i "$werk/ruw.mp4" -map 0:v:0 -map 0:a? \
+      -vf "vidstabtransform=input=$werk/t.trf:smoothing=15:zoom=5,unsharp=5:5:0.6" -c:v libx264 -preset veryfast -crf 23 -threads 1 -c:a copy \
+      -metadata creation_time="$tijd" -metadata comment="SAK rustige kopie (gestabiliseerd); het origineel staat ongewijzigd in de opnames" \
+      -movflags +faststart "$uit" || { mislukt "$id" "stabiliseren mislukt (ffmpeg)"; continue; }
+  elif [ "$soort" = "video" ]; then
     uit="$werk/uit.mp4"; type=video/mp4
     ffmpeg -nostdin -v error -y -f concat -safe 0 -ss "$begin" -i "$werk/lijst" -t "$duur" -map 0 -c copy \
       -metadata creation_time="$tijd" -movflags +faststart -f mp4 "$uit" || { mislukt "$id" "knippen mislukt (ffmpeg)"; continue; }

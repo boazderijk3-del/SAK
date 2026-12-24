@@ -16,7 +16,7 @@ export type Mediadienst =
   | { stand: 'kwijt'; adres: string; sinds: string | null; uitleg: string }
   | { stand: 'ok'; adres: string; gecontroleerd: string; schijfVrijMb?: number; schijf?: 'krap' };
 export type Knipsel = {
-  id: string; soort: 'video' | 'foto'; van: string; tot: string; stand: 'wacht' | 'bezig' | 'klaar' | 'mislukt';
+  id: string; soort: 'video' | 'foto' | 'rustig'; van: string; tot: string; stand: 'wacht' | 'bezig' | 'klaar' | 'mislukt';
   fout: string | null; bytes: number; gemaakt: string; bewarenTot: string; door: string | null;
 };
 export type BeeldQr = { id: string; naam: string; maxZenders: number; tot: string; ingetrokken: string | null; geldig: boolean; zenders: number; live: number };
@@ -101,7 +101,7 @@ export const beeld = {
   uitnodigen: (pid: string, u: { id: string; contact?: string; telefoon?: string; naam?: string; minuten: number; geluid: boolean }) =>
     vraag<{ bron: Bron; status: string }>(`/api/sak/beeld/${pid}/uitnodigen`, { method: 'POST', body: JSON.stringify(u) }),
   // Knippen en foto's: de beeldserver maakt ze (knippen.sh); downloaden staat in het logboek.
-  knippen: (bid: string, k: { soort: 'video' | 'foto'; van: string; tot?: string }) =>
+  knippen: (bid: string, k: { soort: 'video' | 'foto' | 'rustig'; van: string; tot?: string }) =>
     vraag<Knipsel>(`/api/sak/beeld/bronnen/${bid}/knippen`, { method: 'POST', body: JSON.stringify(k) }),
   knipsels: (bid: string) => vraag<{ knipsels: Knipsel[] }>(`/api/sak/beeld/bronnen/${bid}/knipsels`),
   knipselDownload: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download`,

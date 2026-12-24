@@ -638,17 +638,18 @@ function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
     .catch((e: ApiFout) => setLijstFout(e.message)), [b.id]);
   const loopt = knipsels?.some(k => k.stand === 'wacht' || k.stand === 'bezig');
   useEffect(() => { laad(); const t = setInterval(laad, loopt ? 3000 : 20000); return () => clearInterval(t); }, [laad, loopt]);
-  async function vraag(soort: 'video' | 'foto') {
+  async function vraag(soort: 'video' | 'foto' | 'rustig') {
     setBezig(true); setFout(null);
     try {
-      await beeld.knippen(b.id, { soort, van: new Date(van).toISOString(), ...(soort === 'video' ? { tot: new Date(tot).toISOString() } : {}) });
+      await beeld.knippen(b.id, { soort, van: new Date(van).toISOString(), ...(soort !== 'foto' ? { tot: new Date(tot).toISOString() } : {}) });
       laad();
     } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); }
   }
   const veld = { ...invoer, width: 'auto', fontFamily: "'JetBrains Mono',monospace", fontSize: 12 } as const;
+  const teLang = !!van && !!tot && new Date(tot).getTime() - new Date(van).getTime() > 5 * 60_000;
   return (
     <div data-knippen={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid #232a31', paddingTop: 6, fontSize: 12 }}>
-      <div style={{ color: GRIJS }}>Downloaden als één bestand: de hele opname of een stuk dat je kiest, of een foto op het begintijdstip. Datum en tijd zitten in het bestand; elke download staat in het logboek.</div>
+      <div style={{ color: GRIJS }}>Downloaden als één bestand: de hele opname of een stuk dat je kiest, of een foto op het begintijdstip. Schokkerig beeld? Maak een rustige kopie van hooguit 5 minuten; het origineel blijft. Datum en tijd zitten in het bestand; elke download staat in het logboek.</div>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>Van <input aria-label="Van" type="datetime-local" step={1} value={van} onChange={e => setVan(e.target.value)} style={veld} /></label>
         <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>Tot <input aria-label="Tot" type="datetime-local" step={1} value={tot} onChange={e => setTot(e.target.value)} style={veld} /></label>
@@ -657,14 +658,16 @@ function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <button disabled={bezig || !van || !tot} onClick={() => vraag('video')} style={knop(true)}>Maak video van dit stuk</button>
         <button disabled={bezig || !van} onClick={() => vraag('foto')} style={knop()}>Foto op het begintijdstip</button>
+        <button data-rustig disabled={bezig || !van || !tot || teLang} onClick={() => vraag('rustig')} style={knop()}
+          title="Een gestabiliseerde kopie van dit stuk (hooguit 5 minuten); het origineel blijft ongewijzigd">Maak rustige kopie</button>
       </div>
       {fout && <div role="alert" style={{ color: ROOD }}>{fout}</div>}
       {lijstFout ? <div role="alert" style={{ color: ROOD }}>Knipsels niet op te halen: {lijstFout}</div>
         : knipsels && knipsels.map(k => (
           <div key={k.id} data-knipsel={k.stand} data-soort={k.soort} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{k.soort === 'foto' ? 'Foto' : 'Video'} {datum(k.van)} {tijd(k.van)}{k.soort === 'video' ? `–${tijd(k.tot)}` : ''}</span>
+            <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{k.soort === 'foto' ? 'Foto' : k.soort === 'rustig' ? 'Rustige kopie' : 'Video'} {datum(k.van)} {tijd(k.van)}{k.soort !== 'foto' ? `–${tijd(k.tot)}` : ''}</span>
             <span style={{ flex: 1, color: k.stand === 'mislukt' ? ROOD : GRIJS }}>
-              {k.stand === 'klaar' ? mb(k.bytes) : k.stand === 'mislukt' ? `mislukt: ${k.fout}` : 'wordt gemaakt op de beeldserver…'}{k.door ? ` · ${k.door}` : ''}
+              {k.stand === 'klaar' ? mb(k.bytes) : k.stand === 'mislukt' ? `mislukt: ${k.fout}` : k.soort === 'rustig' ? 'wordt gestabiliseerd op de beeldserver (ongeveer een minuut per minuut beeld)…' : 'wordt gemaakt op de beeldserver…'}{k.door ? ` · ${k.door}` : ''}
             </span>
             {k.stand === 'klaar' && <button data-bekijk-knipsel onClick={() => setKijk(x => x === k.id ? null : k.id)} style={knop()}>{kijk === k.id ? 'Sluit' : 'Bekijk'}</button>}
             {k.stand === 'klaar' && <a href={beeld.knipselDownload(k.id)} download style={{ ...knop(), textDecoration: 'none' }}>Download</a>}

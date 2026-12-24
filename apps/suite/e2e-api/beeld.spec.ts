@@ -334,6 +334,16 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     const heleDuur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', '/tmp/sak-e2e-hele.mp4']).toString().trim());
     expect(heleDuur).toBeGreaterThan(8);          // meer dan twee stukken van 4 s, aan elkaar
     expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=creation_time', '-of', 'csv=p=0', '/tmp/sak-e2e-hele.mp4']).toString().trim()).not.toBe('');
+    // Rustige kopie: de beeldserver stabiliseert (vidstab) een eigen kopie; het origineel blijft.
+    await knip.getByRole('button', { name: 'Maak rustige kopie' }).click();
+    const kr = knip.locator('[data-knipsel="klaar"][data-soort="rustig"]').first();
+    await expect(kr).toBeVisible({ timeout: 60_000 });
+    await expect(kr).toContainText('Rustige kopie');
+    const rd = await page.request.get((await kr.getByRole('link', { name: 'Download' }).getAttribute('href'))!);
+    expect(rd.headers()['content-disposition']).toMatch(/_rustig\.mp4"/);
+    writeFileSync('/tmp/sak-e2e-rustig.mp4', await rd.body());
+    expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'csv=p=0', '/tmp/sak-e2e-rustig.mp4']).toString()).toContain('rustige kopie');
+    expect(Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', '/tmp/sak-e2e-rustig.mp4']).toString().trim())).toBeGreaterThan(8);
     await knip.getByRole('button', { name: 'Foto op het begintijdstip' }).click();
     const kf = knip.locator('[data-knipsel="klaar"][data-soort="foto"]').first();
     await expect(kf).toBeVisible({ timeout: 30_000 });
@@ -364,7 +374,7 @@ with pool().connection() as c:
       await expect(paneel.locator('[data-ai="uit"]')).toContainText('Staat uit', { timeout: 15_000 });
       await paneel.getByRole('button', { name: 'Aanzetten…' }).click();
       await paneel.getByRole('button', { name: 'Zet AI in beeld aan' }).click();
-      await expect(paneel.locator('[data-ai="aan"]')).toContainText('testmodel', { timeout: 15_000 });
+      await expect(paneel.locator('[data-ai="aan"]')).toContainText('testmodel', { timeout: 30_000 });   // sleutels.py houdt waarden 15 s vast
       await expect(paneel.locator('[data-ai="aan"] [role="alert"]')).toHaveCount(0, { timeout: 30_000 });
       // Voertuig met (een deel van) een kenteken: de schatting rekent volle breedte; daarna terug naar persoon.
       await paneel.getByRole('radio', { name: 'Voertuig' }).check();

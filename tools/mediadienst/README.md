@@ -114,8 +114,15 @@ is per evenement aan te passen.
   opslag staat, nooit iets dat nog niet geüpload is.
 - **Zoeken met AI** (`zoekbeelden.sh`): bij een zoekopdracht van de meldkamer leest de
   beeldserver elke 5 s (beschrijving: elke 2 s) een beeld uit de opgeslagen stukken, verkleind tot
-  768 pixels breed, en zet het rechtstreeks in de objectopslag. De opnames zelf gaan niet naar
-  het taalmodel. Zie `services/api/sak_api/beeld_ai.py`.
+  768 pixels breed (bij zoeken op een kenteken: 1280, nooit groter dan de bron), en zet het
+  rechtstreeks in de objectopslag. De opnames zelf gaan niet naar het taalmodel. Zie
+  `services/api/sak_api/beeld_ai.py`.
+- **Zoeken op wat er gezegd wordt** (ook `zoekbeelden.sh`): per opname van een bron waar geluid
+  mag het geluid als kleine mp3 (mono, 16 kHz) naar de objectopslag. SAK laat het één keer
+  uitschrijven door de spraakherkenner van Systeem en gooit het mp3'tje daarna weg.
+- **Rustige kopie** (`knippen.sh`): een gestabiliseerde kopie van hooguit 5 minuten (vidstab, twee
+  rondes, één kern, `nice -n 19`). Gemeten: ongeveer 50 s rekenwerk per minuut 720p-beeld. Het
+  origineel blijft ongewijzigd; de kopie draagt dat in het commentaar van de mp4.
 
 ## Een vaste camera of een bodycam aansluiten
 

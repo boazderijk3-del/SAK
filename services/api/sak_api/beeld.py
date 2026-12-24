@@ -1105,8 +1105,13 @@ FOTO_SPEELRUIMTE = timedelta(seconds=2)
 KLUS_VAST = timedelta(minutes=15)   # een klus die zo lang "bezig" is, is mislukt (beeldserver herstart)
 
 
+# Rustige kopie: stabiliseren kost op de beeldserver ~50 s van één kern per minuut beeld (gemeten,
+# 720p, vidstab), met lage voorrang naast het live beeld. Daarom hooguit 5 minuten per keer.
+MAX_RUSTIG = timedelta(minutes=5)
+
+
 class Knip(BaseModel):
-    soort: Literal["video", "foto"]
+    soort: Literal["video", "foto", "rustig"]
     van: datetime
     tot: datetime | None = None     # foto: leeg
 
@@ -1135,19 +1140,21 @@ def knippen(bid: uuid.UUID, body: Knip, request: Request, g: dict = Depends(meld
         raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
     van = body.van.astimezone(timezone.utc)
     tot = van if body.soort == "foto" else (body.tot or van).astimezone(timezone.utc)
-    if body.soort == "video" and tot <= van:
+    if body.soort in ("video", "rustig") and tot <= van:
         raise HTTPException(422, {"fout": "Het einde moet na het begin liggen."})
+    if body.soort == "rustig" and tot - van > MAX_RUSTIG:
+        raise HTTPException(422, {"fout": "Een rustige kopie is van hooguit 5 minuten: stabiliseren kost de beeldserver veel rekenwerk."})
     if tot - van > MAX_KNIP:
         raise HTTPException(422, {"fout": "Hooguit twee uur per keer. Knip het in delen."})
     with pool().connection() as con:
         b = con.execute("select project_id from sak.beeld_bron where id = %s", (bid,)).fetchone()
         if b is None:
             raise HTTPException(404, {"fout": "Onbekende bron."})
-        stukken = _stukken(con, bid, van, tot if body.soort == "video" else van + FOTO_SPEELRUIMTE)
+        stukken = _stukken(con, bid, van, van + FOTO_SPEELRUIMTE if body.soort == "foto" else tot)
         if not stukken:
             raise HTTPException(422, {"fout": "Er is geen opgeslagen beeld van deze bron in die tijd."})
         eid = uuid.uuid4()
-        ext = "mp4" if body.soort == "video" else "jpg"
+        ext = "jpg" if body.soort == "foto" else "mp4"
         sleutel = f"export/{b['project_id']}/{bid}/{van:%Y-%m-%d}/{eid.hex}.{ext}"
         con.execute("insert into sak.beeld_export (id, bron_id, project_id, soort, van, tot, sleutel, gevraagd_door, bewaren_tot)"
                     " values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
@@ -1181,9 +1188,10 @@ def knipsel_download(eid: uuid.UUID, request: Request, bekijken: bool = False, g
                project=str(r["project_id"]), export=str(eid))
     naam = _re.sub(r"[^A-Za-z0-9-]+", "-", r["naam"]).strip("-") or "beeld"
     van = r["van"].astimezone(_NL)
-    bestand = (f"{naam}_{van:%Y-%m-%d_%H-%M-%S}_tot_{r['tot'].astimezone(_NL):%H-%M-%S}.mp4" if r["soort"] == "video"
+    bestand = (f"{naam}_{van:%Y-%m-%d_%H-%M-%S}_tot_{r['tot'].astimezone(_NL):%H-%M-%S}{'_rustig' if r['soort'] == 'rustig' else ''}.mp4"
+               if r["soort"] != "foto"
                else f"{naam}_foto_{van:%Y-%m-%d_%H-%M-%S}.jpg")
-    soort = "video/mp4" if r["soort"] == "video" else "image/jpeg"
+    soort = "image/jpeg" if r["soort"] == "foto" else "video/mp4"
     return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], BEKIJK_S if bekijken else 300,
                                               extra=_bekijk_extra(bestand, soort, bekijken)),
                             status_code=302)
@@ -1208,7 +1216,7 @@ def klus(dienst: str | None = None):
                         " where e.stand = 'wacht' order by e.gemaakt limit 1 for update of e skip locked").fetchone()
         if r is None:
             return "niets\n"
-        einde = r["tot"] if r["soort"] == "video" else r["van"] + FOTO_SPEELRUIMTE
+        einde = r["van"] + FOTO_SPEELRUIMTE if r["soort"] == "foto" else r["tot"]
         stukken = _stukken(con, r["bron_id"], r["van"], einde)
         if not stukken:
             con.execute("update sak.beeld_export set stand = 'mislukt', fout = 'de opnames zijn er niet meer' where id = %s",
