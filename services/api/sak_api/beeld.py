@@ -43,7 +43,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -600,6 +600,18 @@ def opruimen(verwijderaar=None) -> int:
         with pool().connection() as con:
             con.execute("update sak.beeld_export set stand = 'verwijderd', verwijderd_op = now() where id = %s", (r["id"],))
             _audit(con, None, "beeld.knip_verwijderd", "", export=str(r["id"]))
+    # Plaatjes van AI-treffers (beeld_ai.py) gaan mee met de opname waar ze uit komen.
+    with pool().connection() as con:
+        ai = con.execute("select b.zoek_id, b.nr, b.sleutel from sak.beeld_zoek_beeld b join sak.beeld_opname o"
+                         " on o.id = b.opname_id where o.stand = 'verwijderd' and b.stand <> 'weg' limit 500").fetchall()
+    for r in ai:
+        try:
+            (verwijderaar or (lambda k: objectopslag.verwijder(s3, k)))(r["sleutel"])
+        except Exception as e:
+            print("Zoekbeeld verwijderen mislukt:", repr(e), flush=True)
+            continue
+        with pool().connection() as con:
+            con.execute("update sak.beeld_zoek_beeld set stand = 'weg' where zoek_id = %s and nr = %s", (r["zoek_id"], r["nr"]))
     return len(rijen) + len(knip)
 
 
@@ -617,7 +629,8 @@ def _opname(r: dict) -> dict:
 def opnames(bid: uuid.UUID, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
         rijen = con.execute("select o.*, m.nummer from sak.beeld_opname o left join sak.melding m on m.id = o.melding_id"
-                            " where o.bron_id = %s and o.stand <> 'verwijderd' order by o.begin_op desc limit 300",
+                            " where o.bron_id = %s and o.stand <> 'verwijderd' and o.bewaren_tot > now()"
+                            " order by o.begin_op desc limit 300",
                             (bid,)).fetchall()
     return {"opnames": [_opname(r) for r in rijen], "opslag": objectopslag.instelling() is not None}
 
@@ -628,7 +641,7 @@ def download(oid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
         r = con.execute("select o.*, b.naam from sak.beeld_opname o join sak.beeld_bron b on b.id = o.bron_id"
                         " where o.id = %s", (oid,)).fetchone()
-        if r is None or r["stand"] != "klaar":
+        if r is None or r["stand"] != "klaar" or r["bewaren_tot"] <= datetime.now(timezone.utc):
             raise HTTPException(404, {"fout": "Deze opname is er niet (meer)."})
         if s3 is None:
             raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
@@ -665,6 +678,93 @@ def langer_bewaren(oid: uuid.UUID, body: Langer, request: Request, g: dict = Dep
         r = con.execute("select o.*, m.nummer from sak.beeld_opname o left join sak.melding m on m.id = o.melding_id"
                         " where o.id = %s", (oid,)).fetchone()
     return _opname(r)
+
+
+# ------------------------------------------------------------------ zelf wissen (24-12-2026)
+# "ik kan zelf de beelden ook gewoon wissen. als er niets mee aan de hand is." (Boaz)
+# Alleen de beheerder, met een bevestiging, en het logboek legt vast wie wat wanneer wiste.
+# Een grote wisactie (camera, evenement) slaat beeld over dat aan een melding hangt; één
+# opname bij een melding wis je alleen met een tweede, eigen bevestiging. Wissen zet de
+# termijn op nu: de opruimronde haalt het uit de objectopslag, zoals na de gewone termijn.
+# Een stuk dat nog wordt geüpload gaat niet mee (anders blijft het in de opslag staan).
+
+class Wissen(BaseModel):
+    bevestigd: bool = False
+    ookBijMelding: bool = False
+
+
+def _beheerder(g: dict) -> None:
+    if g.get("sakRol") != "beheerder":
+        raise HTTPException(403, {"fout": "Alleen de beheerder kan beeld wissen."})
+
+
+def _wis(con, g, request, waar: str, waarde, scope: dict, ook_melding: bool) -> dict:
+    """`waar` is een vaste SQL-voorwaarde op o (opname); nooit tekst van buiten."""
+    nu = datetime.now(timezone.utc) - timedelta(seconds=1)
+    overgeslagen = con.execute(f"select count(*) as n from sak.beeld_opname o where {waar}"
+                               " and o.stand = 'klaar' and o.bewaren_tot > now() and o.melding_id is not null", (waarde,)).fetchone()["n"]
+    melding = "" if ook_melding else " and o.melding_id is null"
+    gewist = con.execute(f"update sak.beeld_opname o set bewaren_tot = %s where {waar} and o.stand = 'klaar' and o.bewaren_tot > now(){melding}"
+                         " returning o.id", (nu, waarde)).fetchall()
+    # Knipsels (video en foto) zijn afgeleid beeld: die gaan mee, behalve bij een enkele opname.
+    knip = []
+    if "bron_id" in waar or "project_id" in waar:
+        knip = con.execute(f"update sak.beeld_export o set bewaren_tot = %s where {waar}"
+                           " and o.stand in ('klaar', 'mislukt') and o.bewaren_tot > now() returning o.id", (nu, waarde)).fetchall()
+    _audit(con, g["id"], "beeld.gewist", _ip(request), **scope, opnames=len(gewist), knipsels=len(knip),
+           overgeslagen_melding=0 if ook_melding else overgeslagen)
+    return {"gewist": len(gewist), "knipsels": len(knip), "overgeslagenMelding": 0 if ook_melding else overgeslagen}
+
+
+def _wis_meteen(bt: BackgroundTasks) -> None:
+    bt.add_task(lambda: [opruimen() for _ in range(5)])   # 200 per ronde; de lus haalt de rest later
+
+
+@router.post("/api/sak/beeld/opnames/{oid}/wissen")
+def wis_opname(oid: uuid.UUID, body: Wissen, request: Request, bt: BackgroundTasks, g: dict = Depends(meldkamer)):
+    _beheerder(g)
+    if not body.bevestigd:
+        raise HTTPException(422, {"fout": "Bevestig eerst dat je deze opname wilt wissen."})
+    with pool().connection() as con:
+        r = con.execute("select * from sak.beeld_opname where id = %s", (oid,)).fetchone()
+        if r is None or r["stand"] == "verwijderd":
+            raise HTTPException(404, {"fout": "Deze opname is er niet (meer)."})
+        if r["stand"] != "klaar":
+            raise HTTPException(409, {"fout": "Deze opname wordt nog opgeslagen; wis hem als hij klaar is."})
+        if r["melding_id"] and not body.ookBijMelding:
+            raise HTTPException(409, {"fout": "Deze opname hangt aan een melding. Bevestig apart dat hij toch weg mag.",
+                                      "melding": True})
+        uit = _wis(con, g, request, "o.id = %s", oid, {"project": str(r["project_id"]), "opname": str(oid),
+                                                       "melding": str(r["melding_id"]) if r["melding_id"] else None},
+                   body.ookBijMelding)
+    _wis_meteen(bt)
+    return uit
+
+
+@router.post("/api/sak/beeld/bronnen/{bid}/wissen")
+def wis_bron(bid: uuid.UUID, body: Wissen, request: Request, bt: BackgroundTasks, g: dict = Depends(meldkamer)):
+    _beheerder(g)
+    if not body.bevestigd:
+        raise HTTPException(422, {"fout": "Bevestig eerst dat je het beeld van deze camera wilt wissen."})
+    with pool().connection() as con:
+        b = con.execute("select project_id, naam from sak.beeld_bron where id = %s", (bid,)).fetchone()
+        if b is None:
+            raise HTTPException(404, {"fout": "Deze camera is er niet."})
+        uit = _wis(con, g, request, "o.bron_id = %s", bid,
+                   {"project": str(b["project_id"]), "bron": str(bid), "naam": b["naam"]}, False)
+    _wis_meteen(bt)
+    return uit
+
+
+@router.post("/api/sak/beeld/{pid}/wissen")
+def wis_evenement(pid: uuid.UUID, body: Wissen, request: Request, bt: BackgroundTasks, g: dict = Depends(meldkamer)):
+    _beheerder(g)
+    if not body.bevestigd:
+        raise HTTPException(422, {"fout": "Bevestig eerst dat je al het beeld van dit evenement wilt wissen."})
+    with pool().connection() as con:
+        uit = _wis(con, g, request, "o.project_id = %s", pid, {"project": str(pid), "evenement": True}, False)
+    _wis_meteen(bt)
+    return uit
 
 
 class Opslag(BaseModel):
@@ -1004,7 +1104,7 @@ def _export(r: dict) -> dict:
 
 
 def _stukken(con, bid, van: datetime, tot: datetime) -> list[dict]:
-    return con.execute("select * from sak.beeld_opname where bron_id = %s and stand = 'klaar'"
+    return con.execute("select * from sak.beeld_opname where bron_id = %s and stand = 'klaar' and bewaren_tot > now()"
                        " and begin_op < %s and begin_op + make_interval(secs => duur_ms / 1000.0) > %s"
                        " order by begin_op", (bid, tot, van)).fetchall()
 
@@ -1045,7 +1145,7 @@ def knippen(bid: uuid.UUID, body: Knip, request: Request, g: dict = Depends(meld
 def knipsels(bid: uuid.UUID, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
         rijen = con.execute("select e.*, u.naam as door from sak.beeld_export e left join auth.gebruiker u on u.id = e.gevraagd_door"
-                            " where e.bron_id = %s and e.stand <> 'verwijderd' order by e.gemaakt desc limit 50", (bid,)).fetchall()
+                            " where e.bron_id = %s and e.stand <> 'verwijderd' and e.bewaren_tot > now() order by e.gemaakt desc limit 50", (bid,)).fetchall()
     return {"knipsels": [_export(r) for r in rijen]}
 
 
@@ -1055,7 +1155,7 @@ def knipsel_download(eid: uuid.UUID, request: Request, g: dict = Depends(meldkam
     with pool().connection() as con:
         r = con.execute("select e.*, b.naam from sak.beeld_export e join sak.beeld_bron b on b.id = e.bron_id where e.id = %s",
                         (eid,)).fetchone()
-        if r is None or r["stand"] != "klaar":
+        if r is None or r["stand"] != "klaar" or r["bewaren_tot"] <= datetime.now(timezone.utc):
             raise HTTPException(404, {"fout": "Dit knipsel is er niet (meer)."})
         if s3 is None:
             raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})

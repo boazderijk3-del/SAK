@@ -104,6 +104,19 @@ buiten, daarboven ongeveer €6,50 per TB per maand). Een stream van 720p is ong
 drie maanden voor alles als standaard, dus die termijn moet in de DPIA onderbouwd worden. De termijn
 is per evenement aan te passen.
 
+## Terugspoelen, schijf en zoeken met AI
+
+- **Terugspoelen tijdens live**: MediaMTX serveert de opnames van de eigen schijf (`playback`,
+  achter Caddy op `/playback`). Een stuk blijft lokaal staan tot het in de objectopslag staat
+  (`.ok`) en daarna nog een uur (`LOKAAL_MIN`), zodat terugspoelen het laatste uur werkt.
+- **Schijf**: elk stuk meldt de vrije ruimte aan SAK; onder 5 GB staat er rood "schijf bijna vol"
+  in de meldkamer. `inhalen.sh` wist bij krapte (`KRAP_MB`, 8 GB) eerst wat al veilig in de
+  opslag staat, nooit iets dat nog niet geüpload is.
+- **Zoeken met AI** (`zoekbeelden.sh`): bij een zoekopdracht van de meldkamer leest de
+  beeldserver elke 5 s (beschrijving: elke 2 s) een beeld uit de opgeslagen stukken, verkleind tot
+  768 pixels breed, en zet het rechtstreeks in de objectopslag. De opnames zelf gaan niet naar
+  het taalmodel. Zie `services/api/sak_api/beeld_ai.py`.
+
 ## Een vaste camera of een bodycam aansluiten
 
 Een bron toevoegen geeft één keer een sleutel en de adressen:

@@ -1,0 +1,179 @@
+"""Zoeken met AI in opgeslagen beeld (Boaz 24-12-2026): standaard uit, alleen de beheerder zet het
+aan, een plafond op de kosten, de beeldserver leest de beelden uit, het model zegt per beeld of
+het past, een mens beoordeelt elke treffer, en plaatjes zonder treffer gaan meteen weg."""
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sak_api import taalmodel as tm
+from test_beheer import _naam, aanmelden, beheer  # noqa: F401  (fixtures)
+from test_beeld import GEHEIM, _aan, _bron, media  # noqa: F401
+from test_beeld_opslag import _stuk, s3  # noqa: F401
+
+pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL ontbreekt")
+
+
+@pytest.fixture(autouse=True)
+def schoon(beheer, monkeypatch):
+    for k, v in {"AI_AANBIEDER": "anthropic", "AI_MODEL": "claude-haiku-5-5", "ANTHROPIC_API_KEY": "test"}.items():
+        monkeypatch.setenv(k, v)
+    from sak_api import sleutels
+    monkeypatch.setattr(sleutels, "waarde", lambda naam, standaard="": os.environ.get(naam, standaard))
+    yield
+    from sak_api.db import pool
+    with pool().connection() as con:
+        con.execute("delete from sak.beeld_project where project_id = %s", (beheer["pid"],))
+        # Lopende zoekopdrachten van deze test niet laten staan voor de volgende (de lus pakt ze anders).
+        con.execute("update sak.beeld_zoek set stand = 'gestopt' where stand in ('beelden', 'kijkt')")
+
+
+class Nep:
+    """Een model dat beelden 'ziet': het label staat in de tekst vóór elk plaatje."""
+    naam = "claude-haiku-5-5"
+
+    def __init__(self, raak=(), soort="zoek"):
+        self.raak, self.soort, self.vragen = dict(raak), soort, []
+
+    def vraag(self, systeem, invoer, schema):
+        assert isinstance(invoer, list) and any(s == "jpg" for s, _ in invoer)
+        assert "gezichten" in systeem          # de regel staat in elke vraag
+        self.vragen.append(invoer)
+        nrs = [int(d.split()[1]) for s, d in invoer if s == "tekst" and d.startswith("Beeld ")]
+        a = tm.Antwoord(None, invoer_tokens=470 * len(nrs), uitvoer_tokens=40 * len(nrs))
+        if self.soort == "zoek":
+            a.ruw = {"beelden": [{"nr": n, "past": self.raak.get(n, "nee"), "waarom": "rode jas" if n in self.raak else ""}
+                                 for n in nrs]}
+        else:
+            a.ruw = {"regels": [{"nr": nrs[0], "tekst": "Twee personen lopen het beeld in."}], "twijfel": ""}
+        return a
+
+
+def _opnames(b, br, minuten=2):
+    """`minuten` opgeslagen stukken van 60 s, net voorbij."""
+    begin = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=minuten + 1)
+    ids = []
+    for i in range(minuten):
+        t = (begin + timedelta(minutes=i)).astimezone(timezone(timedelta(hours=1)))
+        oid = _stuk(b["app"], br["pad"], bestand=t.strftime("%Y-%m-%d_%H-%M-%S-%f_+0100"), duur="60s").text.splitlines()[1]
+        TestClient(b["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+        ids.append(oid)
+    return begin, ids
+
+
+def _ronde_tot_klaar(model, weg):
+    from sak_api import beeld_ai
+    for _ in range(50):
+        if beeld_ai.ronde(model=model, haal=lambda k: b"\xff\xd8nep", verwijderaar=weg.append) == 0:
+            break
+
+
+def test_zoeken_op_signalement_van_aanzetten_tot_oordeel(beheer, s3):
+    from sak_api import beeld_ai
+    from sak_api.db import pool
+    from test_beheer import ingelogd
+    br = _bron(beheer, naam="Ingang Noord AI")
+    _aan(beheer)
+    begin, _ = _opnames(beheer, br)
+    pid, c = beheer["pid"], beheer["c"]
+    vraag = {"soort": "zoek", "vraag": "kind, rode jas, blauwe rugzak", "reden": "vermissing", "bronIds": [br["id"]],
+             "van": begin.isoformat(), "tot": (begin + timedelta(minutes=2)).isoformat()}
+    # Standaard uit; alleen de beheerder zet het aan.
+    assert c.get(f"/api/sak/beeld/{pid}/ai").json()["aan"] is False
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag).status_code == 409
+    centralist = ingelogd(beheer["app"], {"sak": "centralist"})
+    assert centralist.put(f"/api/sak/beeld/{pid}/ai", json={"aan": True}).status_code == 403
+    r = c.put(f"/api/sak/beeld/{pid}/ai", json={"aan": True})
+    assert r.status_code == 200 and r.json()["aan"] and r.json()["ingesteld"], r.text
+    # Eerst de schatting: elke 5 s een beeld, twee minuten = 24 beelden.
+    s = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "alleenSchatting": True}).json()
+    assert s["beelden"] == 24 and 0 < s["schatting"] < 0.01 and s["model"] == "claude-haiku-5-5"
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "vraag": ""}).status_code == 422
+    zid = c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag).json()["id"]
+
+    # De beeldserver krijgt de stukken en per beeld een uploadlink.
+    klus = TestClient(beheer["app"]).get(f"/api/beeld/beeldklus?dienst={GEHEIM}").text.splitlines()
+    assert klus[0] == "klus"
+    assert sum(1 for x in klus if x.startswith("stuk ")) == 2
+    beelden = [x.split() for x in klus if x.startswith("beeld ")]
+    assert len(beelden) == 24 and beelden[0][1] == "1" and float(beelden[1][2]) - float(beelden[0][2]) == 5
+    assert "X-Amz-Signature" in beelden[0][3]
+    assert TestClient(beheer["app"]).get("/api/beeld/beeldklus?dienst=raden").status_code == 401
+    TestClient(beheer["app"]).post(f"/api/beeld/beeldklus/{klus[1]}/klaar?dienst={GEHEIM}")
+
+    model, weg = Nep({3: "sterk", 7: "mogelijk"}), []
+    _ronde_tot_klaar(model, weg)
+    z = next(x for x in c.get(f"/api/sak/beeld/{pid}/zoeken").json()["zoekopdrachten"] if x["id"] == zid)
+    assert z["stand"] == "klaar" and z["gedaan"] == 24 and len(model.vragen) == 3     # groepjes van 10
+    assert [(t["mate"], t["oordeel"]) for t in z["treffers"]] == [("sterk", None), ("mogelijk", None)]
+    assert z["kosten"] > 0
+    # Bekeken zonder treffer: meteen weg uit de opslag; de twee treffers blijven.
+    assert len(weg) == 22 and all(f"/{zid}/" in k for k in weg)
+    t = z["treffers"][0]
+    assert c.get(f"/api/sak/beeld/treffers/{t['id']}/beeld", follow_redirects=False).status_code == 302
+    # De mens beslist; het logboek legt het vast.
+    assert c.post(f"/api/sak/beeld/treffers/{t['id']}/oordeel", json={"oordeel": "klopt"}).status_code == 200
+    z = next(x for x in c.get(f"/api/sak/beeld/{pid}/zoeken").json()["zoekopdrachten"] if x["id"] == zid)
+    assert z["treffers"][0]["oordeel"] == "klopt" and z["treffers"][0]["oordeelDoor"]
+    with pool().connection() as con:
+        acties = [r["actie"] for r in con.execute("select actie from audit.log where details->>'zoek' = %s order by id",
+                                                  (zid,)).fetchall()]
+    assert acties == ["beeld.ai_zoeken", "beeld.ai_oordeel"]
+    # Personeel en wie niet is ingelogd: niets.
+    assert TestClient(beheer["app"]).get(f"/api/sak/beeld/{pid}/zoeken").status_code == 401
+    assert beeld_ai.ronde(model=model, haal=lambda k: b"x") == 0
+
+
+def test_een_storing_van_het_model_staat_erbij_en_het_plafond_houdt_tegen(beheer, s3):
+    from sak_api import beeld_ai
+    from sak_api.db import pool
+    br = _bron(beheer, naam="Ingang Zuid AI")
+    _aan(beheer)
+    begin, _ = _opnames(beheer, br, minuten=1)
+    pid, c = beheer["pid"], beheer["c"]
+    c.put(f"/api/sak/beeld/{pid}/ai", json={"aan": True})
+    vraag = {"soort": "zoek", "vraag": "man, gele hes", "reden": "incident", "bronIds": [br["id"]],
+             "van": begin.isoformat(), "tot": (begin + timedelta(minutes=1)).isoformat()}
+    zid = c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag).json()["id"]
+    klus = TestClient(beheer["app"]).get(f"/api/beeld/beeldklus?dienst={GEHEIM}").text.splitlines()
+    TestClient(beheer["app"]).post(f"/api/beeld/beeldklus/{klus[1]}/klaar?dienst={GEHEIM}")
+
+    class Stuk(Nep):
+        def vraag(self, systeem, invoer, schema):
+            return tm.Antwoord(None, fout="APIConnectionError: geen verbinding")
+    _ronde_tot_klaar(Stuk(), [])
+    z = next(x for x in c.get(f"/api/sak/beeld/{pid}/zoeken").json()["zoekopdrachten"] if x["id"] == zid)
+    assert z["stand"] == "mislukt" and "geen verbinding" in z["fout"]
+    # Een beschrijving is van één camera en hooguit 5 minuten.
+    lang = {**vraag, "soort": "beschrijf", "tot": (begin + timedelta(minutes=6)).isoformat()}
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json=lang).status_code == 422
+    # Het maandplafond: wat al uitgegeven is telt mee; daarboven geen nieuwe zoekopdracht.
+    with pool().connection() as con:
+        con.execute("update sak.beeld_zoek set kosten = 25 where id = %s", (zid,))
+    try:
+        r = c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag)
+        assert r.status_code == 409 and "nog $0.00 over" in r.json()["detail"]["fout"], r.text
+    finally:
+        with pool().connection() as con:
+            con.execute("update sak.beeld_zoek set kosten = 0 where id = %s", (zid,))
+
+
+def test_beschrijving_is_een_concept_met_tijden(beheer, s3):
+    br = _bron(beheer, naam="Podium AI")
+    _aan(beheer)
+    begin, _ = _opnames(beheer, br, minuten=1)
+    pid, c = beheer["pid"], beheer["c"]
+    c.put(f"/api/sak/beeld/{pid}/ai", json={"aan": True})
+    zid = c.post(f"/api/sak/beeld/{pid}/zoeken", json={
+        "soort": "beschrijf", "reden": "incident", "bronIds": [br["id"]], "van": begin.isoformat(),
+        "tot": (begin + timedelta(seconds=60)).isoformat()}).json()["id"]
+    klus = TestClient(beheer["app"]).get(f"/api/beeld/beeldklus?dienst={GEHEIM}").text.splitlines()
+    assert sum(1 for x in klus if x.startswith("beeld ")) == 30        # elke 2 s
+    TestClient(beheer["app"]).post(f"/api/beeld/beeldklus/{klus[1]}/klaar?dienst={GEHEIM}")
+    model, weg = Nep(soort="beschrijf"), []
+    _ronde_tot_klaar(model, weg)
+    z = next(x for x in c.get(f"/api/sak/beeld/{pid}/zoeken").json()["zoekopdrachten"] if x["id"] == zid)
+    assert z["stand"] == "klaar" and len(model.vragen) == 1 and len(weg) == 30
+    assert z["beschrijving"] == [{"tijd": begin.isoformat(), "tekst": "Twee personen lopen het beeld in."}]

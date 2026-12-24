@@ -311,3 +311,60 @@ def test_opslaan_stokt_en_een_krappe_schijf_staan_in_rood(beheer, s3):
     assert d["schijfVrijMb"] == 3200 and d["schijf"] == "krap"
     with pool().connection() as con:
         con.execute("update sak.beeld_bron set live = false where id = %s", (br["id"],))
+
+
+def test_beheerder_wist_zelf_per_opname_camera_en_evenement_beeld_bij_een_melding_blijft(beheer, s3, monkeypatch):
+    """Boaz 24-12-2026: "ik kan zelf de beelden ook gewoon wissen. als er niets mee aan de hand is."""
+    from sak_api import beeld
+    from sak_api.db import pool
+    from test_beheer import ingelogd
+    weg = []
+    monkeypatch.setattr(beeld, "opruimen", lambda verwijderaar=None: weg.append(1) or 0)
+    a_bron, b_bron = _bron(beheer, naam="Wis A"), _bron(beheer, naam="Wis B")
+    _aan(beheer)
+    nu = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=1))).strftime("%Y-%m-%d_%H-%M-%S-%f_+0100")
+
+    def klaar(pad):
+        oid = _stuk(beheer["app"], pad, bestand=nu).text.splitlines()[1]
+        TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+        return oid
+    a1, a2, a_melding = klaar(a_bron["pad"]), klaar(a_bron["pad"]), klaar(a_bron["pad"])
+    b1 = klaar(b_bron["pad"])
+    bezig = _stuk(beheer["app"], b_bron["pad"], bestand=nu).text.splitlines()[1]      # nog niet geüpload
+    with pool().connection() as con:
+        m = con.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, type, prioriteit)"
+                        " select %s, opdrachtgever_id, id, now(), 'medewerker', 'Overig', 'P3' from ssot.project where id = %s"
+                        " returning id", (uuid.uuid4(), beheer["pid"])).fetchone()
+    assert beheer["c"].post(f"/api/sak/beeld/opnames/{a_melding}/bewaren", json={"meldingId": str(m["id"])}).status_code == 200
+
+    # Alleen de beheerder, en alleen met bevestiging.
+    centralist = ingelogd(beheer["app"], {"sak": "centralist"})
+    assert centralist.post(f"/api/sak/beeld/opnames/{a1}/wissen", json={"bevestigd": True}).status_code == 403
+    assert beheer["c"].post(f"/api/sak/beeld/opnames/{a1}/wissen", json={}).status_code == 422
+
+    # Eén opname.
+    r = beheer["c"].post(f"/api/sak/beeld/opnames/{a1}/wissen", json={"bevestigd": True})
+    assert r.status_code == 200 and r.json()["gewist"] == 1 and weg
+    lijst = lambda bid: [x["id"] for x in beheer["c"].get(f"/api/sak/beeld/bronnen/{bid}/opnames").json()["opnames"]]  # noqa: E731
+    assert a1 not in lijst(a_bron["id"]) and a2 in lijst(a_bron["id"])
+    assert beheer["c"].get(f"/api/sak/beeld/opnames/{a1}/download", follow_redirects=False).status_code == 404
+    # Een opname bij een melding alleen met een eigen, tweede bevestiging.
+    r = beheer["c"].post(f"/api/sak/beeld/opnames/{a_melding}/wissen", json={"bevestigd": True})
+    assert r.status_code == 409 and r.json()["detail"]["melding"] is True
+
+    # Per camera: de melding blijft staan en wordt geteld.
+    r = beheer["c"].post(f"/api/sak/beeld/bronnen/{a_bron['id']}/wissen", json={"bevestigd": True})
+    assert r.json() == {"gewist": 1, "knipsels": 0, "overgeslagenMelding": 1}
+    assert lijst(a_bron["id"]) == [a_melding]
+    # Per evenement: b1 weg, wat nog wordt geüpload blijft (anders blijft het in de opslag staan).
+    r = beheer["c"].post(f"/api/sak/beeld/{beheer['pid']}/wissen", json={"bevestigd": True})
+    assert r.status_code == 200 and r.json()["gewist"] >= 1
+    assert b1 not in lijst(b_bron["id"]) and bezig in lijst(b_bron["id"]) and a_melding in lijst(a_bron["id"])
+
+    # Het logboek: wie, wat, wanneer.
+    with pool().connection() as con:
+        regels = con.execute("select gebruiker_id, details from audit.log where actie = 'beeld.gewist'"
+                             " and details->>'project' = %s order by tijd desc limit 3", (str(beheer["pid"]),)).fetchall()
+    assert [("evenement" in x["details"], x["details"].get("bron"), x["details"].get("opname")) for x in regels] == [
+        (True, None, None), (False, a_bron["id"], None), (False, None, a1)]
+    assert regels[1]["details"]["overgeslagen_melding"] == 1 and all(x["gebruiker_id"] for x in regels)

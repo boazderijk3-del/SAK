@@ -224,6 +224,16 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("GET", "/api/sak/beeld/{pid}/qr"): "project:pid",
     ("POST", "/api/sak/beeld/{pid}/qr"): "project:pid",
     ("POST", "/api/sak/beeld/qr/{qid}/intrekken"): "beeldqr:qid",
+    ("POST", "/api/sak/beeld/opnames/{oid}/wissen"): "beeldopname:oid",
+    ("POST", "/api/sak/beeld/bronnen/{bid}/wissen"): "beeldbron:bid",
+    ("POST", "/api/sak/beeld/{pid}/wissen"): "project:pid",
+    ("GET", "/api/sak/beeld/{pid}/ai"): "project:pid",
+    ("PUT", "/api/sak/beeld/{pid}/ai"): "project:pid",
+    ("POST", "/api/sak/beeld/{pid}/zoeken"): "project:pid",
+    ("GET", "/api/sak/beeld/{pid}/zoeken"): "project:pid",
+    ("POST", "/api/sak/beeld/zoeken/{zid}/stoppen"): "beeldzoek:zid",
+    ("POST", "/api/sak/beeld/treffers/{tid}/oordeel"): "beeldtreffer:tid",
+    ("GET", "/api/sak/beeld/treffers/{tid}/beeld"): "beeldtreffer:tid",
     # telefoon.py: de lijn (nummer bij Twilio) is van de installatie; een fragment hoort bij een evenement
     ("GET", "/api/sak/telefoon"): "systeem",
     ("PUT", "/api/sak/telefoon"): "systeem",
@@ -300,6 +310,10 @@ _ZOEK = {
     "beeldopname": _VIA_PROJECT.format(t="sak.beeld_opname"),
     "beeldqr": _VIA_PROJECT.format(t="sak.beeld_qr"),
     "beeldknip": _VIA_PROJECT.format(t="sak.beeld_export"),
+    "beeldzoek": _VIA_PROJECT.format(t="sak.beeld_zoek"),
+    "beeldtreffer": ("select o.ruimte_id from sak.beeld_treffer x join sak.beeld_zoek z on z.id = x.zoek_id"
+                     " join ssot.project p on p.id = z.project_id join ssot.opdrachtgever o on o.id = p.opdrachtgever_id"
+                     " where x.id = %s"),
     "telefoonfragment": _VIA_PROJECT.format(t="sak.telefoon_fragment"),
     "persoon": _VIA_OPDRACHTGEVER.format(t="sak.persoon"),
     "sanctie": _VIA_OPDRACHTGEVER.format(t="sak.sanctie"),

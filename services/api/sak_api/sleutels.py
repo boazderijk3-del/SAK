@@ -122,6 +122,9 @@ DIENSTEN.append(
          {"naam": "AI_MODEL", "label": "Model", "geheim": False, "patroon": r"^[A-Za-z0-9._:/@-]{2,100}$",
           "voorbeeld": "claude-haiku-5-5", "uitleg": "De naam zoals de aanbieder hem noemt. Bij Anthropic: "
                                                     + _AI["anthropic"]["voorbeeld"] + "."},
+         {"naam": "AI_BEELD_MODEL", "label": "Model voor camerabeeld", "geheim": False, "patroon": r"^[A-Za-z0-9._:/@-]{2,100}$",
+          "voorbeeld": "claude-haiku-5-5", "uitleg": "Alleen voor zoeken in opgeslagen camerabeeld (Beeld). Leeg: het model "
+                                                    "hierboven. Het model moet beelden kunnen lezen."},
      ] + [{"naam": a["sleutel"], "label": f"Sleutel {a['naam']}", "geheim": True,
            "uitleg": "Alleen nodig als je deze aanbieder kiest." + (" Mag leeg als je server geen sleutel vraagt." if k == "eigen" else "")}
           for k, a in _AI.items()] + [

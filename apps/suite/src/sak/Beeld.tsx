@@ -9,8 +9,10 @@ import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, geleden, gesprekApi, type Opdrachtgever, type Personeelslid, type WhatsappContact } from './api';
-import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type BeeldQr, type Bron, type Knipsel, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
+import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type BeeldQr, type Bron, type Gewist, type Knipsel, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
 import { kijk } from './whep';
+import { useSessie } from '../sessie/sessie';
+import { BeeldAi } from './BeeldAi';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -155,8 +157,10 @@ export function Beeld() {
             <div style={{ fontSize: 12, color: GRIJS }}>Hang borden of een QR-code bij de ingang, draag een bodycam zichtbaar en zeg bij het starten dat er gefilmd wordt.</div>
           </section>
 
-          {stand && <OpslagPaneel key={stand.project.id} o={stand.opslag} bezig={bezig}
+          {stand && <OpslagPaneel key={stand.project.id} o={stand.opslag} pid={stand.project.id} bezig={bezig}
             zet={x => doe(() => beeld.zetOpslag(stand.project.id, x), setStand)} />}
+
+          {stand && pid && <BeeldAi key={`ai-${pid}`} pid={pid} bronnen={bronnen} />}
 
           {stand && pid && <CameraVragen key={pid} pid={pid} kan={kanKijken} klaar={laad} />}
           {stand && pid && <CameraQrPaneel key={`qr-${pid}`} pid={pid} kan={kanKijken} klaar={laad} />}
@@ -481,7 +485,8 @@ const datum = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 
 const mb = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`;
 
 // Termijn per evenement (cijferfilter: DOM meteen gelijktrekken, zie CLAUDE.md). Geldt voor nieuwe opnames; wat er staat houdt zijn termijn.
-function OpslagPaneel({ o, bezig, zet }: { o: Opslag; bezig: boolean; zet: (x: Omit<Opslag, 'ingesteld'>) => void }) {
+function OpslagPaneel({ o, pid, bezig, zet }: { o: Opslag; pid: string; bezig: boolean; zet: (x: Omit<Opslag, 'ingesteld'>) => void }) {
+  const beheerder = useSessie().gebruiker?.rollen.sak === 'beheerder';
   const [opslaan, setOpslaan] = useState(o.opslaan);
   const [dagen, setDagen] = useState(String(o.bewaarDagen)), [mdagen, setMdagen] = useState(String(o.meldingDagen));
   const d = Number(dagen), md = Number(mdagen);
@@ -508,6 +513,7 @@ function OpslagPaneel({ o, bezig, zet }: { o: Opslag; bezig: boolean; zet: (x: O
           {!geldig && <div style={{ fontSize: 12, color: ROOD }}>Tussen 1 en 365 dagen, en beeld bij een melding minstens zo lang als gewoon beeld.</div>}
           {gewijzigd && <button disabled={bezig || !geldig} onClick={() => zet({ opslaan, bewaarDagen: d, meldingDagen: md })} style={knop(true, GROEN)}>Termijn opslaan</button>}
           <div style={{ fontSize: 12, color: GRIJS }}>Standaard 90 dagen. De AP houdt vier weken aan tenzij er iets gebeurd is; leg een langere termijn vast in de DPIA. Na de termijn verwijdert SAK het beeld, ook uit de opslag. Een nieuwe termijn geldt voor nieuwe opnames.</div>
+          {beheerder && <WisAlles wat="al het beeld van dit evenement" doe={() => beeld.wisEvenement(pid)} klaar={() => undefined} />}
         </>}
     </section>
   );
@@ -515,6 +521,8 @@ function OpslagPaneel({ o, bezig, zet }: { o: Opslag; bezig: boolean; zet: (x: O
 
 // Opnames van een bron: per minuut, nieuwste boven. Drie standen (regel 2): laden, leeg, stuk.
 function Opnames({ b }: { b: Bron }) {
+  const beheerder = useSessie().gebruiker?.rollen.sak === 'beheerder';
+  const [wis, setWis] = useState<{ id: string; melding: boolean } | null>(null);
   const [lijst, setLijst] = useState<Opname[] | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState<string | null>(null);
@@ -522,11 +530,15 @@ function Opnames({ b }: { b: Bron }) {
   useEffect(() => { laad(); const t = setInterval(laad, 15000); return () => clearInterval(t); }, [laad]);
   if (fout) return <div role="alert" data-opnames="stuk" style={{ color: ROOD, fontSize: 12 }}>Opnames niet op te halen: {fout}</div>;
   if (!lijst) return <div style={{ color: GRIJS, fontSize: 12 }}>Opnames laden…</div>;
-  if (lijst.length === 0) return <div data-opnames="leeg" style={{ color: GRIJS, fontSize: 12 }}>Geen opnames van {b.naam}. Beeld wordt per minuut bewaard zodra deze bron zendt en opslaan aan staat.</div>;
+  const wisAlles = beheerder && <WisAlles key="wis-alles" wat={`al het beeld van ${b.naam}`} doe={() => beeld.wisBron(b.id)} klaar={laad} />;
+  if (lijst.length === 0) return (<>
+    <div data-opnames="leeg" style={{ color: GRIJS, fontSize: 12 }}>Geen opnames van {b.naam}. Beeld wordt per minuut bewaard zodra deze bron zendt en opslaan aan staat.</div>
+    {wisAlles}
+  </>);
   return (<>
     <div data-opnames={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 260, overflowY: 'auto', fontSize: 12 }}>
       {lijst.map(o => (
-        <div key={o.id} data-opname={o.stand} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto auto', gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
+        <div key={o.id} data-opname={o.stand} data-id={o.id} style={{ display: 'grid', gridTemplateColumns: beheerder ? 'auto 1fr auto auto auto' : 'auto 1fr auto auto', gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
           <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{datum(o.begin)} {tijd(o.begin)}</span>
           <span style={{ color: o.stand === 'mislukt' ? ROOD : GRIJS }}>
             {o.stand === 'klaar' ? `${Math.round(o.duurMs / 1000)} s · ${mb(o.bytes)}` : o.stand === 'upload' ? 'wordt opgeslagen…' : 'opslaan mislukt'}
@@ -536,11 +548,59 @@ function Opnames({ b }: { b: Bron }) {
           <button disabled={bezig === o.id || o.stand === 'mislukt'} title="Bewaren met de termijn voor beeld bij een melding"
             onClick={() => { setBezig(o.id); beeld.bewaren(o.id).then(n => setLijst(l => l?.map(x => x.id === n.id ? n : x) ?? l)).catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(null)); }}
             style={knop()}>Langer bewaren</button>
+          {beheerder && (o.stand === 'klaar'
+            ? <button data-wis-opname onClick={() => setWis({ id: o.id, melding: !!o.meldingId })} style={knop()}>Wis…</button>
+            : <span />)}
+          {wis?.id === o.id && (
+            <div data-wis-vraag role="alertdialog" aria-label="Opname wissen" style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: 6, border: `1px solid ${ROOD}`, borderRadius: 6 }}>
+              <span style={{ flex: 1, color: '#e6e9ec' }}>
+                {wis.melding
+                  ? <><b style={{ color: ROOD }}>Deze opname hangt aan melding {o.meldingNummer}.</b> Weet je zeker dat hij toch weg moet? Dat is niet terug te draaien.</>
+                  : <>Deze minuut beeld van {datum(o.begin)} {tijd(o.begin)} wissen? Dat is niet terug te draaien. Het logboek legt vast dat jij het deed.</>}
+              </span>
+              <button disabled={bezig === o.id} style={knop(true, ROOD)} onClick={() => {
+                setBezig(o.id);
+                beeld.wisOpname(o.id, wis.melding).then(() => { setWis(null); setLijst(l => l?.filter(x => x.id !== o.id) ?? l); })
+                  .catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(null));
+              }}>{wis.melding ? 'Toch wissen' : 'Ja, wissen'}</button>
+              <button onClick={() => setWis(null)} style={knop()}>Nee</button>
+            </div>
+          )}
         </div>
       ))}
     </div>
     <Knippen b={b} lijst={lijst} />
+    {wisAlles}
   </>);
+}
+
+/** Grote wisactie (camera of evenement): alleen de beheerder, met een bevestiging. Beeld bij een melding blijft. */
+function WisAlles({ wat, doe, klaar }: { wat: string; doe: () => Promise<Gewist>; klaar: () => void }) {
+  const [vraag, setVraag] = useState(false);
+  const [bezig, setBezig] = useState(false);
+  const [uit, setUit] = useState<string | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  return (
+    <div data-wis-alles={wat} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+      {!vraag
+        ? <button onClick={() => { setVraag(true); setUit(null); }} style={{ ...knop(), alignSelf: 'flex-start' }}>Wis {wat}…</button>
+        : <div role="alertdialog" aria-label={`Wis ${wat}`} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: 6, border: `1px solid ${ROOD}`, borderRadius: 6 }}>
+          <span style={{ flex: 1 }}>Wis {wat}, ook knipsels en foto's? Beeld dat aan een melding hangt blijft staan, net als de minuut die nu nog wordt opgeslagen. Dat is niet terug te draaien; het logboek legt vast dat jij het deed.</span>
+          <button disabled={bezig} style={knop(true, ROOD)} onClick={() => {
+            setBezig(true); setFout(null);
+            doe().then(x => {
+              setVraag(false);
+              setUit(`${x.gewist} ${x.gewist === 1 ? 'minuut' : 'minuten'} beeld gewist${x.knipsels ? ` en ${x.knipsels} knipsel${x.knipsels === 1 ? '' : 's'}` : ''}.`
+                + (x.overgeslagenMelding ? ` ${x.overgeslagenMelding} bij een melding ${x.overgeslagenMelding === 1 ? 'is' : 'zijn'} blijven staan.` : ''));
+              klaar();
+            }).catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(false));
+          }}>Ja, wissen</button>
+          <button onClick={() => setVraag(false)} style={knop()}>Nee</button>
+        </div>}
+      {uit && <div data-gewist style={{ color: GRIJS }}>{uit} Uit de opslag gaat het binnen een paar minuten; terugspoelen kan op de beeldserver nog tot een uur.</div>}
+      {fout && <div role="alert" style={{ color: ROOD }}>Wissen mislukt: {fout}</div>}
+    </div>
+  );
 }
 
 // Hele opname, een zelfgekozen stuk of een foto (Boaz 24-12-2026: "de hele video kunnen downloaden.
