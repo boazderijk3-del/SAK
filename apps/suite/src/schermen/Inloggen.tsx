@@ -38,7 +38,7 @@ export function Inloggen() {
     <div className="auth-kolom">
       <div className="titelblok">
         <h1>Inloggen</h1>
-        <p>Eén account voor Phylax, SAK en Ophanim.</p>
+        <p>Log in bij SAK, Security Assistance Kit.</p>
       </div>
 
       {fout && <div className="vak-fout" role="alert">{fout}</div>}

@@ -5,6 +5,18 @@ import { test, expect, type Page } from '@playwright/test';
 
 /** Het hele inlogpad in een keer: wachtwoord, versturen, code, bevestigen.
  *  De tests die OVER iets anders gaan hoeven dat pad dan niet te herhalen. */
+/** De programmakeuze staat uit zolang alleen SAK beschikbaar is (suite.ts,
+ *  beslissingen.md #39). Deze tweak (alleen tijdens ontwikkelen) zet hem aan. */
+async function metSuite(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('tweak-programmas', 'phylax,sak,ophanim'));
+}
+
+/** Na het inloggen: de SAK-startpagina, niet de programmakeuze. */
+async function opSakStart(page: Page) {
+  await expect(page.getByRole('heading', { level: 1, name: /^Goede(morgen|middag|navond|nacht)/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Meldkamer' })).toBeVisible();
+}
+
 async function logIn(page: Page, { code = '123456' } = {}) {
   await page.locator('input[type=password]').fill('geheim123');
   await page.getByRole('button', { name: 'Inloggen', exact: true }).click();
@@ -31,7 +43,7 @@ test('S2 · leeg wachtwoord → foutvak, velden blijven gevuld', async ({ page }
   await expect(page.getByPlaceholder('naam@organisatie.nl')).toHaveValue('m.devries@voorbeeld.nl');
 });
 
-test('S3 · codescherm: letters kunnen niet, 6 cijfers + Enter → programmakeuze', async ({ page }) => {
+test('S3 · codescherm: letters kunnen niet, 6 cijfers + Enter → startpagina', async ({ page }) => {
   await page.goto('/inloggen');
   await page.locator('input[type=password]').fill('geheim123');
   await page.getByRole('button', { name: 'Inloggen', exact: true }).click();
@@ -45,7 +57,7 @@ test('S3 · codescherm: letters kunnen niet, 6 cijfers + Enter → programmakeuz
   await expect(veld).toHaveValue('123456');
 
   await veld.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Waar ga je aan werken?' })).toBeVisible();
+  await opSakStart(page);
 });
 
 test('S3b · een te korte code wordt geweigerd met de tekst uit de spec', async ({ page }) => {
@@ -58,6 +70,7 @@ test('S3b · een te korte code wordt geweigerd met de tekst uit de spec', async 
 });
 
 test('S5 · opdrachtgever kiezen zet hem in de URL én in de programmalinks', async ({ page }) => {
+  await metSuite(page);
   await page.goto('/inloggen');
   await logIn(page);
   await page.getByLabel('OPDRACHTGEVER').selectOption('K-ODY');
@@ -103,18 +116,85 @@ test('de initialen komen uit de naam, niet uit het e-mailadres', async ({ page }
 });
 
 test('S4 · alleen een SAK-rol → geen Phylax-kaart en geen Phylax in de wisselaar', async ({ page }) => {
+  // Ook met alle programma's beschikbaar: wie alleen een SAK-rol heeft, krijgt
+  // geen keuze uit één, maar de startpagina van SAK.
+  await metSuite(page);
   await page.goto('/inloggen?tweak-rollen=sak');
   await logIn(page);
 
-  // De SAK-kaart staat er wel ...
-  await expect(page.getByText('SECURITY ASSISTANCE KIT')).toBeVisible();
+  // SAK staat er wel ...
+  await opSakStart(page);
   // ... en Phylax staat er NIET. Hem tonen en dan bij de klik weigeren is een
   // belofte die je daarna breekt.
   await expect(page.getByRole('link', { name: /Open Phylax/ })).toHaveCount(0);
+  await expect(page.getByText('Phylax')).toHaveCount(0);
+});
 
-  // Ophanim blijft wel staan: die is er voor iedereen nog niet, en dat is
-  // iets anders dan "jij mag er niet bij".
+test('S4b · twee programma\'s → de programmakeuze, met Ophanim als "later"', async ({ page }) => {
+  await metSuite(page);
+  await page.goto('/inloggen');
+  await logIn(page);
+  await expect(page.getByRole('heading', { name: 'Waar ga je aan werken?' })).toBeVisible();
+  await expect(page.getByText('Phylax · SAK · Ophanim')).toBeVisible();
+  // Ophanim is er voor iedereen nog niet, en dat is iets anders dan "jij mag er niet bij".
   await expect(page.getByText('Nog niet beschikbaar.')).toBeVisible();
+});
+
+// Boaz 24-12-2026: "voor de mensen die met sak gaan werken wil ik dat alles strak
+// loopt en gebrand is en niet alle namen door elkaar".
+const PROJECTEN = {
+  opdrachtgevers: [{ id: 'o1', naam: 'Voorbeeld Events', projecten: [{ id: 'p1', naam: 'Zomerfeest', pad: 'voorbeeld/zomerfeest' }] }],
+  ruimte: { naam: 'Hoofdruimte', hoofd: true, superadmin: false, systeem: true, noodtoegang: null },
+};
+
+test('SAK-start · één merk, ingangen per rol, evenement gaat mee', async ({ page }) => {
+  const fouten: string[] = [];
+  page.on('pageerror', e => fouten.push(e.message));
+  await page.route('**/api/sak/projecten', r => r.fulfill({ json: PROJECTEN }));
+  await page.goto('/inloggen');
+  await logIn(page);
+  await opSakStart(page);
+
+  // gebrand: SAK met de volledige naam in kop en tabblad, geen andere programma's
+  await expect(page.getByRole('banner').getByText('Security Assistance Kit')).toBeVisible();
+  await expect(page).toHaveTitle('SAK Security Assistance Kit');
+  await expect(page.getByText(/Phylax|Ophanim/)).toHaveCount(0);
+  await expect.poll(() => page.locator('.start-merk img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+
+  // de ingangen die er wel zijn, maar eerst ontbraken
+  for (const naam of ['Beeld', 'Portoverkeer', 'Systeem', 'Dashboard', 'Incidenten']) {
+    await expect(page.getByRole('link', { name: new RegExp('^' + naam + ' ') })).toBeVisible();
+  }
+  // de oude tegel "Kaart" wees naar een route die niet bestaat
+  await expect(page.locator('a[href^="/sak/kaart"]')).toHaveCount(0);
+
+  // Rapport vraagt een evenement: zonder keuze geen link die op een foutmelding uitkomt
+  await expect(page.locator('a[href^="/sak/rapport"]')).toHaveCount(0);
+  await page.getByLabel('EVENEMENT').selectOption('p1');
+  await expect(page).toHaveURL(/\?project=p1/);
+  await expect(page.getByRole('link', { name: /^Meldkamer / })).toHaveAttribute('href', '/sak/meldkamer?project=p1');
+  await expect(page.getByRole('link', { name: /^Rapport / })).toHaveAttribute('href', '/sak/rapport?project=p1');
+  expect(fouten).toEqual([]);
+});
+
+test('SAK-start · zonder Systeem-recht geen Systeem, en een storing is geen lege lijst', async ({ page }) => {
+  await page.route('**/api/sak/projecten', r => r.fulfill({ status: 500, json: { detail: { fout: 'Database weg' } } }));
+  await page.goto('/inloggen');
+  await logIn(page);
+  await opSakStart(page);
+  await expect(page.getByRole('alert')).toContainText('Evenementen konden niet worden geladen (Database weg)');
+  await expect(page.getByRole('link', { name: /^Systeem / })).toHaveCount(0);
+  // de ingangen zelf blijven bruikbaar
+  await expect(page.getByRole('link', { name: /^Meldkamer / })).toHaveAttribute('href', '/sak/meldkamer');
+});
+
+test('SAK-start · past op een telefoon zonder horizontaal te schuiven', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.route('**/api/sak/projecten', r => r.fulfill({ json: PROJECTEN }));
+  await page.goto('/inloggen');
+  await logIn(page);
+  await opSakStart(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
 });
 
 // Voorpagina (Boaz, 15-12-2026): "/" zonder sessie toont wat SAK is, met de
@@ -137,8 +217,8 @@ test('voorpagina · niet ingelogd op / → SAK-voorpagina met beide inlogwegen',
   await keuze.getByRole('link', { name: 'Inloggen met e-mail' }).click();
   await expect(page).toHaveURL(/\/inloggen$/);
   await logIn(page);
-  // na het inloggen is "/" weer de programmakeuze
-  await expect(page.getByRole('heading', { name: 'Waar ga je aan werken?' })).toBeVisible();
+  // na het inloggen is "/" de startpagina van SAK
+  await opSakStart(page);
   expect(fouten).toEqual([]);
 });
 
