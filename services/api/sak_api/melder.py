@@ -66,6 +66,8 @@ def _te_sturen(con) -> list[dict]:
         "  join sak.melding m on m.id = gs.melding_id"
         "  join sak.melding_log l on l.melding_id = m.id or l.melding_id = m.hoort_bij"
         " where gs.gesloten is null and gs.geanonimiseerd is null"
+        # Een beller kan niets ontvangen (telefoon.py): geen updates in zijn gesprek.
+        "   and gs.kanaal <> 'telefoon'"
         # Ook wie als informatie aan een bestaande melding is gekoppeld (Boaz 17-12: updates naar
         # het nummer dat aan de melding gekoppeld is), maar pas vanaf het koppelen.
         "   and (gs.soort = 'melding' or (gs.soort = 'informatie' and l.tijd > coalesce((select max(k.tijd)"

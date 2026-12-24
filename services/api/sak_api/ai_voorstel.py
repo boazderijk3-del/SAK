@@ -110,13 +110,14 @@ def _te_doen(con, project=None) -> list[dict]:
     daarna. Niet: een gesprek dat bij een open melding hoort (dat is aanvulling), of
     iemand van het eigen team (contact: taken en afvinken)."""
     return con.execute(
-        "select gs.id, gs.project_id, gs.naam, gs.ingedeeld, l.tijd as tot"
+        "select gs.id, gs.project_id, gs.naam, gs.ingedeeld, gs.kanaal, l.tijd as tot"
         "  from sak.gesprek gs"
         "  join sak.ai_project a on a.project_id = gs.project_id and a.voorstellen"
         "  join lateral (select max(b.tijd) as tijd from sak.gesprek_bericht b"
         "                where b.gesprek_id = gs.id and b.richting = 'in' and b.snelknop is null"
         "                  and b.tijd > coalesce(gs.ingedeeld, '-infinity'::timestamptz)) l on true"
-        " where gs.kanaal = 'whatsapp' and gs.gesloten is null and gs.geanonimiseerd is null"
+        # Telefoon (telefoon.py): de uitgeschreven zinnen van de beller, net als appjes.
+        " where gs.kanaal in ('whatsapp', 'telefoon') and gs.gesloten is null and gs.geanonimiseerd is null"
         "   and (%s::uuid is null or gs.project_id = %s)"
         "   and gs.contact_id is null and gs.melding_id is null and gs.soort is distinct from 'personeel'"
         "   and l.tijd is not null and l.tijd < now() - make_interval(secs => %s) and l.tijd > now() - %s::interval"
@@ -229,7 +230,8 @@ def maak_voorstel(r: dict, maker=None) -> str:
             (r["id"], r.get("ingedeeld"), MAX_BERICHTEN)).fetchall()
         tel = con.execute("select telefoon from sak.gesprek where id = %s", (r["id"],)).fetchone()["telefoon"]
         vals = vals_eerder(con, tel)
-    return vraag_voorstel(r["project_id"], "whatsapp", [b["tekst"] for b in berichten] + _vals_regel(vals), kanaal="whatsapp",
+    kanaal = "telefoon (uitgeschreven door een machine, kan fouten bevatten)" if r.get("kanaal") == "telefoon" else "whatsapp"
+    return vraag_voorstel(r["project_id"], "whatsapp", [b["tekst"] for b in berichten] + _vals_regel(vals), kanaal=kanaal,
                           namen=tuple(n for n in [(r["naam"] or "").strip()] if n), gesprek_id=r["id"],
                           bericht_ids=[b["id"] for b in berichten], tot=r["tot"], maker=maker)
 
