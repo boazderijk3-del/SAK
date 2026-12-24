@@ -41,6 +41,7 @@ import { GesprekBlok, GesprekkenPaneel, kanaalNaam, MelderAppen } from './Gespre
 import { AiVoorstellenStrook, MeldingAiKaart } from './AiVoorstellen';
 import { useNieuweBerichten } from './NieuweBerichten';
 import { MeldkamerPush } from './MeldkamerPush';
+import { BeeldStrook } from './BeeldStrook';
 
 const Icoon = ({ n, s, st }: { n: string; s: number; st?: CSSProperties }) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -291,6 +292,8 @@ export function MeldkamerMobiel() {
           : tab === 'meldingen' ? (
             <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               {projectId && <MeldkamerPush project={projectId} />}
+              {/* Camerabeeld ook onderweg (Boaz 24-12-2026): live meekijken en opnames, op de pagina Beeld. */}
+              {projectId && <BeeldStrook project={projectId} mobiel />}
               {/* AI-voorstellen uit WhatsApp en de meldpagina's, ook onderweg (Boaz 18-12-2026). */}
               {projectId && <AiVoorstellenStrook project={projectId} ververs={ververs} groot kies={id => zet('m', id)}
                 openGesprek={id => openGesprek({ id, projectId, meldingId: null } as Gesprek)} />}

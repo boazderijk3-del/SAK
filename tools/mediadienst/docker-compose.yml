@@ -12,6 +12,8 @@ services:
       BEELD_SLEUTEL: ${BEELD_SLEUTEL}
       MTX_AUTHHTTPADDRESS: ${SAK_ADRES}/api/beeld/toegang?dienst=${BEELD_SLEUTEL}
       MTX_WEBRTCADDITIONALHOSTS: ${PUBLIEK_IP}
+    volumes:
+      - opnames:/opnames      # wachtruimte voor stukken die nog naar de objectopslag moeten
   caddy:
     image: caddy:2
     restart: unless-stopped
@@ -23,3 +25,4 @@ services:
       - caddy_data:/data
 volumes:
   caddy_data:
+  opnames:

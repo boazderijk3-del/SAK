@@ -1,8 +1,10 @@
 import { test, expect, chromium } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, sineRegno } from './helpers';
+import { inloggen, maakAccount, python, sineRegno } from './helpers';
 
 // Camerabeeld en bodycams, fase 1 (beeld.py, 24-12-2026). De SAK-server draagt geen
 // beeld: een echte MediaMTX op localhost doet dat, met tools/mediadienst/mediamtx.yml
@@ -14,11 +16,35 @@ const MTX = process.env.MEDIAMTX;
 const GEHEIM = 'e2e-beeld-geheim';
 let mtx: ChildProcess | null = null, ff: ChildProcess | null = null;
 
+// Nep-objectopslag (S3) op 8016: PUT bewaart, GET geeft terug, met de kop die SAK in de link zette.
+const opslag = new Map<string, Buffer>();
+let s3: Server | null = null;
+function startOpslag() {
+  s3 = createServer((req, res) => {
+    const u = new URL(req.url!, 'http://x');
+    if (req.method === 'PUT') {
+      const delen: Buffer[] = [];
+      req.on('data', d => delen.push(d));
+      req.on('end', () => { opslag.set(u.pathname, Buffer.concat(delen)); res.end(); });
+    } else if (req.method === 'GET' && opslag.has(u.pathname)) {
+      res.setHeader('Content-Type', 'video/mp4');
+      const cd = u.searchParams.get('response-content-disposition');
+      if (cd) res.setHeader('Content-Disposition', cd);
+      res.end(opslag.get(u.pathname));
+    } else if (req.method === 'DELETE') { opslag.delete(u.pathname); res.statusCode = 204; res.end(); }
+    else { res.statusCode = 404; res.end(); }
+  }).listen(8016, '127.0.0.1');
+}
 function startMediadienst() {
   const yml = readFileSync('../../tools/mediadienst/mediamtx.yml', 'utf8')
     .replace('127.0.0.1:9997', '127.0.0.1:8015').replace('127.0.0.1:8889', '127.0.0.1:8014')
     .replace('rtspAddress: :8554', 'rtspAddress: :18554').replace('rtmpAddress: :1935', 'rtmpAddress: :11935')
-    .replace('srtAddress: :8890', 'srtAddress: :18890').replaceAll(':8189', ':18189');
+    .replace('srtAddress: :8890', 'srtAddress: :18890').replaceAll(':8189', ':18189')
+    // Opnemen: stukken van 4 s in /tmp, met het echte opslaan.sh.
+    .replace('recordPath: /opnames/', 'recordPath: /tmp/sak-e2e-opnames/').replace('recordSegmentDuration: 60s', 'recordSegmentDuration: 4s')
+    .replace('sh /opslaan.sh', `sh ${resolve('../../tools/mediadienst/opslaan.sh')}`);
+  rmSync('/tmp/sak-e2e-opnames', { recursive: true, force: true });
+  mkdirSync('/tmp/sak-e2e-opnames');
   writeFileSync('/tmp/sak-e2e-mediamtx.yml', yml);
   mtx = spawn(MTX!, ['/tmp/sak-e2e-mediamtx.yml'], {
     stdio: 'ignore',
@@ -27,7 +53,7 @@ function startMediadienst() {
   });
 }
 
-test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); });
+test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); s3?.close(); });
 
 test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode mediadienst', async ({ page }) => {
   test.setTimeout(150_000);
@@ -68,12 +94,14 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
   const bron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === naam);
 
   if (MTX) {
+    startOpslag();
     startMediadienst();
     await expect(page.locator('[data-dienst-stand="ok"]')).toBeVisible({ timeout: 25_000 });
     await expect(page.locator('[data-mediadienst="kwijt"]')).toHaveCount(0);
     // De bodycam gaat aan: een testbeeld via RTSP met de zendsleutel.
     ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15',
-      '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', '15',
+      '-f', 'lavfi', '-i', 'sine=frequency=440',     // een bodycam die zelf geluid meestuurt
+      '-c:a', 'aac', '-b:a', '64k', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p', '-g', '15',
       '-f', 'rtsp', '-rtsp_transport', 'tcp', `rtsp://sak:${sleutel}@127.0.0.1:18554/${bron.pad}`], { stdio: 'ignore' });
 
     // In de meldkamer: goud tot iemand kijkt.
@@ -101,23 +129,119 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     await page.getByRole('button', { name: 'Bron toevoegen' }).click();
     const link = await page.locator('[data-zendgegevens] a', { hasText: 'Telefoon als camera' }).getAttribute('href');
     expect(link).toContain('/sak/beeld/zenden#');
-    await page.locator('[data-zendgegevens]').getByRole('button', { name: 'Ik heb hem opgeslagen' }).click();
+    // Voor een telefoon alleen de link; sleutel en adressen staan weggevouwen.
+    await expect(page.locator('[data-zendgegevens]')).toContainText(`Link voor ${tnaam}`);
+    await expect(page.locator('[data-zendgegevens] details')).not.toHaveAttribute('open', '');
+    await page.locator('[data-zendgegevens]').getByRole('button', { name: 'Klaar' }).click();
     const tel = await chromium.launch({ ...(process.env.CHROMIUM_PAD ? { executablePath: process.env.CHROMIUM_PAD } : { channel: 'chrome' }),
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
-    const tp = await (await tel.newContext({ permissions: ['camera'] })).newPage();
+    const tp = await (await tel.newContext({ permissions: ['camera', 'microphone'] })).newPage();
     await tp.goto(link!);
-    await tp.getByRole('button', { name: 'Start camera' }).click();
-    await expect(tp.locator('[data-zend-stand="live"]')).toContainText('Live', { timeout: 20_000 });
+    // De microfoon is een keuze bij elke start.
+    await expect(tp.getByText('Mag de microfoon mee?')).toBeVisible();
+    await tp.getByRole('button', { name: 'Start met geluid' }).click();
+    await expect(tp.locator('[data-zend-stand="live"]')).toContainText('je deelt beeld en geluid', { timeout: 20_000 });
+    await expect(tp.locator('[data-geluid-zender="aan"]')).toContainText('Microfoon aan');
+    await tp.screenshot({ path: 'test-results/beeld-telefoon.png' });
+    // Tijdens het filmen: geen knop om het geluid uit te zetten, en een tik stopt niets.
+    await expect(tp.getByRole('button', { name: /microfoon|geluid/i })).toHaveCount(0);
+    await tp.locator('[data-stoppen]').click();
+    await expect(tp.locator('[data-zend-stand="live"]')).toBeVisible();
     const ttegel = page.locator(`[data-tegel="${tnaam}"]`).first();
     await expect(ttegel).toHaveAttribute('data-live', 'true', { timeout: 20_000 });
     await ttegel.getByRole('button', { name: 'Kijken' }).click();
     await expect.poll(() => ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 20_000 }).toBeGreaterThan(0.5);
+    // Geluid: standaard stil in de meldkamer; meeluisteren is een eigen klik.
+    await expect(ttegel.locator('[data-geluid="stil"]')).toBeVisible({ timeout: 10_000 });
+    expect(await ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).muted)).toBe(true);
+    await ttegel.getByRole('button', { name: 'Luister mee' }).click();
+    await expect(ttegel.locator('[data-geluid="aan"]')).toBeVisible();
+    expect(await ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).muted)).toBe(false);
+    await tp.waitForTimeout(5000);     // een paar stukken opnemen
+    // Stoppen: twee seconden vasthouden.
+    const stopknop = tp.locator('[data-stoppen]');
+    await stopknop.hover();
+    await tp.mouse.down();
+    await tp.waitForTimeout(2600);
+    await tp.mouse.up();
+    await expect(tp.locator('[data-zend-stand="klaar"]')).toBeVisible();
+    // Opnieuw starten vraagt opnieuw; zonder geluid is alleen beeld.
+    await tp.getByRole('button', { name: 'Start zonder geluid' }).click();
+    await expect(tp.locator('[data-zend-stand="live"]')).toContainText('je deelt alleen beeld', { timeout: 20_000 });
+    await expect(tp.locator('[data-geluid-zender]')).toHaveCount(0);
+
+    // Personeel: één knop op de eigen telefoon, geen bron of link van de meldkamer nodig.
+    const mnaam = 'Mo ' + randomUUID().slice(0, 4);
+    const mw = maakAccount(mnaam, 'personeel');
+    python(`
+import sys
+from sak_api import beheer
+sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podium B"))`, mw.email);
+    const mp = await (await tel.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 402, height: 874 } })).newPage();
+    mp.on('pageerror', e => fouten.push(e.message));
+    await inloggen(mp, mw, '/sak/mobiel');
+    await expect(mp).toHaveURL(/\/sak\/mobiel/);
+    await mp.locator('[data-beeld-knop]').getByRole('button', { name: 'Live met geluid' }).click();
+    await expect(mp.locator('[data-zelf-zenden] [data-zend-stand="live"]')).toContainText('je deelt beeld en geluid', { timeout: 20_000 });
+    await mp.screenshot({ path: 'test-results/beeld-personeel.png' });
+    // In de meldkamer verschijnt hij vanzelf, met zijn naam en post.
+    await page.goto(`/sak/meldkamer?project=${sr}`);
+    const mstrook = page.locator(`[data-strook-beeld="Telefoon ${mnaam}"]`);
+    await expect(mstrook).toContainText('live', { timeout: 20_000 });
+    await expect(mstrook).toContainText('Podium B');
+    // En in de mobiele meldkamer: een rij Beeld die naar de tegels leidt.
+    await page.goto(`/sak/meldkamer/mobiel?project=${sr}`);
+    await expect(page.locator('[data-beeld-mobiel]')).toContainText('live', { timeout: 20_000 });
+    await page.locator('[data-beeld-mobiel]').click();
+    await expect(page).toHaveURL(/van=mobiel/);
+    await expect(page.locator(`[data-tegel="Telefoon ${mnaam}"]`).first()).toHaveAttribute('data-live', 'true');
+    await expect(page.locator('[data-muur-openen]')).toHaveCount(0);
     await tel.close();
 
     // De bodycam stopt: "Geen beeld" in woorden.
     ff.kill('SIGKILL'); ff = null;
     await page.goto(`/sak/beeld?project=${sr}`);
     await expect(page.locator(`[data-tegel="${naam}"] [data-tegel-stand="geen beeld"]`)).toContainText('de bodycam neemt nu niet op', { timeout: 25_000 });
+
+    // Opgeslagen: per stuk in de objectopslag, te downloaden, met de termijn erbij.
+    await expect(page.getByRole('region', { name: 'Beeld opslaan' })).toContainText('Beeld van dit evenement opslaan');
+    const rij = page.locator(`[data-bron="${naam}"]`);
+    await rij.getByRole('button', { name: 'Opnames' }).click();
+    const klaar = rij.locator('[data-opname="klaar"]').first();
+    await expect(klaar).toBeVisible({ timeout: 20_000 });
+    await expect(rij.locator('[data-opname="mislukt"]')).toHaveCount(0);
+    const href = await klaar.getByRole('link', { name: 'Download' }).getAttribute('href');
+    const d = await page.request.get(href!);
+    expect(d.status()).toBe(200);
+    expect(d.headers()['content-disposition']).toMatch(/attachment; filename="Bodycam-B-[0-9a-f]{4}_\d{8}-\d{6}Z\.mp4"/);
+    const mp4 = await d.body();
+    expect(mp4.length).toBeGreaterThan(1000);
+    expect(mp4.subarray(4, 8).toString()).toBe('ftyp');      // een echte mp4, geen foutpagina
+    // De bodycam stuurde geluid mee; in de opslag staat alleen beeld.
+    writeFileSync('/tmp/sak-e2e-download.mp4', mp4);
+    const sporen = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '/tmp/sak-e2e-download.mp4']).toString().trim();
+    expect(sporen).toBe('video');
+    // De telefoon deelde zijn microfoon en de bron mag geluid: daar staat het geluid wél in de opslag.
+    const tbron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === tnaam);
+    let tstuk: { id: string } | undefined;
+    await expect.poll(async () => {
+      // De nieuwste staat bovenaan; de oudste is van de start mét geluid (daarna kwam er een zonder).
+      tstuk = [...(await (await page.request.get(`/api/sak/beeld/bronnen/${tbron.id}/opnames`)).json()).opnames].reverse().find((o: { stand: string; duurMs: number }) => o.stand === 'klaar' && o.duurMs > 2000);
+      return !!tstuk;
+    }, { timeout: 20_000 }).toBe(true);
+    writeFileSync('/tmp/sak-e2e-telefoon.mp4', await (await page.request.get(`/api/sak/beeld/opnames/${tstuk!.id}/download`)).body());
+    const tsporen = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '/tmp/sak-e2e-telefoon.mp4']).toString().trim().split('\n').sort();
+    expect(tsporen).toEqual(['audio', 'video']);
+    await klaar.getByRole('button', { name: 'Langer bewaren' }).click();
+    await expect(rij.locator('[data-opname="klaar"]').first()).toContainText('tot');
+    await page.screenshot({ path: 'test-results/beeld-opnames.png' });
+
+    // Beeld op een eigen scherm: alleen de tegels, zonder beheer.
+    const [muur] = await Promise.all([page.waitForEvent('popup'), page.locator('[data-muur-openen]').click()]);
+    await expect(muur).toHaveURL(/muur=1/);
+    await expect(muur.locator(`[data-tegel="${naam}"]`)).toBeVisible();
+    await expect(muur.getByRole('region', { name: 'Bronnen' })).toHaveCount(0);
+    await muur.close();
 
     // De mediadienst valt om: rood, binnen een controle.
     mtx!.kill('SIGKILL'); mtx = null;

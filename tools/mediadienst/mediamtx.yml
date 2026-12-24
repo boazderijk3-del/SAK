@@ -45,8 +45,16 @@ pathDefaults:
   source: publisher
   # Een bodycam die na een gat in het bereik opnieuw verbindt, neemt het pad weer over.
   overridePublisher: true
-  # SAK bewaart geen beeld (voorstel 24-12-2026): opnemen gebeurt op de camera zelf.
-  record: false
+  # Opslaan (Boaz 24-12-2026): stukken van een minuut, elk meteen naar de objectopslag
+  # (opslaan.sh). Of een stuk bewaard wordt en hoe lang, beslist SAK per evenement.
+  # MTX_RECORD=no zet het hier helemaal uit. Wat niet weg kon, ruimt MediaMTX na 6 uur op.
+  record: true
+  recordFormat: fmp4
+  recordPath: /opnames/%path/%Y-%m-%d_%H-%M-%S-%f_%z
+  recordSegmentDuration: 60s
+  recordPartDuration: 1s
+  recordDeleteAfter: 6h
+  runOnRecordSegmentComplete: sh /opslaan.sh
   # Seintjes aan SAK: live en gestopt. De controle elke 10 s vangt een gemist seintje op.
   runOnAvailable: sh -c 'curl -fsS -m 5 -X POST "$SAK_ADRES/api/beeld/seintje?pad=$MTX_PATH&stand=live&dienst=$BEELD_SLEUTEL" >/dev/null'
   runOnUnavailable: sh -c 'curl -fsS -m 5 -X POST "$SAK_ADRES/api/beeld/seintje?pad=$MTX_PATH&stand=stop&dienst=$BEELD_SLEUTEL" >/dev/null'

@@ -1,0 +1,227 @@
+"""Beeld opslaan (Boaz, 24-12-2026): elk stuk van een minuut gaat rechtstreeks naar de
+objectopslag, is binnen de termijn te downloaden en wordt daarna verwijderd."""
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from fastapi.testclient import TestClient
+
+from test_beheer import _naam, aanmelden, beheer  # noqa: F401  (fixtures)
+from test_beeld import GEHEIM, _aan, _bron, media  # noqa: F401
+
+pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL ontbreekt")
+
+
+@pytest.fixture(autouse=True)
+def schoon(beheer):
+    """Het testproject is gedeeld met test_beeld: laat het achter zoals het begon (uit, standaardtermijn)."""
+    yield
+    from sak_api.db import pool
+    with pool().connection() as con:
+        con.execute("delete from sak.beeld_project where project_id = %s", (beheer["pid"],))
+
+
+@pytest.fixture
+def s3(monkeypatch, media):
+    for k, v in {"ADRES": "https://fsn1.opslag.voorbeeld", "BAK": "sak-beeld", "REGIO": "fsn1",
+                 "SLEUTEL": "TESTSLEUTEL", "GEHEIM": "testgeheim"}.items():
+        monkeypatch.setenv(f"BEELD_S3_{k}", v)
+
+
+def _stuk(app, pad, bestand="2026-12-24_03-10-00-000000_+0100.mp4", duur="1m0.04s", dienst=GEHEIM):
+    return TestClient(app).post(f"/api/beeld/opname?dienst={dienst}",
+                                json={"pad": pad, "bestand": bestand, "duur": duur, "bytes": 15_000_000})
+
+
+def _rij(oid):
+    from sak_api.db import pool
+    with pool().connection() as con:
+        return con.execute("select * from sak.beeld_opname where id = %s", (oid,)).fetchone()
+
+
+def test_duur_en_begin_uit_mediamtx():
+    from sak_api.beeld import _begin, _duur_ms
+    assert _duur_ms("1m0.04s") == 60040 and _duur_ms("59.5") == 59500 and _duur_ms("1h2m") == 3_720_000
+    assert _begin("2026-12-24_03-10-00-000000_+0100", 0) == datetime(2026, 12, 24, 2, 10, tzinfo=timezone.utc)
+    assert _begin("2026-12-24_03-10-00-500000", 0) == datetime(2026, 12, 24, 3, 10, 0, 500000, tzinfo=timezone.utc)
+    nu = datetime.now(timezone.utc)
+    assert abs((_begin("rommel.mp4", 60_000) - (nu - timedelta(minutes=1))).total_seconds()) < 5
+
+
+def test_zonder_opslag_of_uit_gaat_het_stuk_weg(beheer, media):
+    br = _bron(beheer)
+    _aan(beheer)
+    beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/opslag", json={"opslaan": True, "bewaarDagen": 90, "meldingDagen": 90})
+    r = _stuk(beheer["app"], br["pad"])
+    assert r.status_code == 200 and r.text.startswith("weg")      # geen objectopslag ingesteld
+    assert _stuk(beheer["app"], br["pad"], dienst="raden").status_code == 401
+    o = beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()
+    assert o["opslag"] == {"ingesteld": False, "opslaan": True, "bewaarDagen": 90, "meldingDagen": 90}
+
+
+def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
+    br = _bron(beheer, soort="telefoon", naam="Telefoon Jan")
+    _aan(beheer, False)     # het testproject is gedeeld; eerst zelf uit
+    assert _stuk(beheer["app"], br["pad"]).text.startswith("weg")     # beeld staat nog uit
+    _aan(beheer)
+    regels = _stuk(beheer["app"], br["pad"]).text.splitlines()
+    assert regels[0] == "bewaar", regels
+    oid, url = regels[1], urlsplit(regels[2])
+    assert url.netloc == "fsn1.opslag.voorbeeld" and url.path.startswith(f"/sak-beeld/beeld/{beheer['pid']}/{br['id']}/2026-12-24/")
+    q = parse_qs(url.query)
+    assert q["X-Amz-Expires"] == ["900"] and "X-Amz-Signature" in q
+    r = _rij(oid)
+    assert r["stand"] == "upload" and r["duur_ms"] == 60040
+    assert r["begin_op"] == datetime(2026, 12, 24, 2, 10, tzinfo=timezone.utc)
+    assert r["bewaren_tot"] == r["begin_op"] + timedelta(days=90)
+    # Nog niet klaar: niet te downloaden.
+    assert beheer["c"].get(f"/api/sak/beeld/opnames/{oid}/download", follow_redirects=False).status_code == 404
+    assert TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}").status_code == 200
+    lijst = beheer["c"].get(f"/api/sak/beeld/bronnen/{br['id']}/opnames").json()
+    assert [x["id"] for x in lijst["opnames"]] == [oid] and lijst["opnames"][0]["stand"] == "klaar"
+    d = beheer["c"].get(f"/api/sak/beeld/opnames/{oid}/download", follow_redirects=False)
+    assert d.status_code == 302
+    q = parse_qs(urlsplit(d.headers["location"]).query)
+    assert q["X-Amz-Expires"] == ["300"]
+    assert q["response-content-disposition"] == ['attachment; filename="Telefoon-Jan_20261224-021000Z.mp4"']
+    from sak_api.db import pool
+    with pool().connection() as con:
+        n = con.execute("select count(*) as n from audit.log where actie = 'beeld.gedownload'"
+                        " and details->>'opname' = %s", (oid,)).fetchone()["n"]
+    assert n == 1
+
+
+def test_een_upload_die_blijft_hangen_heet_mislukt(beheer, s3):
+    br = _bron(beheer)
+    _aan(beheer)
+    oid = _stuk(beheer["app"], br["pad"]).text.splitlines()[1]
+    from sak_api.db import pool
+    with pool().connection() as con:
+        con.execute("update sak.beeld_opname set gemaakt = now() - interval '2 hours' where id = %s", (oid,))
+    lijst = beheer["c"].get(f"/api/sak/beeld/bronnen/{br['id']}/opnames").json()["opnames"]
+    assert lijst[0]["stand"] == "mislukt"    # nooit stil als "upload" laten staan
+
+
+def test_termijn_instelbaar_langer_bewaren_bij_een_melding_en_daarna_weg(beheer, s3):
+    br = _bron(beheer)
+    _aan(beheer)
+    r = beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/opslag",
+                        json={"opslaan": True, "bewaarDagen": 90, "meldingDagen": 30})
+    assert r.status_code == 422        # melding korter dan gewoon: nee
+    r = beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/opslag",
+                        json={"opslaan": True, "bewaarDagen": 7, "meldingDagen": 90})
+    assert r.status_code == 200 and r.json()["opslag"]["bewaarDagen"] == 7
+    nu = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=1)))
+    bestand = nu.strftime("%Y-%m-%d_%H-%M-%S-%f_+0100")
+    a = _stuk(beheer["app"], br["pad"], bestand=bestand).text.splitlines()[1]
+    b = _stuk(beheer["app"], br["pad"], bestand=bestand).text.splitlines()[1]
+    assert (_rij(a)["bewaren_tot"] - _rij(a)["begin_op"]).days == 7
+    # Een melding uit een ander project mag er niet aan.
+    from sak_api.db import pool
+    with pool().connection() as con:
+        vreemd = con.execute("select id from sak.melding where project_id <> %s limit 1", (beheer["pid"],)).fetchone()
+    if vreemd:
+        assert beheer["c"].post(f"/api/sak/beeld/opnames/{a}/bewaren",
+                                json={"meldingId": str(vreemd["id"])}).status_code == 422
+    l = beheer["c"].post(f"/api/sak/beeld/opnames/{a}/bewaren", json={})
+    assert l.status_code == 200, l.text
+    assert (_rij(a)["bewaren_tot"] - _rij(a)["begin_op"]).days == 90
+    # Opslaan uit: nieuwe stukken gaan weg.
+    beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/opslag", json={"opslaan": False, "bewaarDagen": 7, "meldingDagen": 90})
+    assert _stuk(beheer["app"], br["pad"]).text.startswith("weg")
+    # De termijn van b is om: opruimen verwijdert hem uit de opslag, a blijft.
+    with pool().connection() as con:
+        con.execute("update sak.beeld_opname set bewaren_tot = now() - interval '1 minute' where id = %s", (b,))
+    from sak_api import beeld
+    weg = []
+    beeld.opruimen(verwijderaar=weg.append)
+    assert _rij(b)["sleutel"] in weg and _rij(a)["sleutel"] not in weg
+    assert _rij(b)["stand"] == "verwijderd" and _rij(a)["stand"] == "upload"
+    assert beheer["c"].post(f"/api/sak/beeld/opnames/{b}/bewaren", json={}).status_code == 404
+    lijst = beheer["c"].get(f"/api/sak/beeld/bronnen/{br['id']}/opnames").json()["opnames"]
+    assert b not in [x["id"] for x in lijst]
+
+
+def test_mislukt_verwijderen_blijft_staan_voor_de_volgende_ronde(beheer, s3):
+    br = _bron(beheer)
+    _aan(beheer)
+    oid = _stuk(beheer["app"], br["pad"]).text.splitlines()[1]
+    from sak_api.db import pool
+    with pool().connection() as con:
+        con.execute("update sak.beeld_opname set bewaren_tot = now() - interval '1 minute' where id = %s", (oid,))
+    from sak_api import beeld
+
+    def stuk(_):
+        raise OSError("opslag onbereikbaar")
+    beeld.opruimen(verwijderaar=stuk)
+    assert _rij(oid)["stand"] == "upload"        # niet als verwijderd boeken wat er nog staat
+    beeld.opruimen(verwijderaar=lambda k: None)
+    assert _rij(oid)["stand"] == "verwijderd"
+
+
+def test_personeel_ziet_geen_opnames(beheer, s3):
+    br = _bron(beheer)
+    _aan(beheer)
+    oid = _stuk(beheer["app"], br["pad"]).text.splitlines()[1]
+    TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+    anoniem = TestClient(beheer["app"])
+    assert anoniem.get(f"/api/sak/beeld/bronnen/{br['id']}/opnames").status_code == 401
+    assert anoniem.get(f"/api/sak/beeld/opnames/{oid}/download", follow_redirects=False).status_code == 401
+
+
+def test_geluid_alleen_bij_een_bron_die_het_mag_en_meeluisteren_staat_in_het_logboek(beheer, s3):
+    _aan(beheer)
+    tel = _bron(beheer, soort="telefoon", naam="Telefoon Sanne")
+    cam = _bron(beheer, soort="bodycam", naam="Bodycam zonder geluid")
+    o = {b["id"]: b for b in beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()["bronnen"]}
+    assert o[tel["id"]]["geluid"] is True and o[cam["id"]]["geluid"] is False     # telefoon: de zender kiest zelf
+    assert _stuk(beheer["app"], tel["pad"]).text.splitlines()[3] == "met-geluid"
+    assert _stuk(beheer["app"], cam["pad"]).text.splitlines()[3] == "zonder-geluid"
+    assert beheer["c"].post(f"/api/sak/beeld/bronnen/{tel['id']}/kijken").json()["geluid"] is True
+    # Meeluisteren bij een bron zonder geluid: nee. Bij een bron met geluid: in het logboek.
+    assert beheer["c"].post(f"/api/sak/beeld/bronnen/{cam['id']}/luisteren").status_code == 409
+    assert beheer["c"].post(f"/api/sak/beeld/bronnen/{tel['id']}/luisteren").status_code == 200
+    from sak_api.db import pool
+    with pool().connection() as con:
+        n = con.execute("select count(*) as n from audit.log where actie = 'beeld.meegeluisterd'"
+                        " and details->>'bron' = %s", (tel["id"],)).fetchone()["n"]
+    assert n == 1
+    # Uitzetten: daarna gaat het geluid uit de opslag; leeg laten bij wijzigen houdt de stand.
+    r = beheer["c"].put(f"/api/sak/beeld/bronnen/{tel['id']}", json={"naam": "Telefoon Sanne", "geluid": False})
+    assert r.status_code == 200
+    assert _stuk(beheer["app"], tel["pad"]).text.splitlines()[3] == "zonder-geluid"
+    beheer["c"].put(f"/api/sak/beeld/bronnen/{tel['id']}", json={"naam": "Telefoon S."})
+    assert _stuk(beheer["app"], tel["pad"]).text.splitlines()[3] == "zonder-geluid"
+    # Een bodycam mag geluid als de meldkamer dat bewust aanzet.
+    br = _bron(beheer, soort="bodycam", naam="Bodycam met geluid", geluid=True)
+    assert _stuk(beheer["app"], br["pad"]).text.splitlines()[3] == "met-geluid"
+
+
+def test_personeel_streamt_met_een_knop_eigen_bron_en_elke_start_een_nieuwe_sleutel(beheer, media):
+    from test_beeld import _toegang
+    tel = aanmelden(beheer, _naam())
+    pid = beheer["pid"]
+    # Beeld uit: de knop verschijnt niet, en starten zegt waarom.
+    _aan(beheer, False)
+    e = next(x for x in tel.get("/api/mobiel/beeld").json()["evenementen"] if x["projectId"] == pid)
+    assert e["aan"] is False and e["kan"] is False
+    r = tel.post(f"/api/mobiel/beeld/{pid}/start")
+    assert r.status_code == 409 and "niet aangezet" in r.json()["detail"]["fout"]
+    _aan(beheer)
+    assert next(x for x in tel.get("/api/mobiel/beeld").json()["evenementen"] if x["projectId"] == pid)["kan"] is True
+    a = tel.post(f"/api/mobiel/beeld/{pid}/start").json()
+    assert a["whip"].endswith("/whip") and a["sleutel"].startswith("beeld_") and a["geluid"] is True
+    pad = a["whip"].split("/")[-2]
+    assert _toegang(beheer["app"], pad, "publish", a["sleutel"]).status_code == 200
+    # Tweede start: dezelfde bron, nieuwe sleutel; de oude werkt niet meer.
+    b = tel.post(f"/api/mobiel/beeld/{pid}/start").json()
+    assert b["bron"] == a["bron"] and b["sleutel"] != a["sleutel"]
+    assert _toegang(beheer["app"], pad, "publish", a["sleutel"]).status_code == 401
+    assert _toegang(beheer["app"], pad, "publish", b["sleutel"]).status_code == 200
+    # De meldkamer ziet de bron, op naam van de drager.
+    bron = next(x for x in beheer["c"].get(f"/api/sak/beeld/{pid}").json()["bronnen"] if x["id"] == a["bron"])
+    assert bron["soort"] == "telefoon" and bron["dragerId"] and bron["naam"].startswith("Telefoon ")
+    # Niet voor een evenement waar je niet werkt.
+    assert tel.post(f"/api/mobiel/beeld/{uuid.uuid4()}/start").status_code == 403

@@ -27,11 +27,14 @@ async function onderhandel(pc: RTCPeerConnection, adres: string, sleutel: string
   return r.headers.get('Location');
 }
 
-/** Kijken. Geluid gaat niet mee (AP: geen geluid tenzij noodzakelijk). */
-export async function kijk(adres: string, sleutel: string, video: HTMLVideoElement): Promise<RTCPeerConnection> {
+/** Kijken. Geluid alleen als de bron het mag (`geluid`); afspelen blijft stil tot iemand het aanzet. */
+export async function kijk(adres: string, sleutel: string, video: HTMLVideoElement, geluid = false): Promise<RTCPeerConnection> {
   const pc = new RTCPeerConnection();
   pc.addTransceiver('video', { direction: 'recvonly' });
-  pc.ontrack = e => { if (e.track.kind === 'video') video.srcObject = e.streams[0] ?? new MediaStream([e.track]); };
+  if (geluid) pc.addTransceiver('audio', { direction: 'recvonly' });
+  const stroom = new MediaStream();
+  video.srcObject = stroom;
+  pc.ontrack = e => { stroom.addTrack(e.track); };
   try {
     await onderhandel(pc, adres, sleutel);
   } catch (e) {
@@ -41,10 +44,22 @@ export async function kijk(adres: string, sleutel: string, video: HTMLVideoEleme
   return pc;
 }
 
-/** Zenden vanaf een telefoon (WHIP). Alleen beeld, geen geluid. */
+function voorkeur(tr: RTCRtpTransceiver, mime: string) {
+  const codecs = RTCRtpSender.getCapabilities?.('video')?.codecs ?? [];
+  const eerst = codecs.filter(c => c.mimeType === mime);
+  if (!eerst.length || !tr.setCodecPreferences) return;
+  tr.setCodecPreferences([...eerst, ...codecs.filter(c => c.mimeType !== mime)]);
+}
+
+/** Zenden vanaf een telefoon (WHIP). Geluid alleen als wie zendt de microfoon deelde (dan zit die in `stroom`). */
 export async function zend(adres: string, sleutel: string, stroom: MediaStream): Promise<RTCPeerConnection> {
   const pc = new RTCPeerConnection();
-  for (const t of stroom.getVideoTracks()) pc.addTransceiver(t, { direction: 'sendonly' });
+  for (const t of stroom.getTracks()) {
+    const tr = pc.addTransceiver(t, { direction: 'sendonly' });
+    // H.264 eerst: de opslag (fMP4 in MediaMTX) kan geen VP8, en Chrome kiest anders VP8.
+    // Dan stond in de opname alleen het geluid. Zonder H.264 in deze browser: wat er is.
+    if (t.kind === 'video') voorkeur(tr, 'video/H264');
+  }
   try {
     await onderhandel(pc, adres, sleutel);
   } catch (e) {
