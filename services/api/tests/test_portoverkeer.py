@@ -217,3 +217,54 @@ def test_systeem_test_vraagt_de_herkenner_met_een_stille_opname(herkenner):
     herkenner["antwoord"]["tekst"] = ""
     assert sleutels._test("spraak") == "De spraakherkenner antwoordt (eigen/whisper-1), en hoorde stilte."
     assert b"RIFF" in herkenner["gekregen"][-1]["lijf"]
+
+
+def test_een_mp3_gaat_als_mp3_naar_de_herkenner(beheer, herkenner):
+    """De herkenner leest de soort aan de bestandsnaam; 'uitzending.bin' weigert hij.
+    Ook de telefoonlijn gebruikt spraak.schrijf_uit, met mp3 van de telefooncentrale."""
+    from sak_api import spraak
+    assert spraak.extensie("audio/mpeg") == "mp3" and spraak.extensie("audio/mp4") == "m4a"
+    assert spraak.extensie("audio/wav; codecs=1") == "wav" and spraak.extensie("") == "wav"
+    tekst, door = spraak.schrijf_uit(b"ID3nep", "audio/mpeg", [])
+    assert tekst == herkenner["antwoord"]["tekst"]
+    lijf = herkenner["gekregen"][-1]["lijf"]
+    assert b'filename="uitzending.mp3"' in lijf and b"Content-Type: audio/mpeg" in lijf
+
+
+def test_volle_opslag_bewaart_geen_nieuwe_audio_maar_de_log_loopt_door(beheer, herkenner, monkeypatch):
+    from sak_api import porto
+    from sak_api.db import pool
+    _aan(beheer)
+    kastje, _ = _kastje(beheer, "Kastje opslag")
+    uid, r = _stuur(kastje)
+    assert r.status_code == 200
+    _wacht(beheer, uid, "klaar")
+    with pool().connection() as con:
+        n = porto.opslag(con, vers=True)
+    assert n > 0
+    st = beheer["c"].get(f"/api/sak/porto/{beheer['pid']}").json()["opslag"]
+    assert st["vol"] is False and st["max"] == porto.OPSLAG_MAX
+
+    # Precies vol: het uitschrijven gaat door, de audio van de nieuwe uitzending gaat weg.
+    monkeypatch.setattr(porto, "OPSLAG_MAX", n)
+    porto._opslag["op"] = 0
+    uid, r = _stuur(kastje)
+    assert r.status_code == 200 and r.json()["bewaard"] is True
+    u = _wacht(beheer, uid, "klaar")
+    assert u["tekst"] == herkenner["antwoord"]["tekst"] and u["audio"] is False
+    assert beheer["c"].get(f"/api/sak/porto/uitzendingen/{uid}/audio").status_code == 404
+    porto._opslag["op"] = 0
+    st = beheer["c"].get(f"/api/sak/porto/{beheer['pid']}").json()["opslag"]
+    assert st["vol"] is True
+    # De oudere opname blijft: dit is een vangnet, geen bewaartermijn.
+    oud = next(x for x in beheer["c"].get(f"/api/sak/porto/{beheer['pid']}").json()["uitzendingen"] if x["audio"])
+    assert beheer["c"].get(f"/api/sak/porto/uitzendingen/{oud['id']}/audio").status_code == 200
+
+    # Ver erboven (bv. niets schrijft uit): ook tijdelijk niet, maar de regel staat in de log.
+    monkeypatch.setattr(porto, "OPSLAG_MAX", 1)
+    porto._opslag["op"] = 0
+    uid, r = _stuur(kastje)
+    assert r.status_code == 200
+    u = next(x for x in beheer["c"].get(f"/api/sak/porto/{beheer['pid']}").json()["uitzendingen"] if x["id"] == uid)
+    assert u["tekstStand"] == "mislukt" and u["tekstFout"] == porto.OPSLAG_VOL and u["audio"] is False
+    porto._opslag["op"] = 0

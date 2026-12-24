@@ -110,12 +110,16 @@ def _melding(con, r, nu) -> None:
 
 
 def _gesprek(con, gid, nu) -> None:
-    """Gesprek met de melder (web of WhatsApp): nummer, naam en sleutel eraf, tekst geschoond."""
+    """Gesprek met de melder (web, WhatsApp of telefoon): nummer, naam en sleutel eraf, tekst geschoond.
+    Telefoon: de opnames weg en het nummer van de beller eraf; de tijden en uitkomst blijven (statistiek)."""
     namen = [r["naam"] for r in con.execute("select naam from sak.gesprek where id = %s", (gid,)).fetchall()]
     for b in con.execute("select id, tekst from sak.gesprek_bericht where gesprek_id = %s", (gid,)).fetchall():
         con.execute("update sak.gesprek_bericht set tekst = %s, payload = null where id = %s", (schoon(b["tekst"], namen) or WEG, b["id"]))
     con.execute("update sak.gesprek set telefoon = null, naam = '', token_hash = null, gesloten = coalesce(gesloten, %s),"
                 " geanonimiseerd = %s where id = %s", (nu, nu, gid))
+    con.execute("update sak.telefoon_fragment set audio = null, tekst = null where oproep_id in"
+                " (select id from sak.telefoon_oproep where gesprek_id = %s)", (gid,))
+    con.execute("update sak.telefoon_oproep set van = null where gesprek_id = %s", (gid,))
 
 
 def draai(nu: datetime | None = None) -> dict:

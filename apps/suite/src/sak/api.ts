@@ -390,9 +390,34 @@ export type GesprekBericht = {
   status: 'ontvangen' | 'wacht' | 'bezig' | 'verstuurd' | 'afgeleverd' | 'gelezen' | 'mislukt'; fout: string | null;
   /** Vanzelf verstuurd bij een wijziging van de melding (opgepakt, onderweg, afgehandeld, ...). */
   automatisch?: string | null;
+  /** Telefoon: het stukje geluid achter deze regel (af te spelen). De tekst is uitgeschreven door een machine. */
+  fragment?: string;
+};
+/** Eén keer bellen naar de telefoonlijn (telefoon.py). */
+export type TelefoonOproep = {
+  id: string; begin: string; uitkomst: 'gaat over' | 'in gesprek' | 'gemist' | 'voicemail' | 'opgenomen' | 'opgehangen';
+  opgenomen: string | null; opgenomenDoor: string | null; einde: string | null; duurS: number | null;
+  /** Of het live uitschrijven meeliep: geen = er kwam geen geluid binnen, dus ook geen tekst. */
+  stroom: 'loopt' | 'klaar' | 'geen'; fragmenten: number; spraakS: number;
+};
+export type TelefoonLijn = {
+  id: string; nummer: string; naam: string; project: { id: string; naam: string } | null; aan: boolean;
+  begroeting: string; standaardBegroeting: string; doorschakelen: { naam: string; nummer: string }[];
+  belduur: number; voicemail: boolean; gewijzigd: string;
+};
+export type TelefoonStand = {
+  aangesloten: boolean; lijnen: TelefoonLijn[]; herkenner: { stand: 'aan' | 'uit' | 'fout'; door?: string; uitleg?: string };
+  webhooks: { binnen: string; status: string };
+};
+export const telefoonApi = {
+  lees: () => vraag<TelefoonStand>('/api/sak/telefoon'),
+  opslaan: (b: { nummer: string; naam: string; project: string | null; aan: boolean; begroeting: string;
+    doorschakelen: { naam: string; nummer: string }[]; belduur: number; voicemail: boolean }) =>
+    vraag<TelefoonStand>('/api/sak/telefoon', { method: 'PUT', body: JSON.stringify(b) }),
+  audio: (fragment: string) => `/api/sak/telefoon/fragmenten/${fragment}/audio`,
 };
 export type Gesprek = {
-  id: string; kanaal: 'web' | 'whatsapp'; meldingId: string | null; soort: 'melding' | 'informatie' | 'bericht' | 'personeel' | null;
+  id: string; kanaal: 'web' | 'whatsapp' | 'telefoon'; oproepen?: TelefoonOproep[]; meldingId: string | null; soort: 'melding' | 'informatie' | 'bericht' | 'personeel' | null;
   naam: string; gemaakt: string; laatstIn: string | null; gesloten: string | null; ongelezen: number; telefoon: string | null;
   venster?: { open: boolean; tot: string | null; sjabloon: boolean }; berichten?: GesprekBericht[]; laatst?: string | null;
   /** Iemand van het eigen team (contact voor taken via WhatsApp). */

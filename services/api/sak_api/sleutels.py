@@ -83,8 +83,10 @@ DIENSTEN: list[dict] = [
           "uitleg": "Mag leeg. Nodig om de SAK-sjablonen (nieuw gesprek, taken) bij Meta aan te vragen en hun stand te zien."},
      ]},
     {"id": "twilio", "naam": "Twilio", "test": True,
-     "uitleg": "Tweede aansluiting voor WhatsApp, en straks de telefoonlijn. Te vinden in de Twilio Console → Account Info.",
-     "webhooks": [{"label": "WhatsApp: 'When a message comes in'", "pad": "/api/whatsapp/twilio"}],
+     "uitleg": "Tweede aansluiting voor WhatsApp, en de telefoonlijn (Beheer → Telefoon). Te vinden in de Twilio Console → Account Info.",
+     "webhooks": [{"label": "WhatsApp: 'When a message comes in'", "pad": "/api/whatsapp/twilio"},
+                  {"label": "Telefoon: 'A call comes in' (nummer of SIP Domain)", "pad": "/api/telefoon/twilio"},
+                  {"label": "Telefoon: 'Call status changes'", "pad": "/api/telefoon/twilio/status"}],
      "nodig": ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_WHATSAPP_NUMMER"],
      "velden": [
          {"naam": "TWILIO_ACCOUNT_SID", "label": "Account SID", "geheim": False, "patroon": r"^AC[0-9a-fA-F]{32}$",
@@ -93,6 +95,13 @@ DIENSTEN: list[dict] = [
           "uitleg": "Voor versturen én om te controleren dat een bericht echt van Twilio komt."},
          {"naam": "TWILIO_WHATSAPP_NUMMER", "label": "WhatsApp-nummer", "geheim": False,
           "patroon": r"^\+?[0-9 ]{8,20}$", "voorbeeld": "+31 85 …", "uitleg": "Met landcode, bv. +14155238886 (sandbox)."},
+         {"naam": "TELEFOON_WEERGAVE", "label": "Nummerweergave bij doorschakelen", "geheim": False,
+          "patroon": r"^\+?[0-9 ]{8,20}$", "voorbeeld": "+31 85 369 8368",
+          "uitleg": "Welk nummer de meldkamertelefoon ziet als de lijn doorschakelt. Een Twilio-nummer, of een nummer "
+                    "dat je in Twilio hebt geverifieerd (Verified Caller IDs). Leeg: wat Twilio zelf kiest."},
+         {"naam": "TELEFOON_STEM", "label": "Stem van de begroeting", "geheim": False,
+          "patroon": r"^[A-Za-z0-9._-]{2,60}$", "voorbeeld": "Polly.Ruben",
+          "uitleg": "Een Nederlandse stem van Twilio. Leeg is Polly.Ruben (man); Polly.Lotte is een vrouw."},
      ]},
 ]
 # AI-agent (Boaz 15-12-2026: "een ai agent aansluiten, via verschillende
