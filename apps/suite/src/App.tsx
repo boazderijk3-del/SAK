@@ -19,6 +19,8 @@ import { Incidenten } from './sak/Incidenten';
 import { IncidentRapport } from './sak/IncidentRapport';
 import { Gevonden } from './sak/Gevonden';
 import { Portoverkeer } from './sak/Portoverkeer';
+import { Beeld } from './sak/Beeld';
+import { BeeldZenden } from './sak/BeeldZenden';
 import { Sancties } from './sak/Sancties';
 import { Opdrachten } from './sak/Opdrachten';
 import { Klant } from './sak/Klant';
@@ -90,6 +92,7 @@ export function App() {
         <Route path="/sak/incidenten/rapport" element={<IncidentRapport />} />
         <Route path="/sak/gevonden" element={<Gevonden />} />
         <Route path="/sak/portoverkeer" element={<Portoverkeer />} />
+        <Route path="/sak/beeld" element={<Beeld />} />
         <Route path="/sak/sancties" element={<Sancties />} />
         <Route path="/sak/opdrachten" element={<Opdrachten />} />
         <Route path="/sak/beheer" element={<Beheer />} />
@@ -105,6 +108,8 @@ export function App() {
         <Route path="/klant/rapport" element={<KlantRapport />} />
       </Route>
       <Route path="/" element={<Begin />} />
+      {/* Telefoon als camera: de zendsleutel in de link is de toestemming (beeld.py). */}
+      <Route path="/sak/beeld/zenden" element={<BeeldZenden />} />
       {/* Openbaar: hier maakt iemand juist zijn account aan. */}
       {/* Artikelen van de voorpagina: openbaar, ook zonder sessie. */}
       <Route path="/artikelen/:slug" element={<ArtikelPagina />} />

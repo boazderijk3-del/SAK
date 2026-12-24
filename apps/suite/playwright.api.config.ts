@@ -26,6 +26,10 @@ export default defineConfig({
       SAK_SLEUTEL: process.env.SAK_SLEUTEL ?? 'e2e-hoofdsleutel-alleen-voor-de-tests-0123456789',
       // Een nep-Meta op localhost (whatsapp-taken.spec): WhatsApp staat alleen aan als die test de sleutels zet.
       WHATSAPP_API: process.env.WHATSAPP_API ?? 'http://127.0.0.1:8013/v23.0',
+      // Mediadienst voor camerabeeld (beeld.spec): een MediaMTX op 8014 (WebRTC) en 8015 (API), alleen als die test hem start.
+      BEELD_ADRES: 'http://127.0.0.1:8014',
+      BEELD_API: 'http://127.0.0.1:8015',
+      BEELD_SLEUTEL: 'e2e-beeld-geheim',
     },
     url: 'http://127.0.0.1:8012/api/gezond',
     reuseExistingServer: false,

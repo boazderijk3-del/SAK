@@ -1,0 +1,25 @@
+# Mediadienst voor SAK op een eigen kleine server (bijv. Hetzner CX23, Falkenstein of Neurenberg).
+#   cp .env.voorbeeld .env   # vul de drie waarden in
+#   docker compose up -d --build
+# Zie README.md voor de stappen, de poorten en hoe je test.
+services:
+  mediamtx:
+    build: .
+    restart: unless-stopped
+    network_mode: host        # WebRTC (UDP 8189) werkt het best zonder extra NAT
+    environment:
+      SAK_ADRES: ${SAK_ADRES}
+      BEELD_SLEUTEL: ${BEELD_SLEUTEL}
+      MTX_AUTHHTTPADDRESS: ${SAK_ADRES}/api/beeld/toegang?dienst=${BEELD_SLEUTEL}
+      MTX_WEBRTCADDITIONALHOSTS: ${PUBLIEK_IP}
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      BEELD_DOMEIN: ${BEELD_DOMEIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+volumes:
+  caddy_data:

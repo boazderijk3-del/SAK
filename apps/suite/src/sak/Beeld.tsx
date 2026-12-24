@@ -1,0 +1,316 @@
+// Beeld: vaste camera's, bodycams, drone en telefoon in de meldkamer (beeld.py, fase 1, 24-12-2026).
+// Het beeld komt rechtstreeks van de mediadienst (WebRTC/WHEP), nooit via SAK.
+//
+// Drie standen per tegel (regel 2): live, geen beeld (zendt niet, in woorden),
+// en stuk (mediadienst kwijt of het beeld staat langer dan 5 s stil). Een zwarte
+// tegel die eruitziet als "niemand zendt" mag hier nooit staan.
+// Een bodycam die live gaat is goud tot een mens keek (regel 4).
+import { KOP } from './stijl';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api, ApiFout, geleden, type Opdrachtgever, type Personeelslid } from './api';
+import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type Bron, type NieuweBron, type Soort } from './beeld-api';
+import { kijk } from './whep';
+
+const ms = (n: string, s: number, st: CSSProperties = {}) =>
+  <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
+const paneel: CSSProperties = { border: '1px solid #232a31', background: '#0d1013', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 };
+const invoer: CSSProperties = { background: '#0a0c0e', border: '1px solid #2c343c', color: '#e6e9ec', padding: '6px 8px', fontSize: 13, minWidth: 0, width: '100%', fontFamily: 'inherit' };
+const knop = (sterk = false, kleur = '#f2b33d'): CSSProperties => ({
+  border: sterk ? 0 : '1px solid #2c343c', background: sterk ? kleur : 'transparent', color: sterk ? '#0a0c0e' : '#c3cad1',
+  padding: '5px 9px', cursor: 'pointer', fontSize: 13, fontWeight: sterk ? 700 : 400, whiteSpace: 'nowrap',
+});
+const GOUD = '#f2b33d', ROOD = '#ff5f57', GROEN = '#4fd18b', GRIJS = '#8a949e';
+const ELKE = 3000;      // ms tussen twee keer ophalen
+const STIL_MS = 5000;   // zo lang geen nieuw beeldje: stuk
+
+const tijd = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const wie = (b: Bron) => [b.roepnaam, b.drager].filter(Boolean).join(' · ');
+
+export function Beeld() {
+  const [zoek, setZoek] = useSearchParams();
+  const [ogs, setOgs] = useState<Opdrachtgever[] | null>(null);
+  const [stand, setStand] = useState<Stand | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [melding, setMelding] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [groot, setGroot] = useState<string | null>(zoek.get('bron'));
+  const [open, setOpen] = useState<Set<string>>(() => new Set(zoek.get('bron') ? [zoek.get('bron')!] : []));
+  const [nieuw, setNieuw] = useState<NieuweBron | null>(null);
+  const [personeel, setPersoneel] = useState<Personeelslid[]>([]);
+
+  const projecten = useMemo(() => ogs?.flatMap(o => o.projecten.map(p => ({ ...p, og: o.naam }))) ?? [], [ogs]);
+  const pid = zoek.get('project') ?? projecten[0]?.id ?? null;
+  useEffect(() => { api.projecten().then(setOgs).catch((e: ApiFout) => setFout(e.message)); document.title = 'SAK · Beeld'; }, []);
+  useEffect(() => { if (pid) api.personeel(pid).then(setPersoneel).catch(() => setPersoneel([])); }, [pid]);
+  const laad = useCallback(() => {
+    if (pid) beeld.overzicht(pid).then(x => { setStand(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
+  }, [pid]);
+  useEffect(() => {
+    setStand(null); laad();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') laad(); }, ELKE);
+    return () => clearInterval(t);
+  }, [laad]);
+
+  async function doe<T>(f: () => Promise<T>, na?: (x: T) => void) {
+    setBezig(true); setMelding(null);
+    try { const x = await f(); na?.(x); } catch (e) { setMelding((e as ApiFout).message); } finally { setBezig(false); laad(); }
+  }
+
+  const bronnen = stand?.bronnen.filter(b => b.actief) ?? [];
+  const nieuwLive = bronnen.filter(b => b.live && !b.gezien && b.soort !== 'vast');
+  const dienst = stand?.mediadienst;
+  const kanKijken = !!stand?.aan && stand.project.actief && dienst?.stand === 'ok';
+  const bekijk = (id: string) => { setOpen(s => new Set(s).add(id)); setGroot(id); };
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#0a0c0e', color: '#e6e9ec', fontFamily: 'Barlow, sans-serif', display: 'flex', flexDirection: 'column' }}>
+      <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', minHeight: 52, padding: '8px 14px', borderBottom: '1px solid #232a31', background: '#0d1013' }}>
+        <a href="/" title="Wissel van programma" style={{ display: 'flex', alignItems: 'baseline', gap: 8, color: 'inherit', textDecoration: 'none' }}>
+          <span style={{ font: "700 20px 'JetBrains Mono',monospace", color: GOUD, letterSpacing: '.06em' }}>SAK</span>
+          <span style={{ font: "600 13px 'Barlow Condensed',sans-serif", letterSpacing: '.16em', textTransform: 'uppercase', color: GRIJS }}>Beeld</span>
+        </a>
+        <select aria-label="Evenement" value={pid ?? ''} onChange={e => setZoek({ project: e.target.value }, { replace: true })} style={{ ...invoer, width: 'auto', maxWidth: 300 }}>
+          {projecten.map(p => <option key={p.id} value={p.id}>{p.og} · {p.naam}</option>)}
+        </select>
+        <span data-live={!fout} style={{ fontSize: 12, color: fout ? ROOD : GROEN }}>{fout ? '● Verbinding kwijt' : '● Live'}</span>
+        <div style={{ flex: 1 }} />
+        <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('notifications', 17)}Meldkamer</Link>
+      </header>
+      {fout && <div role="alert" style={{ padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: `1px solid ${ROOD}`, fontSize: 13 }}>{fout} Wat je ziet kan verouderd zijn.</div>}
+      {melding && <div role="alert" style={{ padding: '8px 14px', background: 'rgba(242,179,61,.1)', borderBottom: `1px solid ${GOUD}`, fontSize: 13 }}>{melding}</div>}
+      {stand?.aan && dienst?.stand === 'kwijt' && (
+        <div role="alert" data-mediadienst="kwijt" style={{ padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: `1px solid ${ROOD}`, fontSize: 13 }}>
+          {ms('videocam_off', 16, { verticalAlign: -3, marginRight: 6 })}
+          <b>Beeld kwijt.</b> {dienst.uitleg}{dienst.sinds ? ` Laatst gezien om ${tijd(dienst.sinds)} (${geleden(dienst.sinds)}).` : ''} Gebruik de portofoon.
+        </div>
+      )}
+      {nieuwLive.map(b => (
+        <div key={b.id} role="alert" data-beeld-nieuw={b.naam} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: 'rgba(242,179,61,.12)', borderBottom: `1px solid ${GOUD}`, fontSize: 14 }}>
+          {ms(SOORTICOON[b.soort], 18, { color: GOUD })}
+          <span style={{ flex: 1 }}><b>{b.naam} live</b>{wie(b) ? `, ${wie(b)}` : ''}{b.positie ? ` (${b.positie})` : ''} · sinds {b.liveSinds ? tijd(b.liveSinds) : '…'}</span>
+          <button disabled={!kanKijken} onClick={() => bekijk(b.id)} style={knop(true)}>Bekijk</button>
+        </div>
+      ))}
+
+      <main style={{ padding: 16, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(280px,1fr)', gap: 16, alignItems: 'start' }}>
+        <section aria-label="Beeld" style={paneel}>
+          <div style={KOP}>Beeld</div>
+          {!stand ? <div style={{ color: GRIJS, fontSize: 13 }}>{fout ? '' : 'Laden…'}</div>
+            : !stand.aan ? <div data-beeld-uit style={{ color: GRIJS, fontSize: 13 }}>Camerabeeld staat uit voor dit evenement. Zet het rechts aan; tot dan weigert de mediadienst zenden en kijken.</div>
+            : !stand.project.actief ? <div style={{ color: GRIJS, fontSize: 13 }}>Dit evenement staat niet op Actief. Beeld kan alleen tijdens een lopend evenement.</div>
+            : dienst?.stand === 'niet ingesteld' ? <div data-mediadienst="niet ingesteld" style={{ color: GOUD, fontSize: 13 }}>{dienst.uitleg} Tot dan is hier geen beeld; de rest van SAK werkt gewoon.</div>
+            : bronnen.length === 0 ? <div style={{ color: GRIJS, fontSize: 13 }}>Nog geen camera's of bodycams voor dit evenement. Voeg ze rechts toe.</div>
+            : (
+              <>
+                {groot && bronnen.some(b => b.id === groot) && (
+                  <Tegel b={bronnen.find(b => b.id === groot)!} groot kanKijken={kanKijken} kwijt={dienst?.stand === 'kwijt'} kijken={open.has(groot)}
+                    zetKijken={k => setOpen(s => { const n = new Set(s); if (k) n.add(groot); else n.delete(groot); return n; })}
+                    klein={() => setGroot(null)} />
+                )}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
+                  {bronnen.filter(b => b.id !== groot).map(b => (
+                    <Tegel key={b.id} b={b} kanKijken={kanKijken} kwijt={dienst?.stand === 'kwijt'} kijken={open.has(b.id)} groter={() => setGroot(b.id)}
+                      zetKijken={k => setOpen(s => { const n = new Set(s); if (k) n.add(b.id); else n.delete(b.id); return n; })} />
+                  ))}
+                </div>
+              </>
+            )}
+          <div style={{ fontSize: 12, color: GRIJS }}>Geen geluid. SAK bewaart geen beeld; elke keer kijken staat in het logboek. Alleen beheerder en centralist zien dit.</div>
+        </section>
+
+        <aside style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section aria-label="Camerabeeld aan of uit" style={paneel}>
+            <div style={KOP}>Camerabeeld voor dit evenement</div>
+            {stand && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+                <input type="checkbox" checked={stand.aan} disabled={bezig} onChange={e => {
+                  const aan = e.target.checked;
+                  setStand({ ...stand, aan });
+                  doe(() => beeld.aan(stand.project.id, aan), setStand);
+                }} />
+                {stand.aan ? 'Aan: bronnen mogen zenden, de meldkamer mag kijken' : 'Uit: de mediadienst weigert alles'}
+              </label>
+            )}
+            {dienst && <div data-dienst-stand={dienst.stand} style={{ fontSize: 12, color: dienst.stand === 'ok' ? GROEN : dienst.stand === 'kwijt' ? ROOD : GRIJS }}>
+              Mediadienst: {dienst.stand === 'ok' ? `verbonden (${new URL(dienst.adres).host})` : dienst.stand === 'kwijt' ? 'antwoordt niet' : 'niet ingesteld'}
+            </div>}
+            <div style={{ fontSize: 12, color: GRIJS }}>Hang borden of een QR-code bij de ingang, draag een bodycam zichtbaar en zeg bij het starten dat er gefilmd wordt.</div>
+          </section>
+
+          <section aria-label="Bronnen" style={paneel}>
+            <div style={KOP}>Camera's en bodycams</div>
+            {bronnen.map(b => <BronRij key={b.id} b={b} personeel={personeel} bezig={bezig}
+              opslaan={x => doe(() => beeld.wijzig(b.id, x), setStand)} intrekken={() => doe(() => beeld.intrekken(b.id), setStand)} />)}
+            {nieuw ? <Zendgegevens n={nieuw} sluit={() => setNieuw(null)} />
+              : pid && <NieuweBronForm personeel={personeel} bezig={bezig} maak={x => doe(() => beeld.nieuw(pid, x), setNieuw)} />}
+          </section>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }: {
+  b: Bron; groot?: boolean; kanKijken: boolean; kwijt: boolean; kijken: boolean; zetKijken: (k: boolean) => void; groter?: () => void; klein?: () => void;
+}) {
+  const goud = b.live && !b.gezien && b.soort !== 'vast';
+  return (
+    <div data-tegel={b.naam} data-live={b.live} style={{ border: `1px solid ${goud ? GOUD : '#232a31'}`, background: '#0a0c0e', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', fontSize: 13 }}>
+        {ms(SOORTICOON[b.soort], 16, { color: b.live ? ROOD : GRIJS })}
+        <b style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.naam}</b>
+        {b.live && !kwijt && <span style={{ color: ROOD, font: "700 11px 'JetBrains Mono',monospace" }}>LIVE</span>}
+        {groter && <button aria-label={`${b.naam} groot`} onClick={groter} style={knop()}>{ms('open_in_full', 14)}</button>}
+        {klein && <button aria-label={`${b.naam} klein`} onClick={klein} style={knop()}>{ms('close_fullscreen', 14)}</button>}
+      </div>
+      <div style={{ aspectRatio: '16 / 9', background: '#000', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', maxHeight: groot ? '60vh' : undefined }}>
+        {kwijt ? (
+          // Zonder mediadienst weet SAK niet of deze bron zendt: dat zeggen, niet "geen beeld".
+          <span data-tegel-stand="stuk" style={{ color: ROOD, fontSize: 13, padding: 10, textAlign: 'center' }}>
+            Onbekend: de mediadienst antwoordt niet, dus SAK weet niet of deze bron zendt.
+          </span>
+        ) : !b.live ? (
+          <span data-tegel-stand="geen beeld" style={{ color: GRIJS, fontSize: 13, padding: 10, textAlign: 'center' }}>
+            Geen beeld: {b.soort === 'bodycam' ? 'de bodycam neemt nu niet op' : 'deze bron zendt nu niet'}{b.gestopt ? ` (gestopt om ${tijd(b.gestopt)})` : ''}.
+          </span>
+        ) : !kanKijken ? <span style={{ color: GRIJS, fontSize: 13 }}>Kijken kan nu niet.</span>
+          : kijken ? <Speler b={b} />
+          : <button onClick={() => zetKijken(true)} style={knop(true)}>{ms('play_arrow', 16, { verticalAlign: -3 })} Kijken</button>}
+      </div>
+      <div style={{ padding: '4px 8px', fontSize: 12, color: GRIJS, display: 'flex', gap: 6 }}>
+        <span style={{ flex: 1 }}>{[SOORTNAAM[b.soort], wie(b), b.positie].filter(Boolean).join(' · ')}</span>
+        {b.live && kijken && <button onClick={() => zetKijken(false)} style={{ ...knop(), padding: '0 6px', fontSize: 12 }}>Stop kijken</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Eén verbinding met de mediadienst. Staat het beeld 5 s stil, dan zegt de tegel dat. */
+function Speler({ b }: { b: Bron }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [stuk, setStuk] = useState<{ sinds: string; waarom: string } | null>(null);
+  const [poging, setPoging] = useState(0);
+  useEffect(() => {
+    let pc: RTCPeerConnection | null = null, weg = false, laatst = Date.now(), vorige = -1;
+    const kapot = (waarom: string) => { if (!weg) setStuk(s => s ?? { sinds: new Date(laatst).toISOString(), waarom }); };
+    (async () => {
+      try {
+        const k = await beeld.kijken(b.id);
+        if (weg || !video.current) return;
+        pc = await kijk(k.whep, k.sleutel, video.current);
+        pc.onconnectionstatechange = () => { if (pc && ['failed', 'disconnected', 'closed'].includes(pc.connectionState)) kapot('de verbinding met de mediadienst viel weg'); };
+      } catch (e) { kapot((e as Error).message); }
+    })();
+    const t = setInterval(() => {
+      const v = video.current;
+      if (v && v.currentTime !== vorige) { vorige = v.currentTime; laatst = Date.now(); if (v.currentTime > 0) setStuk(null); }
+      else if (Date.now() - laatst > STIL_MS) kapot('er komt geen nieuw beeld binnen');
+    }, 1000);
+    return () => { weg = true; clearInterval(t); pc?.close(); };
+  }, [b.id, poging]);
+  return (
+    <>
+      <video ref={video} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain' }} aria-label={`Beeld van ${b.naam}`} />
+      {stuk && (
+        <div data-tegel-stand="stuk" role="alert" style={{ position: 'absolute', inset: 0, background: 'rgba(10,12,14,.85)', border: `2px solid ${ROOD}`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 10, textAlign: 'center', fontSize: 13 }}>
+          <b style={{ color: ROOD }}>Beeld kwijt sinds {tijd(stuk.sinds)}</b>
+          <span style={{ color: '#c3cad1' }}>{stuk.waarom}.</span>
+          <button onClick={() => { setStuk(null); setPoging(p => p + 1); }} style={knop()}>Opnieuw verbinden</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function NieuweBronForm({ personeel, bezig, maak }: {
+  personeel: Personeelslid[]; bezig: boolean; maak: (x: { naam: string; soort: Soort; positie: string; dragerId: string | null }) => void;
+}) {
+  const [naam, setNaam] = useState(''), [soort, setSoort] = useState<Soort>('bodycam'), [positie, setPositie] = useState(''), [drager, setDrager] = useState('');
+  return (
+    <div style={{ borderTop: '1px solid #232a31', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <select aria-label="Soort bron" value={soort} onChange={e => setSoort(e.target.value as Soort)} style={{ ...invoer, width: 'auto' }}>
+          {(Object.keys(SOORTNAAM) as Soort[]).map(s => <option key={s} value={s}>{SOORTNAAM[s]}</option>)}
+        </select>
+        <input aria-label="Naam nieuwe bron" value={naam} onChange={e => setNaam(e.target.value)} placeholder={soort === 'bodycam' ? 'Bijv. Bodycam B-07' : 'Bijv. Ingang Breestraat'} style={invoer} />
+      </div>
+      <input aria-label="Positie" value={positie} onChange={e => setPositie(e.target.value)} placeholder="Positie (bijv. Podium A, linkerkant)" style={invoer} />
+      {soort !== 'vast' && (
+        <select aria-label="Drager" value={drager} onChange={e => setDrager(e.target.value)} style={invoer}>
+          <option value="">Geen vaste drager</option>
+          {personeel.map(p => <option key={p.id} value={p.id}>{p.roepnaam ? `${p.roepnaam} · ` : ''}{p.naam}</option>)}
+        </select>
+      )}
+      <button disabled={bezig || !naam.trim()} style={knop(true)}
+        onClick={() => { maak({ naam, soort, positie, dragerId: drager || null }); setNaam(''); setPositie(''); setDrager(''); }}>Bron toevoegen</button>
+    </div>
+  );
+}
+
+function Zendgegevens({ n, sluit }: { n: NieuweBron; sluit: () => void }) {
+  // De sleutel staat achter # in de link: die gaat nooit mee naar een server of in een log.
+  const telefoon = n.zenden.whip ? `${location.origin}/sak/beeld/zenden#${new URLSearchParams({ naam: n.naam, whip: n.zenden.whip, sleutel: n.sleutel })}` : null;
+  const regel = (label: string, x?: string) => x && (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <span style={{ color: GRIJS }}>{label}</span>
+      <code style={{ font: "12px 'JetBrains Mono',monospace", wordBreak: 'break-all', background: '#0a0c0e', padding: 6 }}>{x}</code>
+    </div>
+  );
+  return (
+    <div data-zendgegevens style={{ border: `1px solid ${GOUD}`, padding: 10, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <b>Zendgegevens voor {n.naam}</b>
+      <span style={{ color: GRIJS }}>Je ziet de sleutel maar één keer. Zet hem in de camera of op het kastje en sluit dit dan.</span>
+      {regel('Sleutel', n.sleutel)}
+      {!n.zenden.whip && <span style={{ color: GOUD }}>Er is nog geen mediadienst gekoppeld, dus nog geen adres om naar te zenden. De sleutel blijft geldig.</span>}
+      {regel('RTSP (camera of kastje, onversleuteld: alleen op een eigen netwerk)', n.zenden.rtsp)}
+      {regel('SRT (onversleuteld)', n.zenden.srt)}
+      {regel('RTMP (onversleuteld)', n.zenden.rtmp)}
+      {regel('WHIP (WebRTC, versleuteld)', n.zenden.whip)}
+      {telefoon && <a href={telefoon} target="_blank" rel="noreferrer" style={{ color: GOUD }}>Telefoon als camera: open deze link op de telefoon</a>}
+      <button onClick={sluit} style={knop(true)}>Ik heb hem opgeslagen</button>
+    </div>
+  );
+}
+
+function BronRij({ b, personeel, bezig, opslaan, intrekken }: {
+  b: Bron; personeel: Personeelslid[]; bezig: boolean;
+  opslaan: (x: { naam: string; positie: string; dragerId: string | null }) => void; intrekken: () => void;
+}) {
+  const [zeker, setZeker] = useState(false);
+  const [bewerk, setBewerk] = useState(false);
+  const [naam, setNaam] = useState(b.naam), [positie, setPositie] = useState(b.positie), [drager, setDrager] = useState(b.dragerId ?? '');
+  return (
+    <div data-bron={b.naam} style={{ borderTop: '1px solid #232a31', paddingTop: 8, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ color: b.live ? ROOD : GRIJS }}>●</span>
+        <b style={{ flex: 1 }}>{b.naam}</b>
+        {!bewerk && <button onClick={() => setBewerk(true)} style={knop()}>Wijzig</button>}
+        {zeker
+          ? <><button disabled={bezig} onClick={intrekken} style={knop(true, ROOD)}>Intrekken</button><button onClick={() => setZeker(false)} style={knop()}>Nee</button></>
+          : <button onClick={() => setZeker(true)} style={knop()}>Intrekken…</button>}
+      </div>
+      {bewerk ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <input aria-label="Naam" value={naam} onChange={e => setNaam(e.target.value)} style={invoer} />
+          <input aria-label="Positie" value={positie} onChange={e => setPositie(e.target.value)} style={invoer} />
+          {b.soort !== 'vast' && (
+            <select aria-label="Drager" value={drager} onChange={e => setDrager(e.target.value)} style={invoer}>
+              <option value="">Geen vaste drager</option>
+              {personeel.map(p => <option key={p.id} value={p.id}>{p.roepnaam ? `${p.roepnaam} · ` : ''}{p.naam}</option>)}
+            </select>
+          )}
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button disabled={bezig || !naam.trim()} onClick={() => { opslaan({ naam, positie, dragerId: drager || null }); setBewerk(false); }} style={knop(true, GROEN)}>Opslaan</button>
+            <button onClick={() => setBewerk(false)} style={knop()}>Annuleren</button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ color: GRIJS }}>
+          {[SOORTNAAM[b.soort], wie(b), b.positie].filter(Boolean).join(' · ')}
+          {b.live ? ` · live sinds ${b.liveSinds ? tijd(b.liveSinds) : '…'}` : b.gestopt ? ` · gestopt ${tijd(b.gestopt)}` : ' · nog nooit live'}
+        </div>
+      )}
+    </div>
+  );
+}

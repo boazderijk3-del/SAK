@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import klaarzetten, getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider, sleutels, whatsapp_taken, ai_beheer, ai_leren, ai_testset, ai_voorstel, roepnamen, ruimte, porto, telefoon
+from . import klaarzetten, getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider, sleutels, whatsapp_taken, ai_beheer, ai_leren, ai_testset, ai_voorstel, roepnamen, ruimte, porto, beeld, telefoon
 
 
 @asynccontextmanager
@@ -43,6 +43,8 @@ async def levensduur(app: FastAPI):
     voorstel = asyncio.create_task(ai_voorstel.lus(stop))
     # Portoverkeer uitschrijven, alleen wat binnenkwam bij een evenement dat het aan heeft (porto.py).
     porto_lus = asyncio.create_task(porto.lus(stop))
+    # Camerabeeld: elke 10 s nakijken wat er live is bij de mediadienst (beeld.py); niets als die niet is ingesteld.
+    beeld_lus = asyncio.create_task(beeld.lus(stop))
     # De telefoonlijn live uitschrijven, met dezelfde herkenner (telefoon.py).
     telefoon_lus = asyncio.create_task(telefoon.lus(stop))
     yield
@@ -54,6 +56,7 @@ async def levensduur(app: FastAPI):
     await herhaal
     await voorstel
     await porto_lus
+    await beeld_lus
     await telefoon_lus
     db.sluit()
 
@@ -70,6 +73,7 @@ app.include_router(dashboard.router)
 app.include_router(personeelsbeheer.router)
 app.include_router(roepnamen.router)
 app.include_router(porto.router)
+app.include_router(beeld.router)
 app.include_router(telefoon.router)
 app.include_router(klaarzetten.router)
 app.include_router(materiaal.router)

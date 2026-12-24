@@ -1,0 +1,56 @@
+# Mediadienst voor SAK (beeld.py, fase 1). MediaMTX v1.23.
+# Het beeld van camera's en bodycams loopt hier, NOOIT door de SAK-server.
+# Wie zendt en kijkt bepaalt SAK: bij elke verbinding vraagt deze dienst het aan
+# POST /api/beeld/toegang. Het adres daarvan (met het gedeelde geheim) komt uit
+# de omgeving: MTX_AUTHHTTPADDRESS in docker-compose.yml. Zie README.md.
+
+logLevel: info
+readTimeout: 10s
+writeTimeout: 10s
+
+# ---- wie mag wat: alles via SAK
+authMethod: http
+authHTTPAddress:          # MTX_AUTHHTTPADDRESS=https://<sak>/api/beeld/toegang?dienst=<BEELD_SLEUTEL>
+
+# ---- API: SAK vraagt elke 10 s welke bronnen live zijn (gebruiker sak, wachtwoord = BEELD_SLEUTEL).
+# Alleen via de proxy (Caddyfile) bereikbaar, nooit open op internet.
+api: true
+apiAddress: 127.0.0.1:9997
+metrics: false
+pprof: false
+playback: false
+
+# ---- zenden
+rtsp: true
+rtspTransports: [tcp]     # tcp: werkt door elke firewall en 4G-modem
+rtspAddress: :8554
+rtmp: true
+rtmpAddress: :1935
+srt: true
+srtAddress: :8890
+hls: false                # geen HLS: seconden vertraging, en een extra deur
+moq: false                # nog niet nodig
+
+# ---- kijken en zenden vanuit de browser (WebRTC, WHEP/WHIP), achter Caddy (https)
+webrtc: true
+webrtcAddress: 127.0.0.1:8889
+webrtcAllowOrigins: ["*"]  # elke verbinding vraagt toch een sleutel; strenger: MTX_WEBRTCALLOWORIGINS=https://securityassistancekit.nl
+webrtcTrustedProxies: [127.0.0.1]
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcAdditionalHosts: [] # MTX_WEBRTCADDITIONALHOSTS=<publiek ip-adres van de server>
+webrtcICEServers2: []
+
+pathDefaults:
+  source: publisher
+  # Een bodycam die na een gat in het bereik opnieuw verbindt, neemt het pad weer over.
+  overridePublisher: true
+  # SAK bewaart geen beeld (voorstel 24-12-2026): opnemen gebeurt op de camera zelf.
+  record: false
+  # Seintjes aan SAK: live en gestopt. De controle elke 10 s vangt een gemist seintje op.
+  runOnAvailable: sh -c 'curl -fsS -m 5 -X POST "$SAK_ADRES/api/beeld/seintje?pad=$MTX_PATH&stand=live&dienst=$BEELD_SLEUTEL" >/dev/null'
+  runOnUnavailable: sh -c 'curl -fsS -m 5 -X POST "$SAK_ADRES/api/beeld/seintje?pad=$MTX_PATH&stand=stop&dienst=$BEELD_SLEUTEL" >/dev/null'
+
+paths:
+  # Alleen paden zoals SAK ze maakt: soortletter, streepje, 10 tekens (bijv. b-3f9a01c2de).
+  "~^[vbdt]-[0-9a-f]{10}$":
