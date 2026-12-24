@@ -45,6 +45,7 @@ INTERVAL = {"zoek": 5, "beschrijf": 2, "gesproken": 60}
 # Uitschrijven: OpenAI-vorm rekent per minuut geluid (whisper-1 / gpt-4o-transcribe ~$0,006).
 SPRAAK_PER_MIN = 0.006
 TOKENS_PER_BEELD = 470          # 768x432 ≈ 442 tokens + het label
+TOKENS_SCHERP = 1260            # 1280x720 ≈ 1229 tokens + het label (zoeken op een kenteken)
 # Dollar per miljoen tokens (in, uit), Anthropic december 2026. Een onbekend model rekenen we
 # als het duurste: liever te vroeg aan het plafond dan erover.
 PRIJS = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-sonnet-5-6": (2.0, 10.0),
@@ -56,10 +57,11 @@ def _prijs(model: str) -> tuple[float, float]:
     return PRIJS.get(model, DUURST)
 
 
-def schat(model: str, beelden: int) -> float:
+def schat(model: str, beelden: int, breedte: int = 768) -> float:
     pin, puit = _prijs(model)
     vragen = math.ceil(beelden / PER_KEER)
-    return round((beelden * TOKENS_PER_BEELD + vragen * 700) * pin / 1e6 + (beelden * 60) * puit / 1e6, 4)
+    per = TOKENS_SCHERP if breedte == 1280 else TOKENS_PER_BEELD
+    return round((beelden * per + vragen * 700) * pin / 1e6 + (beelden * 60) * puit / 1e6, 4)
 
 
 def kosten(model: str, a: tm.Antwoord) -> float:
@@ -94,6 +96,12 @@ korte broek, rok; soort schoenen), de outfit als geheel, tas of voorwerp, haarkl
 gemiddeld, fors) en een grove leeftijdsindruk (kind, tiener, volwassene, oudere). Man of vrouw is alleen een indruk: \
 weeg kleding zwaarder en laat een treffer er nooit alleen van afhangen. Je herkent of vergelijkt geen gezichten en \
 je noemt nooit een naam.
+- Ook voertuigen (soort, kleur, merk en model als indruk, opschrift), gebouwen, borden en andere \
+herkenningspunten kun je zoeken; beoordeel ze op dezelfde manier.
+- Een kenteken: vergelijk alleen tekens die je echt kunt lezen. Zet in "waarom" wat je leest, met ? voor elk \
+teken dat je niet zeker kunt lezen ("kenteken gelezen: 12-?B-3?"). "sterk" alleen als alle gezochte tekens \
+leesbaar zijn en kloppen; een deel leesbaar en niets tegenstrijdig is "mogelijk". Noem nooit kentekens die niet \
+gezocht worden.
 - Huidskleur, afkomst, geloof of gezondheid gebruik je nooit, ook niet als de omschrijving erom vraagt. Lengte in \
 centimeters schat je niet.
 - "sterk": meerdere kenmerken uit de omschrijving zijn duidelijk te zien bij dezelfde persoon. "mogelijk": een deel \
@@ -196,6 +204,9 @@ def zet_ai(pid: uuid.UUID, body: Aan, request: Request, g: dict = Depends(meldka
 class Zoek(BaseModel):
     soort: Literal["zoek", "beschrijf", "gesproken"]
     vraag: str = Field(default="", max_length=600)
+    # Een (deel van een) kenteken, ? voor een teken dat je niet weet. Alleen gericht zoeken bij een
+    # vermissing of incident: nooit een lijst van alle kentekens die voorbij kwamen.
+    kenteken: str = Field(default="", max_length=12, pattern=r"^[A-Za-z0-9?\- ]*$")
     reden: Literal["vermissing", "incident"]
     bronIds: list[uuid.UUID] = Field(min_length=1, max_length=40)
     van: datetime
@@ -234,7 +245,7 @@ def _plan(con, z: Zoek, interval: int) -> list[dict]:
 def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldkamer)):
     if body.tot <= body.van:
         raise HTTPException(422, {"fout": "Het einde ligt voor het begin."})
-    if body.soort == "zoek" and len(body.vraag.strip()) < 3:
+    if body.soort == "zoek" and len(body.vraag.strip()) < 3 and len(body.kenteken.replace("?", "").strip()) < 2:
         raise HTTPException(422, {"fout": "Omschrijf wie of wat je zoekt: kleding, tas, haar, leeftijd."})
     if body.soort == "gesproken" and not _termen(body.vraag):
         raise HTTPException(422, {"fout": "Welke woorden zoek je? Bijvoorbeeld: hulp, mes, politie (komma's ertussen)."})
@@ -242,6 +253,11 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
         raise HTTPException(422, {"fout": "Een beschrijving is van één camera en hooguit 5 minuten."})
     s3 = objectopslag.instelling()
     interval = INTERVAL[body.soort]
+    kenteken = _kenteken(body.kenteken) if body.soort == "zoek" else ""
+    if body.kenteken.strip() and body.soort == "zoek" and len(kenteken.replace("?", "")) < 2:
+        raise HTTPException(422, {"fout": "Van een kenteken minstens twee tekens die je zeker weet."})
+    vraag_tekst = (body.vraag.strip() + (f"; kenteken (deel, ? = onbekend): {kenteken}" if kenteken else "")).strip("; ")
+    breedte = 1280 if kenteken else 768
     with pool().connection() as con:
         st = stand(con, pid)
         if not st["aan"]:
@@ -267,7 +283,7 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
             schatting = round(sum(p["duur_ms"] for p in plan if p["opname_id"] not in al) / 60000 * SPRAAK_PER_MIN, 4)
         else:
             model = st["model"]
-            schatting = schat(model, len(plan))
+            schatting = schat(model, len(plan), breedte)
         uit = {"beelden": len(plan), "schatting": schatting, "model": model, "max": MAX_BEELDEN,
                "maandOver": round(MAAND_LIMIET - st["maandKosten"], 2)}
         if body.alleenSchatting:
@@ -283,9 +299,9 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
                                               f"${MAAND_LIMIET - st['maandKosten']:.2f} over van de ${MAAND_LIMIET:.0f}."})
         zid = uuid.uuid4()
         con.execute("insert into sak.beeld_zoek (id, project_id, soort, vraag, reden, van, tot, interval_s, model,"
-                    " schatting, gevraagd_door) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (zid, pid, body.soort, body.vraag.strip(), body.reden, body.van, body.tot, interval, model,
-                     schatting, g["id"]))
+                    " schatting, gevraagd_door, breedte) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (zid, pid, body.soort, vraag_tekst, body.reden, body.van, body.tot, interval, model,
+                     schatting, g["id"], breedte))
         taken = {}
         for bid in dict.fromkeys(p["bron_id"] for p in plan):
             taken[bid] = uuid.uuid4()
@@ -297,7 +313,7 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
                         (zid, nr, taken[p["bron_id"]], p["bron_id"], p["opname_id"], p["seconde"], p["tijd"],
                          f"ai/{pid}/{zid}/{nr:05d}.{'mp3' if body.soort == 'gesproken' else 'jpg'}"))
         _audit(con, g["id"], "beeld.ai_zoeken", _ip(request), project=str(pid), zoek=str(zid), soort=body.soort,
-               reden=body.reden, vraag=body.vraag.strip(), bronnen=[str(b) for b in body.bronIds],
+               reden=body.reden, vraag=vraag_tekst, bronnen=[str(b) for b in body.bronIds],
                van=body.van.isoformat(), tot=body.tot.isoformat(), beelden=len(plan), schatting=schatting)
     return {**uit, "id": str(zid)}
 
@@ -382,7 +398,7 @@ def beeldklus(dienst: str | None = None):
     with pool().connection() as con:
         con.execute("update sak.beeld_zoek_taak set stand = 'mislukt', fout = 'de beeldserver maakte hem niet af'"
                     " where stand = 'bezig' and begonnen < now() - %s", (TAAK_VAST,))
-        t = con.execute("select t.* from sak.beeld_zoek_taak t join sak.beeld_zoek z on z.id = t.zoek_id"
+        t = con.execute("select t.*, z.breedte from sak.beeld_zoek_taak t join sak.beeld_zoek z on z.id = t.zoek_id"
                         " where t.stand = 'wacht' and z.stand = 'beelden' order by z.gemaakt limit 1"
                         " for update of t skip locked").fetchone()
         if t is None:
@@ -399,7 +415,7 @@ def beeldklus(dienst: str | None = None):
     # Geluid (zoeken op wat er gezegd wordt): "geluid <n van het stuk> <uploadlink>", het hele stuk als mp3.
     regels += [f"geluid {stukken[b['opname_id']][0]} {objectopslag.link(s3, 'PUT', b['sleutel'], 3600)}"
                if b["sleutel"].endswith(".mp3") else
-               f"beeld {stukken[b['opname_id']][0]} {float(b['seconde']):.3f} {objectopslag.link(s3, 'PUT', b['sleutel'], 3600)}"
+               f"beeld {stukken[b['opname_id']][0]} {float(b['seconde']):.3f} {objectopslag.link(s3, 'PUT', b['sleutel'], 3600)} {t['breedte']}"
                for b in beelden]
     return "\n".join(regels) + "\n"
 
@@ -536,6 +552,11 @@ def ronde(model: tm.Taalmodel | None = None, haal=None, verwijderaar=None) -> in
 
 
 # ------------------------------------------------------------------ zoeken op wat er gezegd wordt
+
+def _kenteken(k: str) -> str:
+    """Hoofdletters, streepjes en spaties weg: XX-99-XX en xx99xx zijn hetzelfde."""
+    return "".join(c for c in k.upper() if c.isalnum() or c == "?")
+
 
 def _normaal(t: str) -> str:
     t = unicodedata.normalize("NFKD", t.lower())

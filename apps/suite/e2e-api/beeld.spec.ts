@@ -366,6 +366,11 @@ with pool().connection() as c:
       await paneel.getByRole('button', { name: 'Zet AI in beeld aan' }).click();
       await expect(paneel.locator('[data-ai="aan"]')).toContainText('testmodel', { timeout: 15_000 });
       await expect(paneel.locator('[data-ai="aan"] [role="alert"]')).toHaveCount(0, { timeout: 30_000 });
+      // Voertuig met (een deel van) een kenteken: de schatting rekent volle breedte; daarna terug naar persoon.
+      await paneel.getByRole('radio', { name: 'Voertuig' }).check();
+      await paneel.getByLabel('Kenteken').fill('vx-12?-b');
+      await expect(paneel.getByLabel('Kenteken')).toHaveValue('VX-12?-B');
+      await paneel.getByRole('radio', { name: 'Persoon' }).check();
       await paneel.getByLabel('Wie of wat zoek je').fill('volwassene, rode jas');
       await paneel.getByLabel('Broek', { exact: true }).selectOption('spijkerbroek');
       await paneel.getByLabel('Indruk').selectOption('vrouw');
@@ -379,8 +384,9 @@ with pool().connection() as c:
       const treffer = opdracht.locator('[data-treffer="open"]');
       await expect(treffer).toHaveCount(1);
       await expect(treffer).toContainText('midden in beeld: rode jas');
-      // Het plaatje is echt uitgelezen uit de opname: een jpg, verkleind.
-      await expect.poll(() => treffer.locator('img').evaluate(i => (i as HTMLImageElement).naturalWidth), { timeout: 10_000 }).toBe(768);
+      // Het plaatje is echt uitgelezen uit de opname: een jpg, hooguit 768 breed (nooit opgeblazen).
+      await expect.poll(() => treffer.locator('img').evaluate(i => (i as HTMLImageElement).naturalWidth), { timeout: 10_000 }).toBeGreaterThan(300);
+      expect(await treffer.locator('img').evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeLessThanOrEqual(768);
       expect(aiVragen.length).toBeGreaterThan(0);
       expect(aiVragen.every(v => v.beelden === v.plaatjes && v.beelden <= 10)).toBe(true);
       await page.screenshot({ path: 'test-results/beeld-ai-treffer.png' });

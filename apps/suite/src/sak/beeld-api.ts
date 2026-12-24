@@ -55,7 +55,7 @@ export type Zoekopdracht = {
   beelden: number; gedaan: number; gemaakt: string; door: string | null; beschrijving: { tijd: string; tekst: string }[] | null; twijfel: string;
   treffers: Treffer[];
 };
-export type ZoekVraag = { soort: 'zoek' | 'beschrijf' | 'gesproken'; vraag: string; reden: 'vermissing' | 'incident'; bronIds: string[]; van: string; tot: string };
+export type ZoekVraag = { soort: 'zoek' | 'beschrijf' | 'gesproken'; vraag: string; kenteken?: string; reden: 'vermissing' | 'incident'; bronIds: string[]; van: string; tot: string };
 export type Schatting = { beelden: number; schatting: number; model: string; max: number; maandOver: number };
 
 export type Gewist = { gewist: number; knipsels: number; overgeslagenMelding: number };

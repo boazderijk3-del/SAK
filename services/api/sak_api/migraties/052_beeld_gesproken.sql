@@ -11,3 +11,7 @@ create table sak.beeld_transcript (
   door       text not null default '',            -- herkenner/model
   gemaakt    timestamptz not null default now()
 );
+
+-- Zoeken op een kenteken (een deel ervan): de beelden op volle breedte (1280), want op 768 is een
+-- kenteken op afstand niet te lezen. Duurder per beeld; de schatting rekent het mee.
+alter table sak.beeld_zoek add column breedte integer not null default 768 check (breedte in (768, 1280));

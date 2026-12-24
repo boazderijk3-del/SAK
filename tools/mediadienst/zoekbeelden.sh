@@ -22,10 +22,12 @@ while true; do
   [ "$binnen" = 1 ] || { mislukt "$id" "opnames ophalen uit de opslag mislukt"; continue; }
   grep '^beeld ' "$werk/klus" > "$werk/beelden"
   fout=0; i=0
-  while read -r _ n sec url; do
+  while read -r _ n sec url breedte; do
     i=$((i + 1))
-    # -ss vóór -i: snel zoeken in het stuk van een minuut; één beeld, verkleind, matige jpg-kwaliteit.
-    if ffmpeg -nostdin -v error -y -ss "$sec" -i "$werk/$n.stuk" -frames:v 1 -vf "scale=768:-2" -q:v 5 "$werk/b.jpg" &&
+    # -ss vóór -i: snel zoeken in het stuk van een minuut; één beeld, verkleind (768, of 1280 bij
+    # zoeken op een kenteken), matige jpg-kwaliteit (bij 1280 iets beter: tekens moeten leesbaar blijven).
+    q=5; [ "${breedte:-768}" -gt 768 ] && q=3
+    if ffmpeg -nostdin -v error -y -ss "$sec" -i "$werk/$n.stuk" -frames:v 1 -vf "scale='min(${breedte:-768},iw)':-2" -q:v "$q" "$werk/b.jpg" &&
        curl -fsS -m 60 -T "$werk/b.jpg" -H "Content-Type: image/jpeg" "$url" >/dev/null; then
       :
     else

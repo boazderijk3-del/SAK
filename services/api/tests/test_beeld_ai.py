@@ -252,3 +252,31 @@ def test_letterlijk_zoeken_zonder_hoofdletters_en_accenten():
     assert treffer_in("messing", ["mes"]) is None                  # korte woorden: alleen heel
     assert treffer_in("Café de Zwaan", ["cafe"]) is not None
     assert treffer_in("ambulance graag", ["ambulance", "mes"])[0] == "mogelijk"
+
+
+def test_zoeken_op_een_kenteken_leest_op_volle_breedte(beheer, s3):
+    """Gericht op één (deel van een) kenteken: beelden op 1280 breed (op 768 is een kenteken niet te
+    lezen), dus een hogere schatting; minstens twee zekere tekens; het staat in de vraag en het logboek."""
+    from sak_api.db import pool
+    br = _bron(beheer, naam="Parkeerplaats AI")
+    _aan(beheer)
+    begin, _ = _opnames(beheer, br, minuten=1)
+    pid, c = beheer["pid"], beheer["c"]
+    c.put(f"/api/sak/beeld/{pid}/ai", json={"aan": True})
+    vraag = {"soort": "zoek", "vraag": "voertuig: soort voertuig: bestelbus; kleur: wit", "reden": "incident", "bronIds": [br["id"]],
+             "van": begin.isoformat(), "tot": (begin + timedelta(minutes=1)).isoformat()}
+    gewoon = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "alleenSchatting": True}).json()["schatting"]
+    scherp = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "kenteken": "vx-12?-b", "alleenSchatting": True}).json()["schatting"]
+    assert scherp > 1.5 * gewoon
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "kenteken": "?-?"}).status_code == 422
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "kenteken": "AB'; drop"}).status_code == 422
+    # Alleen een kenteken mag ook.
+    zid = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "vraag": "", "kenteken": "vx-12?-b"}).json()["id"]
+    klus = TestClient(beheer["app"]).get(f"/api/beeld/beeldklus?dienst={GEHEIM}").text.splitlines()
+    beelden = [x.split() for x in klus if x.startswith("beeld ")]
+    assert beelden and all(b[4] == "1280" for b in beelden)
+    with pool().connection() as con:
+        z = con.execute("select vraag, breedte from sak.beeld_zoek where id = %s", (zid,)).fetchone()
+        log = con.execute("select details->>'vraag' as v from audit.log where actie = 'beeld.ai_zoeken'"
+                          " and details->>'zoek' = %s", (zid,)).fetchone()["v"]
+    assert z["breedte"] == 1280 and z["vraag"] == "kenteken (deel, ? = onbekend): VX12?B" == log
