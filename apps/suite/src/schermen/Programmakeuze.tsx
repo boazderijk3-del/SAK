@@ -2,6 +2,8 @@ import { Navigate, useSearchParams } from 'react-router-dom';
 import { useSessie } from '../sessie/sessie';
 import { OPDRACHTGEVERS, SAK_TEGELS } from '../seed';
 import { SakSchild } from '../onderdelen/SakSchild';
+import { suiteZichtbaar } from '../suite';
+import { SakStart } from './SakStart';
 
 export function Programmakeuze() {
   const { gebruiker } = useSessie();
@@ -16,6 +18,12 @@ export function Programmakeuze() {
   if (gebruiker?.rollen.sak === 'personeel' && !gebruiker.rollen.phylax) return <Navigate to="/sak/mobiel" replace />;
   // Een meekijker van de opdrachtgever heeft maar één plek: meekijken.
   if (gebruiker?.rollen.sak === 'klant' && !gebruiker.rollen.phylax) return <Navigate to="/klant" replace />;
+
+  // Boaz 24-12-2026 (beslissingen.md #39): wie maar één programma kan openen,
+  // krijgt geen programmakeuze maar de startpagina van dat programma. Nu is dat
+  // altijd SAK; de keuze hieronder komt terug zodra suite.ts een tweede
+  // programma beschikbaar zet.
+  if (!suiteZichtbaar(gebruiker)) return <SakStart />;
 
   const magPhylax = !!gebruiker?.rollen.phylax;
   const magSak = !!gebruiker?.rollen.sak;
