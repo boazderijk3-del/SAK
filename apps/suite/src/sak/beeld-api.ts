@@ -77,6 +77,8 @@ export const beeld = {
   zetOpslag: (pid: string, o: Omit<Opslag, 'ingesteld'>) =>
     vraag<Beeld>(`/api/sak/beeld/${pid}/opslag`, { method: 'PUT', body: JSON.stringify(o) }),
   download: (oid: string) => `/api/sak/beeld/opnames/${oid}/download`,
+  // Bekijken in de app: dezelfde opname, inline (beeld.bekeken in het logboek).
+  bekijk: (oid: string) => `/api/sak/beeld/opnames/${oid}/download?bekijken=1`,
   ai: (pid: string) => vraag<AiStand>(`/api/sak/beeld/${pid}/ai`),
   zetAi: (pid: string, aan: boolean) => vraag<AiStand>(`/api/sak/beeld/${pid}/ai`, { method: 'PUT', body: JSON.stringify({ aan }) }),
   zoekopdrachten: (pid: string) => vraag<{ zoekopdrachten: Zoekopdracht[]; ai: AiStand }>(`/api/sak/beeld/${pid}/zoeken`),
@@ -103,6 +105,7 @@ export const beeld = {
     vraag<Knipsel>(`/api/sak/beeld/bronnen/${bid}/knippen`, { method: 'POST', body: JSON.stringify(k) }),
   knipsels: (bid: string) => vraag<{ knipsels: Knipsel[] }>(`/api/sak/beeld/bronnen/${bid}/knipsels`),
   knipselDownload: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download`,
+  knipselBekijk: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download?bekijken=1`,
   qrLijst: (pid: string) => vraag<{ qr: BeeldQr[] }>(`/api/sak/beeld/${pid}/qr`),
   qrMaken: (pid: string, q: { naam: string; uren: number; maxZenders: number }) =>
     vraag<BeeldQr & { link: string; svg: string }>(`/api/sak/beeld/${pid}/qr`, { method: 'POST', body: JSON.stringify(q) }),

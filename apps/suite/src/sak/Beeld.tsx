@@ -526,6 +526,7 @@ function Opnames({ b }: { b: Bron }) {
   const [lijst, setLijst] = useState<Opname[] | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState<string | null>(null);
+  const [kijk, setKijk] = useState<string | null>(null);
   const laad = useCallback(() => beeld.opnames(b.id).then(x => { setLijst(x.opnames); setFout(null); }).catch((e: ApiFout) => setFout(e.message)), [b.id]);
   useEffect(() => { laad(); const t = setInterval(laad, 15000); return () => clearInterval(t); }, [laad]);
   if (fout) return <div role="alert" data-opnames="stuk" style={{ color: ROOD, fontSize: 12 }}>Opnames niet op te halen: {fout}</div>;
@@ -535,15 +536,20 @@ function Opnames({ b }: { b: Bron }) {
     <div data-opnames="leeg" style={{ color: GRIJS, fontSize: 12 }}>Geen opnames van {b.naam}. Beeld wordt per minuut bewaard zodra deze bron zendt en opslaan aan staat.</div>
     {wisAlles}
   </>);
+  const gekozen = lijst.find(o => o.id === kijk && o.stand === 'klaar');
   return (<>
+    {gekozen && <Afspelen key={gekozen.id} src={beeld.bekijk(gekozen.id)} naam={`${b.naam}, ${datum(gekozen.begin)} ${tijd(gekozen.begin)}`} />}
     <div data-opnames={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 260, overflowY: 'auto', fontSize: 12 }}>
       {lijst.map(o => (
-        <div key={o.id} data-opname={o.stand} data-id={o.id} style={{ display: 'grid', gridTemplateColumns: beheerder ? 'auto 1fr auto auto auto' : 'auto 1fr auto auto', gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
+        <div key={o.id} data-opname={o.stand} data-id={o.id} style={{ display: 'grid', gridTemplateColumns: beheerder ? 'auto 1fr auto auto auto auto' : 'auto 1fr auto auto auto', rowGap: 4, gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
           <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{datum(o.begin)} {tijd(o.begin)}</span>
           <span style={{ color: o.stand === 'mislukt' ? ROOD : GRIJS }}>
             {o.stand === 'klaar' ? `${Math.round(o.duurMs / 1000)} s · ${mb(o.bytes)}` : o.stand === 'upload' ? 'wordt opgeslagen…' : 'opslaan mislukt'}
             {' · '}tot {datum(o.bewarenTot)}{o.meldingNummer ? ` · melding ${o.meldingNummer}` : ''}
           </span>
+          {o.stand === 'klaar'
+            ? <button data-bekijk-opname aria-pressed={kijk === o.id} onClick={() => setKijk(k => k === o.id ? null : o.id)} style={knop(kijk !== o.id)}>{kijk === o.id ? 'Sluit' : 'Bekijk'}</button>
+            : <span />}
           {o.stand === 'klaar' ? <a href={beeld.download(o.id)} download style={{ ...knop(), textDecoration: 'none' }}>Download</a> : <span />}
           <button disabled={bezig === o.id || o.stand === 'mislukt'} title="Bewaren met de termijn voor beeld bij een melding"
             onClick={() => { setBezig(o.id); beeld.bewaren(o.id).then(n => setLijst(l => l?.map(x => x.id === n.id ? n : x) ?? l)).catch((e: ApiFout) => setFout(e.message)).finally(() => setBezig(null)); }}
@@ -627,6 +633,7 @@ function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
   const [knipsels, setKnipsels] = useState<Knipsel[] | null>(null);
   const [fout, setFout] = useState<string | null>(null), [lijstFout, setLijstFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState(false);
+  const [kijk, setKijk] = useState<string | null>(null);
   const laad = useCallback(() => beeld.knipsels(b.id).then(x => { setKnipsels(x.knipsels); setLijstFout(null); })
     .catch((e: ApiFout) => setLijstFout(e.message)), [b.id]);
   const loopt = knipsels?.some(k => k.stand === 'wacht' || k.stand === 'bezig');
@@ -654,13 +661,31 @@ function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
       {fout && <div role="alert" style={{ color: ROOD }}>{fout}</div>}
       {lijstFout ? <div role="alert" style={{ color: ROOD }}>Knipsels niet op te halen: {lijstFout}</div>
         : knipsels && knipsels.map(k => (
-          <div key={k.id} data-knipsel={k.stand} data-soort={k.soort} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div key={k.id} data-knipsel={k.stand} data-soort={k.soort} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{k.soort === 'foto' ? 'Foto' : 'Video'} {datum(k.van)} {tijd(k.van)}{k.soort === 'video' ? `–${tijd(k.tot)}` : ''}</span>
             <span style={{ flex: 1, color: k.stand === 'mislukt' ? ROOD : GRIJS }}>
               {k.stand === 'klaar' ? mb(k.bytes) : k.stand === 'mislukt' ? `mislukt: ${k.fout}` : 'wordt gemaakt op de beeldserver…'}{k.door ? ` · ${k.door}` : ''}
             </span>
+            {k.stand === 'klaar' && <button data-bekijk-knipsel onClick={() => setKijk(x => x === k.id ? null : k.id)} style={knop()}>{kijk === k.id ? 'Sluit' : 'Bekijk'}</button>}
             {k.stand === 'klaar' && <a href={beeld.knipselDownload(k.id)} download style={{ ...knop(), textDecoration: 'none' }}>Download</a>}
+            {kijk === k.id && (k.soort === 'foto'
+              ? <img data-knipsel-foto src={beeld.knipselBekijk(k.id)} alt={`Foto van ${b.naam}, ${datum(k.van)} ${tijd(k.van)}`} style={{ flexBasis: '100%', maxWidth: '100%', background: '#000' }} />
+              : <Afspelen src={beeld.knipselBekijk(k.id)} naam={`${b.naam}, ${datum(k.van)} ${tijd(k.van)}–${tijd(k.tot)}`} />)}
           </div>))}
+    </div>
+  );
+}
+
+// Een opname of knipsel bekijken in de app, ook op de telefoon (playsInline: anders opent een
+// iPhone hem op volledig scherm buiten de app). Drie standen: laden, speelt, stuk (regel 2).
+function Afspelen({ src, naam }: { src: string; naam: string }) {
+  const [stuk, setStuk] = useState(false);
+  return (
+    <div style={{ gridColumn: '1 / -1', flexBasis: '100%' }}>
+      {stuk
+        ? <div role="alert" data-afspelen="stuk" style={{ color: ROOD, fontSize: 12 }}>Dit beeld speelt niet af: de opslag gaf het niet (meer), of deze browser kan het niet. Probeer Download.</div>
+        : <video data-afspelen src={src} controls playsInline autoPlay muted preload="metadata" onError={() => setStuk(true)}
+            aria-label={`Opname van ${naam}`} style={{ width: '100%', maxHeight: 360, background: '#000', display: 'block' }} />}
     </div>
   );
 }

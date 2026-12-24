@@ -50,7 +50,7 @@ function startOpslag() {
       req.on('data', d => delen.push(d));
       req.on('end', () => { opslag.set(u.pathname, Buffer.concat(delen)); res.end(); });
     } else if (req.method === 'GET' && opslag.has(u.pathname)) {
-      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Type', u.searchParams.get('response-content-type') ?? 'video/mp4');
       const cd = u.searchParams.get('response-content-disposition');
       if (cd) res.setHeader('Content-Disposition', cd);
       res.end(opslag.get(u.pathname));
@@ -295,6 +295,15 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     const opn = (await (await page.request.get(`/api/sak/beeld/bronnen/${bron.id}/opnames`)).json()).opnames.find((o: { id: string }) => href!.includes(o.id));
     // De mp4 bewaart hele seconden.
     expect(Math.abs(Date.parse(gemaakt) - Date.parse(opn.begin))).toBeLessThan(1000);
+    // Bekijken in de app, zonder te downloaden (Boaz: "we kunnen de beelden niet bekijken in de app").
+    await klaar.getByRole('button', { name: 'Bekijk' }).click();
+    const speler = rij.locator('video[data-afspelen]');
+    await expect(speler).toBeVisible();
+    await expect.poll(() => speler.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+    expect(await speler.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    await expect(rij.locator('[data-afspelen="stuk"]')).toHaveCount(0);
+    await klaar.getByRole('button', { name: 'Sluit' }).click();
+    await expect(speler).toHaveCount(0);
     // De hele opname als één bestand, en een foto; de beeldserver maakt ze (knippen.sh).
     const knip = rij.locator('[data-knippen]');
     await knip.getByRole('button', { name: 'Hele opname' }).click();
@@ -312,6 +321,8 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     await expect(kf).toBeVisible({ timeout: 30_000 });
     const foto = await (await page.request.get((await kf.getByRole('link', { name: 'Download' }).getAttribute('href'))!)).body();
     expect(foto.subarray(0, 2).toString('hex')).toBe('ffd8');       // een echte jpg
+    await kf.getByRole('button', { name: 'Bekijk' }).click();
+    await expect.poll(() => kf.locator('img[data-knipsel-foto]').evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 10_000 }).toBeGreaterThan(0);
     writeFileSync('test-results/beeld-foto.jpg', foto);
     await expect(knip.locator('[data-knipsel="mislukt"]')).toHaveCount(0);
 

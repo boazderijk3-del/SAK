@@ -635,8 +635,22 @@ def opnames(bid: uuid.UUID, g: dict = Depends(meldkamer)):
     return {"opnames": [_opname(r) for r in rijen], "opslag": objectopslag.instelling() is not None}
 
 
+def _bekijk_extra(bestand: str, soort: str, bekijken: bool) -> dict:
+    """Downloaden (bijlage) of bekijken in de app (inline). Bij bekijken een vaste soort, want de
+    opslag kent het bestand soms als application/octet-stream en dan speelt Safari het niet af."""
+    if not bekijken:
+        return {"response-content-disposition": f'attachment; filename="{bestand}"'}
+    return {"response-content-disposition": f'inline; filename="{bestand}"', "response-content-type": soort}
+
+
+# Bekijken in de app (Boaz 24-12-2026: "we kunnen de beelden niet bekijken in de app"): dezelfde
+# link als downloaden, maar inline en langer geldig, want een speler vraagt het bestand in stukjes
+# op (Range) zolang je kijkt en spoelt. In het logboek als beeld.bekeken, los van gedownload.
+BEKIJK_S = 1800
+
+
 @router.get("/api/sak/beeld/opnames/{oid}/download")
-def download(oid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+def download(oid: uuid.UUID, request: Request, bekijken: bool = False, g: dict = Depends(meldkamer)):
     s3 = objectopslag.instelling()
     with pool().connection() as con:
         r = con.execute("select o.*, b.naam from sak.beeld_opname o join sak.beeld_bron b on b.id = o.bron_id"
@@ -645,12 +659,13 @@ def download(oid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
             raise HTTPException(404, {"fout": "Deze opname is er niet (meer)."})
         if s3 is None:
             raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
-        _audit(con, g["id"], "beeld.gedownload", _ip(request), project=str(r["project_id"]), opname=str(oid))
+        _audit(con, g["id"], "beeld.bekeken" if bekijken else "beeld.gedownload", _ip(request),
+               project=str(r["project_id"]), opname=str(oid))
     naam = _re.sub(r"[^A-Za-z0-9-]+", "-", r["naam"]).strip("-") or "beeld"
     # Nederlandse tijd in de naam (zo leest de meldkamer hem); de mp4 draagt zelf de tijd in UTC.
     bestand = f"{naam}_{r['begin_op'].astimezone(_NL):%Y-%m-%d_%H-%M-%S}.mp4"
-    return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], 300,
-                                              extra={"response-content-disposition": f'attachment; filename="{bestand}"'}),
+    return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], BEKIJK_S if bekijken else 300,
+                                              extra=_bekijk_extra(bestand, "video/mp4", bekijken)),
                             status_code=302)
 
 
@@ -1150,7 +1165,7 @@ def knipsels(bid: uuid.UUID, g: dict = Depends(meldkamer)):
 
 
 @router.get("/api/sak/beeld/knipsels/{eid}/download")
-def knipsel_download(eid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+def knipsel_download(eid: uuid.UUID, request: Request, bekijken: bool = False, g: dict = Depends(meldkamer)):
     s3 = objectopslag.instelling()
     with pool().connection() as con:
         r = con.execute("select e.*, b.naam from sak.beeld_export e join sak.beeld_bron b on b.id = e.bron_id where e.id = %s",
@@ -1159,13 +1174,15 @@ def knipsel_download(eid: uuid.UUID, request: Request, g: dict = Depends(meldkam
             raise HTTPException(404, {"fout": "Dit knipsel is er niet (meer)."})
         if s3 is None:
             raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
-        _audit(con, g["id"], "beeld.knip_gedownload", _ip(request), project=str(r["project_id"]), export=str(eid))
+        _audit(con, g["id"], "beeld.knip_bekeken" if bekijken else "beeld.knip_gedownload", _ip(request),
+               project=str(r["project_id"]), export=str(eid))
     naam = _re.sub(r"[^A-Za-z0-9-]+", "-", r["naam"]).strip("-") or "beeld"
     van = r["van"].astimezone(_NL)
     bestand = (f"{naam}_{van:%Y-%m-%d_%H-%M-%S}_tot_{r['tot'].astimezone(_NL):%H-%M-%S}.mp4" if r["soort"] == "video"
                else f"{naam}_foto_{van:%Y-%m-%d_%H-%M-%S}.jpg")
-    return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], 300,
-                                              extra={"response-content-disposition": f'attachment; filename="{bestand}"'}),
+    soort = "video/mp4" if r["soort"] == "video" else "image/jpeg"
+    return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], BEKIJK_S if bekijken else 300,
+                                              extra=_bekijk_extra(bestand, soort, bekijken)),
                             status_code=302)
 
 

@@ -93,6 +93,17 @@ def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
         n = con.execute("select count(*) as n from audit.log where actie = 'beeld.gedownload'"
                         " and details->>'opname' = %s", (oid,)).fetchone()["n"]
     assert n == 1
+    # Bekijken in de app (ook op de telefoon): inline, met vaste soort (Safari speelt geen
+    # octet-stream), langer geldig voor de stukjes die een speler opvraagt, en eigen regel in het logboek.
+    k = beheer["c"].get(f"/api/sak/beeld/opnames/{oid}/download?bekijken=1", follow_redirects=False)
+    assert k.status_code == 302
+    q = parse_qs(urlsplit(k.headers["location"]).query)
+    assert q["response-content-disposition"] == ['inline; filename="Telefoon-Jan_2026-12-24_03-10-00.mp4"']
+    assert q["response-content-type"] == ["video/mp4"] and q["X-Amz-Expires"] == ["1800"]
+    with pool().connection() as con:
+        acties = [x["actie"] for x in con.execute("select actie from audit.log where details->>'opname' = %s"
+                                                   " and actie like 'beeld.%%' order by tijd", (oid,)).fetchall()]
+    assert acties[-2:] == ["beeld.gedownload", "beeld.bekeken"]
 
 
 def test_een_upload_die_blijft_hangen_heet_mislukt(beheer, s3):
@@ -267,6 +278,9 @@ def test_knippen_over_minuten_heen_en_een_foto(beheer, s3):
     assert d.status_code == 302
     assert parse_qs(urlsplit(d.headers["location"]).query)["response-content-disposition"] == [
         'attachment; filename="Telefoon-Knip_2026-12-24_03-10-30_tot_03-12-00.mp4"']
+    q = parse_qs(urlsplit(c.get(f"/api/sak/beeld/knipsels/{knip['id']}/download?bekijken=1",
+                                follow_redirects=False).headers["location"]).query)
+    assert q["response-content-type"] == ["video/mp4"] and q["response-content-disposition"][0].startswith("inline;")
     # Foto: één stuk, het moment erin.
     f = mk(soort="foto", van="2026-12-24T02:11:45Z").json()
     klus = TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text.splitlines()
@@ -278,7 +292,7 @@ def test_knippen_over_minuten_heen_en_een_foto(beheer, s3):
     with pool().connection() as con:
         acties = [x["actie"] for x in con.execute("select actie from audit.log where details->>'export' = %s order by tijd",
                                                    (knip["id"],)).fetchall()]
-    assert acties == ["beeld.knip_gevraagd", "beeld.knip_gedownload"]
+    assert acties == ["beeld.knip_gevraagd", "beeld.knip_gedownload", "beeld.knip_bekeken"]
     with pool().connection() as con:      # niets laten klaarstaan voor de beeldserver van de e2e
         con.execute("update sak.beeld_export set stand = 'mislukt' where stand in ('wacht', 'bezig')")
     # Opruimen: over de termijn gaat een knipsel ook uit de opslag.
