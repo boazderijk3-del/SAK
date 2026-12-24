@@ -90,6 +90,14 @@ export function Portoverkeer() {
         </div>
       )}
 
+      {stand?.opslag.vol && (
+        <div role="alert" data-opslag-vol style={{ padding: '8px 14px', background: 'rgba(232,185,92,.12)', borderBottom: `1px solid ${GOUD}`, fontSize: 13 }}>
+          {ms('database', 16, { verticalAlign: -3, marginRight: 6 })}
+          De opslag voor portoverkeer is vol ({mb(stand.opslag.bytes)} van {mb(stand.opslag.max)}). Nieuwe uitzendingen worden nog uitgeschreven, maar hun audio bewaart SAK niet meer.
+          Zo blijft er ruimte voor de rest van de meldkamer.
+        </div>
+      )}
+
       <main style={{ padding: 16, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(280px,1fr)', gap: 16, alignItems: 'start' }}>
         <section aria-label="Live log" style={paneel}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -123,6 +131,7 @@ export function Portoverkeer() {
                 {stand.aan ? 'Aan: uitzendingen worden bewaard en uitgeschreven' : 'Uit: een kastje mag sturen, SAK bewaart niets'}
               </label>
             )}
+            {stand && <div data-opslag style={{ fontSize: 12, color: stand.opslag.vol ? GOUD : GRIJS }}>Audio in opslag: {mb(stand.opslag.bytes)} van {mb(stand.opslag.max)} (alle evenementen samen)</div>}
             <div style={{ fontSize: 12, color: GRIJS }}>Vertel bij het inchecken dat het kanaal wordt opgenomen. Alleen de meldkamer hoort en leest het terug; elke keer afspelen staat in het logboek.</div>
           </section>
 
@@ -150,6 +159,10 @@ export function Portoverkeer() {
       </main>
     </div>
   );
+}
+
+function mb(n: number) {
+  return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0).replace('.', ',')} MB`;
 }
 
 function Herkenner({ h }: { h: Stand['herkenner'] }) {
@@ -215,6 +228,7 @@ function Regel({ u, spelen, setSpelen, lezen, setLezen, opslaan, opnieuw, bezig 
           ) : <span style={{ color: GRIJS }}>Geen woorden verstaan.</span>}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 12, color: GRIJS }}>
           {u.roepnamen.map(r => <span key={r.roepnaam} data-roepnaam={r.roepnaam} style={{ border: '1px solid #2c343c', padding: '0 6px', color: '#c3cad1', font: "600 12px 'JetBrains Mono',monospace" }}>{r.roepnaam}</span>)}
+          {!u.audio && u.tekstStand === 'klaar' && <span data-geen-audio>Audio niet bewaard ·</span>}
           <span>{nagelezen ? `Nagelezen door ${u.nagelezenDoor ?? 'onbekend'}` : u.tekstStand === 'klaar' ? 'Voorstel, nog niet nagelezen' : ''}</span>
           <span style={{ flex: 1 }} />
           {u.kastje && <span>{u.kastje}</span>}

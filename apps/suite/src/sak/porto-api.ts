@@ -14,6 +14,8 @@ export type Kastje = {
 export type Portoverkeer = {
   project: { id: string; naam: string }; aan: boolean; gewijzigd: string | null;
   herkenner: { stand: 'aan' | 'uit' | 'fout'; door?: string; uitleg?: string };
+  // Audio in de hele database (niet alleen dit evenement), en de grens waarboven SAK hem niet meer bewaart.
+  opslag: { bytes: number; max: number; vol: boolean };
   kastjes: Kastje[]; uitzendingen: Uitzending[]; nu: string;
 };
 

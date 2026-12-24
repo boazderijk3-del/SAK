@@ -72,6 +72,8 @@ test('portoverkeer · herkenner kiezen, kastje aansluiten, live uitgeschreven, a
   if (!(await opnemen.isChecked())) await opnemen.check();
   await expect(opnemen).toBeChecked();
   await expect(page.getByText('Aan: uitzendingen worden bewaard en uitgeschreven')).toBeVisible();
+  // Wat er aan audio in de database staat, met de grens: een gemeten getal, geen schatting.
+  await expect(page.locator('[data-opslag]')).toHaveText(/^Audio in opslag: [\d,]+ MB van 250 MB/);
 
   const naam = 'Kanaal ' + randomUUID().slice(0, 4);
   await page.getByLabel('Naam nieuw kastje').fill(naam);

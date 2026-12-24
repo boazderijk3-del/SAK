@@ -27,6 +27,7 @@ uitzending aan een melding of het rapport hangen.
 import asyncio
 import hashlib
 import json
+import os
 import re
 import secrets
 import uuid
@@ -46,8 +47,16 @@ MAX_AUDIO = 3 * 1024 * 1024          # ~90 s WAV 16 kHz mono; een uitzending is 
 MAX_DUUR_MS = 120_000
 MAX_POGINGEN = 3
 LOG = 150                            # zoveel uitzendingen in de live log
-MIME = {"audio/wav", "audio/x-wav", "audio/wave", "audio/ogg", "audio/webm", "audio/mpeg", "audio/mp4"}
+MIME = {"audio/wav", "audio/x-wav", "audio/wave", "audio/ogg", "audio/webm", "audio/mpeg", "audio/mp4", "audio/flac"}
 STIL = timedelta(minutes=2)          # geen hartslag langer dan dit: het kastje is weg
+# Vangnet voor de database (audio staat in Postgres, naast alles wat live draait).
+# Boven deze grens gaat het uitschrijven door, maar bewaart SAK de audio van een
+# NIEUWE uitzending niet meer zodra de tekst er is. Een volle schijf zou de
+# meldkamer zelf stilleggen; dit is geen bewaartermijn (die staat OPEN, #13).
+# Een kastje met ffmpeg stuurt mp3 (~14 MB per uur spreektijd), zonder ffmpeg WAV (~115 MB).
+OPSLAG_MAX = int(float(os.environ.get("PORTO_AUDIO_MAX_MB", "250")) * 1024 * 1024)
+_opslag: dict = {"op": 0.0, "bytes": 0}
+OPSLAG_VOL = "Niet bewaard: de opslag voor portoverkeer is vol (zie Portoverkeer)."
 
 
 def _hash(sleutel: str) -> str:
@@ -141,10 +150,15 @@ async def uitzending(request: Request, authorization: str | None = Header(defaul
             # Uit = niets bewaren. Wel 202, zodat het kastje hem niet blijft aanbieden.
             con.commit()
             return Response(status_code=202, content=json.dumps({"bewaard": False}), media_type="application/json")
+        # Ver boven de grens (bv. omdat er niets uitschrijft): dan zelfs niet meer
+        # tijdelijk. De regel blijft, zodat in de log staat DAT er gesproken is.
+        hard = opslag(con) >= OPSLAG_MAX * 1.2
         r = con.execute(
-            "insert into sak.porto_uitzending (id, project_id, kastje_id, kanaal, begin_op, duur_ms, mime, audio)"
-            " values (%s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
-            (uid, k["project_id"], k["id"], (x_kanaal or "")[:40], begin, duur, mime, data)).fetchone()
+            "insert into sak.porto_uitzending (id, project_id, kastje_id, kanaal, begin_op, duur_ms, mime, audio,"
+            " tekst_stand, tekst_fout)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
+            (uid, k["project_id"], k["id"], (x_kanaal or "")[:40], begin, duur, mime, None if hard else data,
+             "mislukt" if hard else "wacht", OPSLAG_VOL if hard else None)).fetchone()
         if r is None:
             dubbel = con.execute("select kastje_id from sak.porto_uitzending where id = %s", (uid,)).fetchone()
             if dubbel["kastje_id"] != k["id"]:
@@ -186,6 +200,21 @@ _VAN = (" from sak.porto_uitzending u join sak.porto_kastje k on k.id = u.kastje
         " left join auth.gebruiker n on n.id = u.nagelezen_door")
 
 
+def opslag(con, vers: bool = False) -> int:
+    """Bytes audio in de hele database, hooguit een halve minuut oud."""
+    nu = datetime.now(timezone.utc).timestamp()
+    if vers or nu - _opslag["op"] > 30:
+        _opslag["bytes"] = con.execute("select coalesce(sum(octet_length(audio)), 0)::bigint as n"
+                                       " from sak.porto_uitzending where audio is not null").fetchone()["n"]
+        _opslag["op"] = nu
+    return _opslag["bytes"]
+
+
+def _opslag_stand(con) -> dict:
+    n = opslag(con)
+    return {"bytes": n, "max": OPSLAG_MAX, "vol": n >= OPSLAG_MAX}
+
+
 def _herkenner() -> dict:
     try:
         c = spraak.instelling()
@@ -209,11 +238,13 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(meldkamer)):
             " from sak.porto_kastje k where k.project_id = %s order by k.actief desc, k.aangemaakt", (pid,)).fetchall()
         log = con.execute(f"select {_KOLOMMEN}{_VAN} where u.project_id = %s order by u.begin_op desc limit %s",
                           (pid, LOG)).fetchall()
+        opslag_ = _opslag_stand(con)
     nu = datetime.now(timezone.utc)
     return {
         "project": {"id": str(p["id"]), "naam": p["naam"]},
         "aan": p["aan"], "gewijzigd": p["gewijzigd"].isoformat() if p["gewijzigd"] else None,
         "herkenner": _herkenner(),
+        "opslag": opslag_,
         "kastjes": [{"id": str(k["id"]), "naam": k["naam"], "actief": k["actief"],
                      "aangemaakt": k["aangemaakt"].isoformat(),
                      "laatstGezien": k["laatst_gezien"].isoformat() if k["laatst_gezien"] else None,
@@ -350,9 +381,11 @@ def ronde(schrijver=None) -> int:
                             " where id = %s", (p, str(e)[:300], "mislukt" if p >= MAX_POGINGEN else "wacht", r["id"]))
             continue
         with pool().connection() as con:
+            vol = opslag(con) >= OPSLAG_MAX
             con.execute("update sak.porto_uitzending set tekst = %s, tekst_door = %s, tekst_stand = 'klaar',"
-                        " tekst_fout = null, roepnamen = %s where id = %s and tekst_stand = 'wacht'",
-                        (tekst, door, json.dumps(herken(tekst, roep)), r["id"]))
+                        " tekst_fout = null, roepnamen = %s, audio = case when %s then null else audio end"
+                        " where id = %s and tekst_stand = 'wacht'",
+                        (tekst, door, json.dumps(herken(tekst, roep)), vol, r["id"]))
     return len(rijen)
 
 

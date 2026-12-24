@@ -28,6 +28,31 @@ Meldkamer > Portoverkeer > *Kastje toevoegen*. Je krijgt één keer een sleutel
 (`porto_…`). Zet daar ook *Opnemen voor dit evenement* aan; zolang dat uit
 staat, bewaart SAK niets.
 
+## 2b. Eerst de keten proberen, zonder porto
+
+Neem met je telefoon een zin op ("Unit 3 voor meldkamer, ruzie bij de
+garderobe") en stuur die als proef:
+
+```bash
+python3 kastje.py --server https://securityassistancekit.nl --sleutel porto_... --kanaal 1 --proef zin.m4a
+```
+
+Hij zegt wat SAK ervan vond: *Aangekomen* (de tekst staat binnen een paar
+seconden in Portoverkeer, en de AI kan er een melding van voorstellen), of
+waarom niet (opnemen staat uit, sleutel onbekend). Een m4a of mp3 vraagt
+ffmpeg; een WAV van 16 kHz mono kan ook zonder.
+
+## mp3 of WAV
+
+Staat **ffmpeg** op de machine (`brew install ffmpeg`, `sudo apt install
+ffmpeg`), dan stuurt het kastje elke uitzending als mp3 van 32 kbit/s: ~14 MB
+per uur spreektijd. Zonder ffmpeg wordt het WAV: ~115 MB per uur. Installeer
+hem dus: de audio staat in de database van SAK, naast de rest van de
+meldkamer. SAK heeft een vangnet (standaard 250 MB audio, `PORTO_AUDIO_MAX_MB`):
+daarboven wordt nog uitgeschreven, maar bewaart SAK de audio van nieuwe
+uitzendingen niet meer. Portoverkeer toont hoeveel er staat.
+`--formaat wav` of `--formaat mp3` dwingt een keuze af.
+
 ## 3. Geluid meten en de drempel kiezen
 
 Laat iemand over de porto praten en kijk naar de balkjes:

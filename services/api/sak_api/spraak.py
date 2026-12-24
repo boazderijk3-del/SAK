@@ -60,6 +60,17 @@ def _formulier(velden: dict[str, str], bestand: bytes, mime: str, naam: str) -> 
     return b"".join(delen), f"multipart/form-data; boundary={grens}"
 
 
+# De herkenner leest de soort af aan de bestandsnaam, niet aan Content-Type:
+# een mp3 die "uitzending.bin" heet, wordt geweigerd.
+_EXTENSIE = {"audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/ogg": "ogg",
+             "audio/webm": "webm", "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "m4a",
+             "audio/x-m4a": "m4a", "audio/flac": "flac", "audio/x-flac": "flac"}
+
+
+def extensie(mime: str) -> str:
+    return _EXTENSIE.get((mime or "").split(";")[0].strip().lower(), "wav")
+
+
 def schrijf_uit(audio: bytes, mime: str, woorden: list[str], c: dict | None = None) -> tuple[str, str]:
     """Geeft (tekst, door). Gooit NietIngesteld of RuntimeError bij een storing."""
     c = c or instelling()
@@ -69,7 +80,7 @@ def schrijf_uit(audio: bytes, mime: str, woorden: list[str], c: dict | None = No
     if woorden:
         # Een woordenlijst als prompt: de herkenner kiest bij twijfel deze spelling.
         velden["prompt"] = "Portofoonverkeer van de beveiliging. Roepnamen en posten: " + ", ".join(woorden[:80]) + "."
-    naam = "uitzending." + ("wav" if "wav" in mime else "ogg" if "ogg" in mime else "webm" if "webm" in mime else "bin")
+    naam = "uitzending." + extensie(mime)
     lijf, soort = _formulier(velden, audio, mime, naam)
     kop = {"Content-Type": soort, "Accept": "application/json"}
     if c["sleutel"]:
