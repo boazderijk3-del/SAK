@@ -6,7 +6,7 @@ export type Bron = {
   id: string; naam: string; soort: Soort; positie: string; pad: string;
   dragerId: string | null; drager: string | null; roepnaam: string | null; actief: boolean;
   live: boolean; liveSinds: string | null; gestopt: string | null;
-  gezien: boolean; gezienDoor: string | null; gezienOp: string | null;
+  gezien: boolean; gezienDoor: string | null; gezienOp: string | null; geluid: boolean;
 };
 export type Mediadienst =
   | { stand: 'niet ingesteld'; uitleg: string }
@@ -44,9 +44,9 @@ export const SOORTICOON: Record<Soort, string> = { vast: 'videocam', bodycam: 'v
 export const beeld = {
   overzicht: (pid: string) => vraag<Beeld>(`/api/sak/beeld/${pid}`),
   aan: (pid: string, aan: boolean) => vraag<Beeld>(`/api/sak/beeld/${pid}/aan`, { method: 'PUT', body: JSON.stringify({ aan }) }),
-  nieuw: (pid: string, b: { naam: string; soort: Soort; positie: string; dragerId: string | null }) =>
+  nieuw: (pid: string, b: { naam: string; soort: Soort; positie: string; dragerId: string | null; geluid: boolean }) =>
     vraag<NieuweBron>(`/api/sak/beeld/${pid}/bronnen`, { method: 'POST', body: JSON.stringify(b) }),
-  wijzig: (bid: string, b: { naam: string; positie: string; dragerId: string | null }) =>
+  wijzig: (bid: string, b: { naam: string; positie: string; dragerId: string | null; geluid: boolean }) =>
     vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}`, { method: 'PUT', body: JSON.stringify(b) }),
   intrekken: (bid: string) => vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}/intrekken`, { method: 'POST' }),
   opnames: (bid: string) => vraag<{ opnames: Opname[]; opslag: boolean }>(`/api/sak/beeld/bronnen/${bid}/opnames`),
@@ -55,5 +55,6 @@ export const beeld = {
   zetOpslag: (pid: string, o: Omit<Opslag, 'ingesteld'>) =>
     vraag<Beeld>(`/api/sak/beeld/${pid}/opslag`, { method: 'PUT', body: JSON.stringify(o) }),
   download: (oid: string) => `/api/sak/beeld/opnames/${oid}/download`,
-  kijken: (bid: string) => vraag<{ whep: string; sleutel: string; geldigTot: string }>(`/api/sak/beeld/bronnen/${bid}/kijken`, { method: 'POST' }),
+  kijken: (bid: string) => vraag<{ whep: string; sleutel: string; geldigTot: string; geluid: boolean }>(`/api/sak/beeld/bronnen/${bid}/kijken`, { method: 'POST' }),
+  luisteren: (bid: string) => vraag<{ ok: boolean }>(`/api/sak/beeld/bronnen/${bid}/luisteren`, { method: 'POST' }),
 };

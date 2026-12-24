@@ -62,7 +62,9 @@ mediadienst ── stuk van 1 minuut (mp4) ──▶ objectopslag (S3, EU)
 - De termijn staat per evenement op de pagina Beeld: gewoon beeld en beeld bij een melding
   (allebei standaard 90 dagen, Boaz 24-12; knop "Langer bewaren" per stuk). Elke 10 minuten verwijdert SAK wat over de termijn is,
   ook uit de objectopslag. Downloaden en langer bewaren staan in het logboek.
-- Geen geluid in de opslag: stuurt een camera zelf geluid mee, dan haalt `opslaan.sh` het eruit (ffmpeg, zonder hercodering).
+- Geluid alleen van een bron met "geluid toestaan" (telefoon standaard aan, de rest uit). Bij een bron zonder geluid haalt
+  `opslaan.sh` het eruit (ffmpeg, zonder hercodering); zonder ffmpeg wordt zo'n stuk niet bewaard.
+- De telefoon zendt H.264: MediaMTX neemt in fMP4 geen VP8 op, en dan stond er alleen geluid in de opname.
 - Later AI-vragen over het beeld: de stukken staan als gewone mp4 met bron en tijd, dus dat kan erbovenop.
   Dat is wel een nieuw doel: eerst de DPIA bijwerken.
 
@@ -107,6 +109,5 @@ het voorstel.
 
 ## Wat bewust niet in fase 1 zit
 
-- Geluid: de telefoon-zender stuurt het niet, de meldkamer speelt het niet af.
 - Een stuk aan een bepaalde melding koppelen vanuit het scherm (de API kan het al: `meldingId` bij "Langer bewaren").
 - Een adapter per bodycammerk en het camerakastje: wachten op merk en type.

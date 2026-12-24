@@ -168,3 +168,31 @@ def test_personeel_ziet_geen_opnames(beheer, s3):
     anoniem = TestClient(beheer["app"])
     assert anoniem.get(f"/api/sak/beeld/bronnen/{br['id']}/opnames").status_code == 401
     assert anoniem.get(f"/api/sak/beeld/opnames/{oid}/download", follow_redirects=False).status_code == 401
+
+
+def test_geluid_alleen_bij_een_bron_die_het_mag_en_meeluisteren_staat_in_het_logboek(beheer, s3):
+    _aan(beheer)
+    tel = _bron(beheer, soort="telefoon", naam="Telefoon Sanne")
+    cam = _bron(beheer, soort="bodycam", naam="Bodycam zonder geluid")
+    o = {b["id"]: b for b in beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()["bronnen"]}
+    assert o[tel["id"]]["geluid"] is True and o[cam["id"]]["geluid"] is False     # telefoon: de zender kiest zelf
+    assert _stuk(beheer["app"], tel["pad"]).text.splitlines()[3] == "met-geluid"
+    assert _stuk(beheer["app"], cam["pad"]).text.splitlines()[3] == "zonder-geluid"
+    assert beheer["c"].post(f"/api/sak/beeld/bronnen/{tel['id']}/kijken").json()["geluid"] is True
+    # Meeluisteren bij een bron zonder geluid: nee. Bij een bron met geluid: in het logboek.
+    assert beheer["c"].post(f"/api/sak/beeld/bronnen/{cam['id']}/luisteren").status_code == 409
+    assert beheer["c"].post(f"/api/sak/beeld/bronnen/{tel['id']}/luisteren").status_code == 200
+    from sak_api.db import pool
+    with pool().connection() as con:
+        n = con.execute("select count(*) as n from audit.log where actie = 'beeld.meegeluisterd'"
+                        " and details->>'bron' = %s", (tel["id"],)).fetchone()["n"]
+    assert n == 1
+    # Uitzetten: daarna gaat het geluid uit de opslag; leeg laten bij wijzigen houdt de stand.
+    r = beheer["c"].put(f"/api/sak/beeld/bronnen/{tel['id']}", json={"naam": "Telefoon Sanne", "geluid": False})
+    assert r.status_code == 200
+    assert _stuk(beheer["app"], tel["pad"]).text.splitlines()[3] == "zonder-geluid"
+    beheer["c"].put(f"/api/sak/beeld/bronnen/{tel['id']}", json={"naam": "Telefoon S."})
+    assert _stuk(beheer["app"], tel["pad"]).text.splitlines()[3] == "zonder-geluid"
+    # Een bodycam mag geluid als de meldkamer dat bewust aanzet.
+    br = _bron(beheer, soort="bodycam", naam="Bodycam met geluid", geluid=True)
+    assert _stuk(beheer["app"], br["pad"]).text.splitlines()[3] == "met-geluid"

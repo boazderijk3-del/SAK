@@ -212,6 +212,7 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("PUT", "/api/sak/beeld/bronnen/{bid}"): "beeldbron:bid",
     ("POST", "/api/sak/beeld/bronnen/{bid}/intrekken"): "beeldbron:bid",
     ("POST", "/api/sak/beeld/bronnen/{bid}/kijken"): "beeldbron:bid",
+    ("POST", "/api/sak/beeld/bronnen/{bid}/luisteren"): "beeldbron:bid",
     ("GET", "/api/sak/beeld/bronnen/{bid}/opnames"): "beeldbron:bid",
     ("GET", "/api/sak/beeld/opnames/{oid}/download"): "beeldopname:oid",
     ("POST", "/api/sak/beeld/opnames/{oid}/bewaren"): "beeldopname:oid",

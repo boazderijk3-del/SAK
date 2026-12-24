@@ -126,7 +126,7 @@ export function Beeld() {
               </>
             )}
           <div style={{ fontSize: 12, color: GRIJS }}>
-            Geen geluid. {opslagZin(stand?.opslag)} Elke keer kijken en downloaden staat in het logboek. Alleen beheerder en centralist zien dit.
+            Geluid alleen van bronnen met "geluid toegestaan", als de zender zelf de microfoon deelt; meeluisteren is een eigen klik. {opslagZin(stand?.opslag)} Elke keer kijken en downloaden staat in het logboek. Alleen beheerder en centralist zien dit.
           </div>
         </section>
 
@@ -205,6 +205,10 @@ function Speler({ b }: { b: Bron }) {
   const video = useRef<HTMLVideoElement>(null);
   const [stuk, setStuk] = useState<{ sinds: string; waarom: string } | null>(null);
   const [poging, setPoging] = useState(0);
+  // Geluid: standaard stil. Aanzetten is een eigen klik, en staat in het logboek.
+  const [hoorbaar, setHoorbaar] = useState(false);
+  const [metGeluid, setMetGeluid] = useState<boolean | null>(null);   // null: nog niet bekend
+  const [geluidFout, setGeluidFout] = useState<string | null>(null);
   useEffect(() => {
     let pc: RTCPeerConnection | null = null, weg = false, laatst = Date.now(), vorige = -1;
     const kapot = (waarom: string) => { if (!weg) setStuk(s => s ?? { sinds: new Date(laatst).toISOString(), waarom }); };
@@ -212,20 +216,39 @@ function Speler({ b }: { b: Bron }) {
       try {
         const k = await beeld.kijken(b.id);
         if (weg || !video.current) return;
-        pc = await kijk(k.whep, k.sleutel, video.current);
+        pc = await kijk(k.whep, k.sleutel, video.current, k.geluid);
         pc.onconnectionstatechange = () => { if (pc && ['failed', 'disconnected', 'closed'].includes(pc.connectionState)) kapot('de verbinding met de mediadienst viel weg'); };
       } catch (e) { kapot((e as Error).message); }
     })();
     const t = setInterval(() => {
       const v = video.current;
-      if (v && v.currentTime !== vorige) { vorige = v.currentTime; laatst = Date.now(); if (v.currentTime > 0) setStuk(null); }
+      if (v && v.currentTime !== vorige) {
+        vorige = v.currentTime; laatst = Date.now();
+        if (v.currentTime > 0) { setStuk(null); setMetGeluid(((v.srcObject as MediaStream | null)?.getAudioTracks().length ?? 0) > 0); }
+      }
       else if (Date.now() - laatst > STIL_MS) kapot('er komt geen nieuw beeld binnen');
     }, 1000);
     return () => { weg = true; clearInterval(t); pc?.close(); };
   }, [b.id, poging]);
+  useEffect(() => { if (video.current) video.current.muted = !hoorbaar; }, [hoorbaar]);
+  async function zetGeluid(aan: boolean) {
+    setGeluidFout(null);
+    if (!aan) { setHoorbaar(false); return; }
+    try { await beeld.luisteren(b.id); setHoorbaar(true); } catch (e) { setGeluidFout((e as ApiFout).message); }
+  }
   return (
     <>
       <video ref={video} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain' }} aria-label={`Beeld van ${b.naam}`} />
+      {b.geluid && metGeluid !== null && !stuk && (
+        <div data-geluid={metGeluid ? (hoorbaar ? 'aan' : 'stil') : 'geen'} style={{ position: 'absolute', left: 6, bottom: 6, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+          {metGeluid
+            ? <button aria-pressed={hoorbaar} onClick={() => zetGeluid(!hoorbaar)} style={{ ...knop(hoorbaar, GROEN), background: hoorbaar ? GROEN : 'rgba(10,12,14,.8)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                {ms(hoorbaar ? 'volume_up' : 'volume_off', 15)}{hoorbaar ? 'Geluid uit' : 'Luister mee'}
+              </button>
+            : <span style={{ background: 'rgba(10,12,14,.8)', color: GRIJS, padding: '3px 6px' }}>{ms('mic_off', 13, { verticalAlign: -2, marginRight: 4 })}De zender deelt geen microfoon</span>}
+          {geluidFout && <span role="alert" style={{ color: ROOD, background: 'rgba(10,12,14,.8)', padding: '3px 6px' }}>{geluidFout}</span>}
+        </div>
+      )}
       {stuk && (
         <div data-tegel-stand="stuk" role="alert" style={{ position: 'absolute', inset: 0, background: 'rgba(10,12,14,.85)', border: `2px solid ${ROOD}`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 10, textAlign: 'center', fontSize: 13 }}>
           <b style={{ color: ROOD }}>Beeld kwijt sinds {tijd(stuk.sinds)}</b>
@@ -238,13 +261,14 @@ function Speler({ b }: { b: Bron }) {
 }
 
 function NieuweBronForm({ personeel, bezig, maak }: {
-  personeel: Personeelslid[]; bezig: boolean; maak: (x: { naam: string; soort: Soort; positie: string; dragerId: string | null }) => void;
+  personeel: Personeelslid[]; bezig: boolean; maak: (x: { naam: string; soort: Soort; positie: string; dragerId: string | null; geluid: boolean }) => void;
 }) {
   const [naam, setNaam] = useState(''), [soort, setSoort] = useState<Soort>('bodycam'), [positie, setPositie] = useState(''), [drager, setDrager] = useState('');
+  const [geluid, setGeluid] = useState(false);
   return (
     <div style={{ borderTop: '1px solid #232a31', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', gap: 6 }}>
-        <select aria-label="Soort bron" value={soort} onChange={e => setSoort(e.target.value as Soort)} style={{ ...invoer, width: 'auto' }}>
+        <select aria-label="Soort bron" value={soort} onChange={e => { setSoort(e.target.value as Soort); setGeluid(e.target.value === 'telefoon'); }} style={{ ...invoer, width: 'auto' }}>
           {(Object.keys(SOORTNAAM) as Soort[]).map(s => <option key={s} value={s}>{SOORTNAAM[s]}</option>)}
         </select>
         <input aria-label="Naam nieuwe bron" value={naam} onChange={e => setNaam(e.target.value)} placeholder={soort === 'bodycam' ? 'Bijv. Bodycam B-07' : 'Bijv. Ingang Breestraat'} style={invoer} />
@@ -256,8 +280,9 @@ function NieuweBronForm({ personeel, bezig, maak }: {
           {personeel.map(p => <option key={p.id} value={p.id}>{p.roepnaam ? `${p.roepnaam} · ` : ''}{p.naam}</option>)}
         </select>
       )}
+      <GeluidKeuze aan={geluid} zet={setGeluid} soort={soort} />
       <button disabled={bezig || !naam.trim()} style={knop(true)}
-        onClick={() => { maak({ naam, soort, positie, dragerId: drager || null }); setNaam(''); setPositie(''); setDrager(''); }}>Bron toevoegen</button>
+        onClick={() => { maak({ naam, soort, positie, dragerId: drager || null, geluid }); setNaam(''); setPositie(''); setDrager(''); }}>Bron toevoegen</button>
     </div>
   );
 }
@@ -289,12 +314,13 @@ function Zendgegevens({ n, sluit }: { n: NieuweBron; sluit: () => void }) {
 
 function BronRij({ b, personeel, bezig, metOpnames, opslaan, intrekken }: {
   b: Bron; personeel: Personeelslid[]; bezig: boolean; metOpnames: boolean;
-  opslaan: (x: { naam: string; positie: string; dragerId: string | null }) => void; intrekken: () => void;
+  opslaan: (x: { naam: string; positie: string; dragerId: string | null; geluid: boolean }) => void; intrekken: () => void;
 }) {
   const [zeker, setZeker] = useState(false);
   const [bewerk, setBewerk] = useState(false);
   const [opnames, setOpnames] = useState(false);
   const [naam, setNaam] = useState(b.naam), [positie, setPositie] = useState(b.positie), [drager, setDrager] = useState(b.dragerId ?? '');
+  const [geluid, setGeluid] = useState(b.geluid);
   return (
     <div data-bron={b.naam} style={{ borderTop: '1px solid #232a31', paddingTop: 8, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -316,14 +342,15 @@ function BronRij({ b, personeel, bezig, metOpnames, opslaan, intrekken }: {
               {personeel.map(p => <option key={p.id} value={p.id}>{p.roepnaam ? `${p.roepnaam} · ` : ''}{p.naam}</option>)}
             </select>
           )}
+          <GeluidKeuze aan={geluid} zet={setGeluid} soort={b.soort} />
           <div style={{ display: 'flex', gap: 6 }}>
-            <button disabled={bezig || !naam.trim()} onClick={() => { opslaan({ naam, positie, dragerId: drager || null }); setBewerk(false); }} style={knop(true, GROEN)}>Opslaan</button>
+            <button disabled={bezig || !naam.trim()} onClick={() => { opslaan({ naam, positie, dragerId: drager || null, geluid }); setBewerk(false); }} style={knop(true, GROEN)}>Opslaan</button>
             <button onClick={() => setBewerk(false)} style={knop()}>Annuleren</button>
           </div>
         </div>
       ) : (
         <div style={{ color: GRIJS }}>
-          {[SOORTNAAM[b.soort], wie(b), b.positie].filter(Boolean).join(' · ')}
+          {[SOORTNAAM[b.soort], wie(b), b.positie, b.geluid ? 'geluid toegestaan' : 'alleen beeld'].filter(Boolean).join(' · ')}
           {b.live ? ` · live sinds ${b.liveSinds ? tijd(b.liveSinds) : '…'}` : b.gestopt ? ` · gestopt ${tijd(b.gestopt)}` : ' · nog nooit live'}
         </div>
       )}
@@ -401,5 +428,18 @@ function Opnames({ b }: { b: Bron }) {
         </div>
       ))}
     </div>
+  );
+}
+
+function GeluidKeuze({ aan, zet, soort }: { aan: boolean; zet: (x: boolean) => void; soort: Soort }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+      <input type="checkbox" checked={aan} onChange={e => zet(e.target.checked)} style={{ marginTop: 3 }} />
+      <span>Geluid toestaan
+        <span style={{ display: 'block', color: GRIJS, fontSize: 12 }}>
+          {soort === 'telefoon' ? 'Wie zendt, kiest op de telefoon zelf of de microfoon meegaat.' : 'Alleen als wie de camera draagt dat weet en ermee instemt.'} Geluid wordt dan ook opgeslagen.
+        </span>
+      </span>
+    </label>
   );
 }

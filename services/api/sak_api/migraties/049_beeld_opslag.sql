@@ -24,3 +24,8 @@ create table sak.beeld_opname (
 );
 create index beeld_opname_bron on sak.beeld_opname (bron_id, begin_op desc);
 create index beeld_opname_weg on sak.beeld_opname (bewaren_tot) where stand <> 'verwijderd';
+
+-- Geluid (Boaz 24-12-2026: "ik kijk en luister natuurlijk alleen mee met mensen die
+-- expliciet de camera en microfoon met mij delen"). Per bron toegestaan of niet;
+-- op de telefoon kiest wie zendt daarnaast zelf of de microfoon mee gaat.
+alter table sak.beeld_bron add column geluid boolean not null default false;

@@ -132,14 +132,40 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     await page.locator('[data-zendgegevens]').getByRole('button', { name: 'Ik heb hem opgeslagen' }).click();
     const tel = await chromium.launch({ ...(process.env.CHROMIUM_PAD ? { executablePath: process.env.CHROMIUM_PAD } : { channel: 'chrome' }),
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
-    const tp = await (await tel.newContext({ permissions: ['camera'] })).newPage();
+    const tp = await (await tel.newContext({ permissions: ['camera', 'microphone'] })).newPage();
     await tp.goto(link!);
-    await tp.getByRole('button', { name: 'Start camera' }).click();
-    await expect(tp.locator('[data-zend-stand="live"]')).toContainText('Live', { timeout: 20_000 });
+    // De microfoon is een keuze bij elke start.
+    await expect(tp.getByText('Mag de microfoon mee?')).toBeVisible();
+    await tp.getByRole('button', { name: 'Start met geluid' }).click();
+    await expect(tp.locator('[data-zend-stand="live"]')).toContainText('je deelt beeld en geluid', { timeout: 20_000 });
+    await expect(tp.locator('[data-geluid-zender="aan"]')).toContainText('Microfoon aan');
+    await tp.screenshot({ path: 'test-results/beeld-telefoon.png' });
+    // Tijdens het filmen: geen knop om het geluid uit te zetten, en een tik stopt niets.
+    await expect(tp.getByRole('button', { name: /microfoon|geluid/i })).toHaveCount(0);
+    await tp.locator('[data-stoppen]').click();
+    await expect(tp.locator('[data-zend-stand="live"]')).toBeVisible();
     const ttegel = page.locator(`[data-tegel="${tnaam}"]`).first();
     await expect(ttegel).toHaveAttribute('data-live', 'true', { timeout: 20_000 });
     await ttegel.getByRole('button', { name: 'Kijken' }).click();
     await expect.poll(() => ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 20_000 }).toBeGreaterThan(0.5);
+    // Geluid: standaard stil in de meldkamer; meeluisteren is een eigen klik.
+    await expect(ttegel.locator('[data-geluid="stil"]')).toBeVisible({ timeout: 10_000 });
+    expect(await ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).muted)).toBe(true);
+    await ttegel.getByRole('button', { name: 'Luister mee' }).click();
+    await expect(ttegel.locator('[data-geluid="aan"]')).toBeVisible();
+    expect(await ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).muted)).toBe(false);
+    await tp.waitForTimeout(5000);     // een paar stukken opnemen
+    // Stoppen: twee seconden vasthouden.
+    const stopknop = tp.locator('[data-stoppen]');
+    await stopknop.hover();
+    await tp.mouse.down();
+    await tp.waitForTimeout(2600);
+    await tp.mouse.up();
+    await expect(tp.locator('[data-zend-stand="klaar"]')).toBeVisible();
+    // Opnieuw starten vraagt opnieuw; zonder geluid is alleen beeld.
+    await tp.getByRole('button', { name: 'Start zonder geluid' }).click();
+    await expect(tp.locator('[data-zend-stand="live"]')).toContainText('je deelt alleen beeld', { timeout: 20_000 });
+    await expect(tp.locator('[data-geluid-zender]')).toHaveCount(0);
     await tel.close();
 
     // De bodycam stopt: "Geen beeld" in woorden.
@@ -165,6 +191,16 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     writeFileSync('/tmp/sak-e2e-download.mp4', mp4);
     const sporen = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '/tmp/sak-e2e-download.mp4']).toString().trim();
     expect(sporen).toBe('video');
+    // De telefoon deelde zijn microfoon en de bron mag geluid: daar staat het geluid wél in de opslag.
+    const tbron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === tnaam);
+    let tstuk: { id: string } | undefined;
+    await expect.poll(async () => {
+      tstuk = (await (await page.request.get(`/api/sak/beeld/bronnen/${tbron.id}/opnames`)).json()).opnames.find((o: { stand: string; duurMs: number }) => o.stand === 'klaar' && o.duurMs > 2000);
+      return !!tstuk;
+    }, { timeout: 20_000 }).toBe(true);
+    writeFileSync('/tmp/sak-e2e-telefoon.mp4', await (await page.request.get(`/api/sak/beeld/opnames/${tstuk!.id}/download`)).body());
+    const tsporen = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '/tmp/sak-e2e-telefoon.mp4']).toString().trim().split('\n').sort();
+    expect(tsporen).toEqual(['audio', 'video']);
     await klaar.getByRole('button', { name: 'Langer bewaren' }).click();
     await expect(rij.locator('[data-opname="klaar"]').first()).toContainText('tot');
     await page.screenshot({ path: 'test-results/beeld-opnames.png' });

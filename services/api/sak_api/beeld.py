@@ -26,8 +26,9 @@ BEELD_ADRES (de mediadienst zoals de browser hem ziet), BEELD_API (zijn API,
 standaard hetzelfde adres) en BEELD_SLEUTEL (gedeeld geheim). Leeg = beeld is
 niet ingesteld; de rest van SAK merkt er niets van.
 
-Standaard per evenement UIT. Geluid: de telefoon-zender stuurt geen geluid en de
-meldkamer speelt het niet af (AP: geen geluid tenzij noodzakelijk). SAK bewaart
+Standaard per evenement UIT. Geluid (Boaz 24-12-2026): alleen van een bron waarvoor de
+meldkamer "geluid toestaan" aanzette, EN alleen als wie zendt zelf de microfoon deelt
+(op de telefoon een eigen keuze naast de camera). Meeluisteren staat in het logboek. SAK bewaart
 geen beeld.
 """
 import asyncio
@@ -238,7 +239,7 @@ def _bron(r: dict) -> dict:
     return {"id": str(r["id"]), "naam": r["naam"], "soort": r["soort"], "positie": r["positie"], "pad": r["pad"],
             "dragerId": str(r["drager_id"]) if r["drager_id"] else None, "drager": r.get("drager"),
             "roepnaam": r.get("roepnaam"), "actief": r["actief"], "live": r["live"], "liveSinds": t(r["live_sinds"]),
-            "gestopt": t(r["gestopt_op"]), "gezien": r["gezien_op"] is not None, "gezienDoor": r.get("kijker"),
+            "gestopt": t(r["gestopt_op"]), "geluid": r["geluid"], "gezien": r["gezien_op"] is not None, "gezienDoor": r.get("kijker"),
             "gezienOp": t(r["gezien_op"])}
 
 
@@ -285,6 +286,7 @@ class NieuweBron(BaseModel):
     soort: str
     positie: str = Field(default="", max_length=80)
     dragerId: uuid.UUID | None = None
+    geluid: bool | None = None      # leeg: telefoon ja (wie zendt kiest zelf de microfoon), de rest nee
 
 
 def _zenden(pad: str, sleutel: str) -> dict:
@@ -318,11 +320,13 @@ def nieuwe_bron(pid: uuid.UUID, body: NieuweBron, request: Request, g: dict = De
     pad = f"{body.soort[0]}-{secrets.token_hex(5)}"     # niet te raden, zegt niets over het evenement
     with pool().connection() as con:
         _check_drager(con, pid, body.dragerId)
+        geluid = body.soort == "telefoon" if body.geluid is None else body.geluid
         con.execute("insert into sak.beeld_bron (id, project_id, naam, soort, positie, drager_id, pad, sleutel_hash,"
-                    " aangemaakt_door) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    " aangemaakt_door, geluid) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (bid, pid, naam, body.soort, " ".join(body.positie.split()), body.dragerId, pad, _hash(sleutel),
-                     g["id"]))
-        _audit(con, g["id"], "beeld.bron", _ip(request), project=str(pid), bron=str(bid), naam=naam, soort=body.soort)
+                     g["id"], geluid))
+        _audit(con, g["id"], "beeld.bron", _ip(request), project=str(pid), bron=str(bid), naam=naam, soort=body.soort,
+               geluid=geluid)
     return {"id": str(bid), "naam": naam, "pad": pad, "sleutel": sleutel, "zenden": _zenden(pad, sleutel)}
 
 
@@ -330,18 +334,21 @@ class Wijzig(BaseModel):
     naam: str = Field(min_length=1, max_length=60)
     positie: str = Field(default="", max_length=80)
     dragerId: uuid.UUID | None = None
+    geluid: bool | None = None      # leeg: ongewijzigd
 
 
 @router.put("/api/sak/beeld/bronnen/{bid}")
 def wijzig(bid: uuid.UUID, body: Wijzig, request: Request, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
-        b = con.execute("select project_id from sak.beeld_bron where id = %s", (bid,)).fetchone()
+        b = con.execute("select project_id, geluid from sak.beeld_bron where id = %s", (bid,)).fetchone()
         if b is None:
             raise HTTPException(404, {"fout": "Onbekende bron."})
         _check_drager(con, b["project_id"], body.dragerId)
-        con.execute("update sak.beeld_bron set naam = %s, positie = %s, drager_id = %s where id = %s",
-                    (" ".join(body.naam.split()), " ".join(body.positie.split()), body.dragerId, bid))
-        _audit(con, g["id"], "beeld.bron_gewijzigd", _ip(request), project=str(b["project_id"]), bron=str(bid))
+        geluid = b["geluid"] if body.geluid is None else body.geluid
+        con.execute("update sak.beeld_bron set naam = %s, positie = %s, drager_id = %s, geluid = %s where id = %s",
+                    (" ".join(body.naam.split()), " ".join(body.positie.split()), body.dragerId, geluid, bid))
+        _audit(con, g["id"], "beeld.bron_gewijzigd", _ip(request), project=str(b["project_id"]), bron=str(bid),
+               geluid=geluid)
     return overzicht(b["project_id"], g)
 
 
@@ -380,8 +387,21 @@ def kijken(bid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
         if b["live"] and b["gezien_op"] is None:
             con.execute("update sak.beeld_bron set gezien_door = %s, gezien_op = now() where id = %s", (g["id"], bid))
         _audit(con, g["id"], "beeld.bekeken", _ip(request), project=str(b["project_id"]), bron=str(bid))
-    return {"whep": f"{c['adres']}/{b['pad']}/whep", "sleutel": sleutel,
+    return {"whep": f"{c['adres']}/{b['pad']}/whep", "sleutel": sleutel, "geluid": b["geluid"],
             "geldigTot": (datetime.now(timezone.utc) + KIJK_GELDIG).isoformat()}
+
+
+@router.post("/api/sak/beeld/bronnen/{bid}/luisteren")
+def luisteren(bid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+    """Wie het geluid van een bron aanzet, staat in het logboek (meeluisteren is zwaarder dan kijken)."""
+    with pool().connection() as con:
+        b = con.execute("select project_id, geluid, actief from sak.beeld_bron where id = %s", (bid,)).fetchone()
+        if b is None or not b["actief"]:
+            raise HTTPException(404, {"fout": "Deze bron bestaat niet (meer)."})
+        if not b["geluid"]:
+            raise HTTPException(409, {"fout": "Geluid staat niet aan voor deze bron."})
+        _audit(con, g["id"], "beeld.meegeluisterd", _ip(request), project=str(b["project_id"]), bron=str(bid))
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ opslaan (24-12-2026)
@@ -437,7 +457,7 @@ class Stuk(BaseModel):
 @router.post("/api/beeld/opname", response_class=PlainTextResponse)
 def nieuw_stuk(body: Stuk, dienst: str | None = None):
     """Platte tekst, zodat opslaan.sh geen JSON hoeft te lezen:
-    "bewaar\\n<id>\\n<uploadlink>" of "weg\\n<reden>" (dan gooit het kastje het stuk weg)."""
+    "bewaar\\n<id>\\n<uploadlink>\\nmet-geluid|zonder-geluid" of "weg\\n<reden>" (dan gooit het kastje het stuk weg)."""
     if not _dienst_ok(dienst):
         raise HTTPException(401, {"fout": "Onbekende mediadienst."})
     s3 = objectopslag.instelling()
@@ -446,7 +466,7 @@ def nieuw_stuk(body: Stuk, dienst: str | None = None):
     duur = _duur_ms(body.duur)
     begin = _begin(body.bestand, duur)
     with pool().connection() as con:
-        b = con.execute("select b.id, b.project_id, b.actief, coalesce(bp.aan, false) as aan,"
+        b = con.execute("select b.id, b.project_id, b.actief, b.geluid, coalesce(bp.aan, false) as aan,"
                         " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 90) as dagen"
                         " from sak.beeld_bron b left join sak.beeld_project bp on bp.project_id = b.project_id"
                         " where b.pad = %s", (body.pad,)).fetchone()
@@ -458,7 +478,9 @@ def nieuw_stuk(body: Stuk, dienst: str | None = None):
                     " bewaren_tot) values (%s, %s, %s, %s, %s, %s, %s, %s)",
                     (oid, b["id"], b["project_id"], begin, duur, body.bytes, sleutel,
                      begin + timedelta(days=b["dagen"])))
-    return f"bewaar\n{oid}\n{objectopslag.link(s3, 'PUT', sleutel, 900)}\n"
+    # Vierde regel: mag het geluid mee? Alleen als de bron geluid mag; anders haalt opslaan.sh het eruit.
+    return (f"bewaar\n{oid}\n{objectopslag.link(s3, 'PUT', sleutel, 900)}\n"
+            f"{'met-geluid' if b['geluid'] else 'zonder-geluid'}\n")
 
 
 @router.post("/api/beeld/opname/{oid}/klaar")
