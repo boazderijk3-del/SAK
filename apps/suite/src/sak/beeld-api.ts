@@ -8,12 +8,13 @@ export type Bron = {
   live: boolean; liveSinds: string | null; gestopt: string | null;
   gezien: boolean; gezienDoor: string | null; gezienOp: string | null; geluid: boolean;
   geldigTot: string | null; uitgenodigd: string | null;
-  viaQr: string | null;       // via de QR-code: naam zelf ingevuld, niet gecontroleerd     // cameralink via WhatsApp: tot wanneer, naar welk nummer (laatste 4)
+  viaQr: string | null;
+  opslag: 'ok' | 'stokt' | null;   // live en wordt bewaard, of: live maar er komt geen nieuw stuk bij       // via de QR-code: naam zelf ingevuld, niet gecontroleerd     // cameralink via WhatsApp: tot wanneer, naar welk nummer (laatste 4)
 };
 export type Mediadienst =
   | { stand: 'niet ingesteld'; uitleg: string }
   | { stand: 'kwijt'; adres: string; sinds: string | null; uitleg: string }
-  | { stand: 'ok'; adres: string; gecontroleerd: string };
+  | { stand: 'ok'; adres: string; gecontroleerd: string; schijfVrijMb?: number; schijf?: 'krap' };
 export type Knipsel = {
   id: string; soort: 'video' | 'foto'; van: string; tot: string; stand: 'wacht' | 'bezig' | 'klaar' | 'mislukt';
   fout: string | null; bytes: number; gemaakt: string; bewarenTot: string; door: string | null;
@@ -62,7 +63,7 @@ export const beeld = {
   zetOpslag: (pid: string, o: Omit<Opslag, 'ingesteld'>) =>
     vraag<Beeld>(`/api/sak/beeld/${pid}/opslag`, { method: 'PUT', body: JSON.stringify(o) }),
   download: (oid: string) => `/api/sak/beeld/opnames/${oid}/download`,
-  kijken: (bid: string) => vraag<{ whep: string; sleutel: string; geldigTot: string; geluid: boolean }>(`/api/sak/beeld/bronnen/${bid}/kijken`, { method: 'POST' }),
+  kijken: (bid: string) => vraag<{ whep: string; sleutel: string; geldigTot: string; geluid: boolean; terug: string; pad: string }>(`/api/sak/beeld/bronnen/${bid}/kijken`, { method: 'POST' }),
   // Personeel: zelf streamen met één knop (beeld.py, zelf_starten).
   mijn: () => vraag<{ evenementen: { projectId: string; aan: boolean; kan: boolean; waarom: string | null }[] }>('/api/mobiel/beeld'),
   zelf: (pid: string) => vraag<{ bron: string; naam: string; whip: string; sleutel: string; geluid: boolean }>(`/api/mobiel/beeld/${pid}/start`, { method: 'POST' }),

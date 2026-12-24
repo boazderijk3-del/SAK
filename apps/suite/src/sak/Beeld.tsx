@@ -147,6 +147,10 @@ export function Beeld() {
             )}
             {dienst && <div data-dienst-stand={dienst.stand} style={{ fontSize: 12, color: dienst.stand === 'ok' ? GROEN : dienst.stand === 'kwijt' ? ROOD : GRIJS }}>
               Mediadienst: {dienst.stand === 'ok' ? `verbonden (${new URL(dienst.adres).host})` : dienst.stand === 'kwijt' ? 'antwoordt niet' : 'niet ingesteld'}
+              {dienst.stand === 'ok' && dienst.schijfVrijMb !== undefined && ` · schijf ${(dienst.schijfVrijMb / 1000).toFixed(1)} GB vrij`}
+            </div>}
+            {dienst?.stand === 'ok' && dienst.schijf === 'krap' && <div data-schijf="krap" role="alert" style={{ fontSize: 12, color: ROOD }}>
+              De schijf van de beeldserver is bijna vol. Meestal lukt het uploaden naar de opslag niet; nog niet opgeslagen beeld blijft staan, terugspoelen wordt korter.
             </div>}
             <div style={{ fontSize: 12, color: GRIJS }}>Hang borden of een QR-code bij de ingang, draag een bodycam zichtbaar en zeg bij het starten dat er gefilmd wordt.</div>
           </section>
@@ -180,6 +184,7 @@ function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }:
         {ms(SOORTICOON[b.soort], 16, { color: b.live ? ROOD : GRIJS })}
         <b style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.naam}</b>
         {b.live && !kwijt && <span style={{ color: ROOD, font: "700 11px 'JetBrains Mono',monospace" }}>LIVE</span>}
+        {b.opslag === 'ok' && <span data-opslag="ok" title="Wordt opgeslagen" style={{ color: GROEN, font: "700 11px 'JetBrains Mono',monospace" }}>REC</span>}
         {groter && <button aria-label={`${b.naam} groot`} onClick={groter} style={knop()}>{ms('open_in_full', 14)}</button>}
         {klein && <button aria-label={`${b.naam} klein`} onClick={klein} style={knop()}>{ms('close_fullscreen', 14)}</button>}
       </div>
@@ -197,6 +202,11 @@ function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }:
           : kijken ? <Speler b={b} />
           : <button onClick={() => zetKijken(true)} style={knop(true)}>{ms('play_arrow', 16, { verticalAlign: -3 })} Kijken</button>}
       </div>
+      {b.opslag === 'stokt' && !kwijt && (
+        <div data-opslag="stokt" role="alert" style={{ padding: '4px 8px', fontSize: 12, background: 'rgba(255,95,87,.15)', color: ROOD, borderTop: `1px solid ${ROOD}` }}>
+          Opslaan stokt: al een paar minuten geen nieuw stuk bewaard. Live kijken werkt, maar dit beeld wordt nu mogelijk niet opgeslagen.
+        </div>
+      )}
       <div style={{ padding: '4px 8px', fontSize: 12, color: GRIJS, display: 'flex', gap: 6 }}>
         <span style={{ flex: 1 }}>{[SOORTNAAM[b.soort], wie(b), b.positie].filter(Boolean).join(' · ')}</span>
         {b.live && kijken && <button onClick={() => zetKijken(false)} style={{ ...knop(), padding: '0 6px', fontSize: 12 }}>Stop kijken</button>}
@@ -206,7 +216,78 @@ function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }:
 }
 
 /** Eén verbinding met de mediadienst. Staat het beeld 5 s stil, dan zegt de tegel dat. */
+// Terugspoelen tijdens live (Boaz 24-12-2026: "tijdens de live opname terug te spoelen en dan weer
+// vooruit te spoelen naar het live moment"). Het live beeld stopt even in deze tegel; de bron zendt door
+// en het opnemen loopt gewoon door. De beeldserver houdt het laatste uur op zijn schijf (playback).
 function Speler({ b }: { b: Bron }) {
+  const [terug, setTerug] = useState<number | null>(null);     // seconden terug vanaf "nu", of live
+  const [keuze, setKeuze] = useState(false);
+  const knoppen = (
+    <div style={{ position: 'absolute', right: 6, bottom: 6, display: 'flex', gap: 4, fontSize: 12 }}>
+      {keuze && [30, 120, 600, 1800].map(sec => (
+        <button key={sec} onClick={() => { setTerug(sec); setKeuze(false); }} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>
+          {sec < 60 ? `${sec} s` : `${sec / 60} min`}
+        </button>))}
+      <button aria-expanded={keuze} onClick={() => setKeuze(k => !k)} style={{ ...knop(), background: 'rgba(10,12,14,.85)', display: 'flex', alignItems: 'center', gap: 4 }}>
+        {ms('replay', 15)}Terugspoelen
+      </button>
+    </div>
+  );
+  if (terug !== null) return <TerugSpeler key={terug} b={b} sec={terug} kies={sec => setTerug(sec)} live={() => setTerug(null)} />;
+  return <><LiveSpeler b={b} />{knoppen}</>;
+}
+
+function TerugSpeler({ b, sec, kies, live }: { b: Bron; sec: number; kies: (sec: number) => void; live: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [begin] = useState(() => new Date(Date.now() - sec * 1000));
+  const [pos, setPos] = useState(0), [speelt, setSpeelt] = useState(true);
+  const [fout, setFout] = useState<string | null>(null);
+  const [hoorbaar, setHoorbaar] = useState(false);
+  useEffect(() => {
+    beeld.kijken(b.id).then(k => {
+      const q = new URLSearchParams({ path: k.pad, start: begin.toISOString(), duration: String(sec + 5), format: 'mp4', sleutel: k.sleutel });
+      setSrc(`${k.terug}/get?${q}`);
+    }).catch((e: ApiFout) => setFout(e.message));
+  }, [b.id, begin, sec]);
+  useEffect(() => { if (video.current) video.current.muted = !hoorbaar; }, [hoorbaar]);
+  const v = video.current;
+  const duur = v && Number.isFinite(v.duration) ? v.duration : sec;
+  const spring = (d: number) => { if (v) v.currentTime = Math.max(0, Math.min(duur - 0.5, v.currentTime + d)); };
+  const tijdstip = new Date(begin.getTime() + pos * 1000);
+  return (
+    <>
+      {src && <video ref={video} src={src} autoPlay muted playsInline data-terug-video
+        onTimeUpdate={e => setPos(e.currentTarget.currentTime)} onPlay={() => setSpeelt(true)} onPause={() => setSpeelt(false)}
+        onEnded={live}
+        onError={() => setFout('dit stuk staat niet (meer) op de beeldserver; ouder beeld vind je bij Opnames')}
+        style={{ width: '100%', height: '100%', objectFit: 'contain' }} aria-label={`Teruggespoeld beeld van ${b.naam}`} />}
+      <div data-terug style={{ position: 'absolute', left: 6, top: 6, background: 'rgba(10,12,14,.85)', color: GOUD, padding: '3px 6px', fontSize: 12, fontFamily: "'JetBrains Mono',monospace" }}>
+        Teruggespoeld · {tijd(tijdstip.toISOString())}
+      </div>
+      <div style={{ position: 'absolute', left: 6, right: 6, bottom: 6, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+        <input aria-label="Positie" type="range" min={0} max={Math.max(1, duur)} step={0.5} value={pos}
+          onChange={e => { if (v) v.currentTime = Number(e.target.value); }} style={{ width: '100%' }} />
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button onClick={() => spring(-10)} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>−10 s</button>
+          <button onClick={() => (speelt ? v?.pause() : v?.play())} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>{speelt ? 'Pauze' : 'Afspelen'}</button>
+          <button onClick={() => spring(10)} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>+10 s</button>
+          {sec < 1800 && <button onClick={() => kies(Math.min(1800, sec * 4))} style={{ ...knop(), background: 'rgba(10,12,14,.85)' }}>Verder terug</button>}
+          {b.geluid && <button aria-pressed={hoorbaar} onClick={() => (hoorbaar ? setHoorbaar(false) : beeld.luisteren(b.id).then(() => setHoorbaar(true)).catch((e: ApiFout) => setFout(e.message)))}
+            style={{ ...knop(hoorbaar, GROEN), background: hoorbaar ? GROEN : 'rgba(10,12,14,.85)' }}>{hoorbaar ? 'Geluid uit' : 'Luister mee'}</button>}
+          <span style={{ flex: 1 }} />
+          <button data-naar-live onClick={live} style={{ ...knop(true, ROOD), display: 'flex', alignItems: 'center', gap: 4 }}>{ms('fiber_manual_record', 13)}Naar live</button>
+        </div>
+      </div>
+      {fout && <div role="alert" data-terug-fout style={{ position: 'absolute', inset: 0, background: 'rgba(10,12,14,.85)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 10, textAlign: 'center', fontSize: 13 }}>
+        <b style={{ color: ROOD }}>Terugspoelen lukt niet</b><span style={{ color: '#c3cad1' }}>{fout}.</span>
+        <button onClick={live} style={knop(true)}>Naar live</button>
+      </div>}
+    </>
+  );
+}
+
+function LiveSpeler({ b }: { b: Bron }) {
   const video = useRef<HTMLVideoElement>(null);
   const [stuk, setStuk] = useState<{ sinds: string; waarom: string } | null>(null);
   const [poging, setPoging] = useState(0);

@@ -29,6 +29,7 @@ export default defineConfig({
       // Mediadienst voor camerabeeld (beeld.spec): een MediaMTX op 8014 (WebRTC) en 8015 (API), alleen als die test hem start.
       BEELD_ADRES: 'http://127.0.0.1:8014',
       BEELD_API: 'http://127.0.0.1:8015',
+      BEELD_PLAYBACK: 'http://127.0.0.1:8017',
       BEELD_SLEUTEL: 'e2e-beeld-geheim',
       // Nep-objectopslag op 8016 (beeld.spec): bewaart de opgenomen stukken in het geheugen.
       BEELD_S3_ADRES: 'http://127.0.0.1:8016', BEELD_S3_BAK: 'sak-beeld', BEELD_S3_REGIO: 'test',

@@ -23,15 +23,24 @@ export function BeeldStrook({ project, mobiel = false }: { project: string; mobi
   if (!stand?.aan) return null;
   const live = stand.bronnen.filter(b => b.actief && b.live && !b.gezien && b.soort !== 'vast');
   const kwijt = stand.mediadienst.stand === 'kwijt';
+  // Opslaan stokt of de schijf van de beeldserver is bijna vol: rood, ook als niemand kijkt.
+  const stokt = kwijt ? [] : stand.bronnen.filter(b => b.actief && b.opslag === 'stokt');
+  const krap = stand.mediadienst.stand === 'ok' && stand.mediadienst.schijf === 'krap';
   const naar = (extra = '') => `/sak/beeld?project=${project}${extra}${mobiel ? '&van=mobiel' : ''}`;
   const aantalLive = stand.bronnen.filter(b => b.actief && b.live).length;
-  if (!live.length && !kwijt && !mobiel) return null;
+  if (!live.length && !kwijt && !stokt.length && !krap && !mobiel) return null;
   return (
     <div aria-label="Camerabeeld" style={{ display: 'flex', flexDirection: 'column' }}>
       {kwijt && (
         <Link to={naar()} data-strook-beeld-kwijt role="alert"
           style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', background: 'rgba(255,95,87,.12)', borderBottom: `1px solid ${ROOD}`, color: '#e6e9ec', textDecoration: 'none', fontSize: 13 }}>
           {icoon('videocam_off')}<span><b>Beeld kwijt:</b> de mediadienst antwoordt niet. Camera's en bodycams komen nu niet binnen.</span>
+        </Link>
+      )}
+      {(stokt.length > 0 || krap) && (
+        <Link to={naar()} data-strook-opslag role="alert"
+          style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', background: 'rgba(255,95,87,.12)', borderBottom: `1px solid ${ROOD}`, color: '#e6e9ec', textDecoration: 'none', fontSize: 13 }}>
+          {icoon('save')}<span><b>Opslaan stokt:</b> {stokt.length ? `${stokt.map(b => b.naam).join(', ')} ${stokt.length === 1 ? 'wordt' : 'worden'} nu niet bewaard.` : ''}{krap ? ' De schijf van de beeldserver is bijna vol.' : ''}</span>
         </Link>
       )}
       {live.map(b => (

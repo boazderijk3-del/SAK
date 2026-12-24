@@ -53,3 +53,7 @@ create table sak.beeld_export (
 );
 create index beeld_export_bron on sak.beeld_export (bron_id, gemaakt desc);
 create index beeld_export_wacht on sak.beeld_export (gemaakt) where stand in ('wacht', 'bezig');
+
+-- De beeldserver meldt bij elk stuk hoeveel schijf er vrij is: loopt het uploaden vast, dan
+-- vult de schijf zich (20 camera's ~18 GB per uur) en dat moet de meldkamer zien vóór het misgaat.
+alter table sak.beeld_dienst add column vrij_mb integer, add column vrij_op timestamptz;

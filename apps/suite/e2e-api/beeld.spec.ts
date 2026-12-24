@@ -37,7 +37,7 @@ function startOpslag() {
 }
 function startMediadienst() {
   const yml = readFileSync('../../tools/mediadienst/mediamtx.yml', 'utf8')
-    .replace('127.0.0.1:9997', '127.0.0.1:8015').replace('127.0.0.1:8889', '127.0.0.1:8014')
+    .replace('127.0.0.1:9997', '127.0.0.1:8015').replace('127.0.0.1:8889', '127.0.0.1:8014').replace('127.0.0.1:9996', '127.0.0.1:8017')
     .replace('rtspAddress: :8554', 'rtspAddress: :18554').replace('rtmpAddress: :1935', 'rtmpAddress: :11935')
     .replace('srtAddress: :8890', 'srtAddress: :18890').replaceAll(':8189', ':18189')
     // Opnemen: stukken van 4 s in /tmp, met het echte opslaan.sh.
@@ -160,6 +160,17 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     await expect(ttegel.locator('[data-geluid="aan"]')).toBeVisible();
     expect(await ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).muted)).toBe(false);
     await tp.waitForTimeout(5000);     // een paar stukken opnemen
+    // Terugspoelen tijdens live: 30 s terug, beeld van de schijf van de beeldserver, dan terug naar live.
+    await expect(ttegel.locator('[data-opslag="ok"]')).toBeVisible({ timeout: 20_000 });
+    await ttegel.getByRole('button', { name: 'Terugspoelen' }).click();
+    await ttegel.getByRole('button', { name: '30 s' }).click();
+    await expect(ttegel.locator('[data-terug]')).toContainText('Teruggespoeld');
+    await expect.poll(() => ttegel.locator('[data-terug-video]').evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 20_000 }).toBeGreaterThan(1);
+    await expect(ttegel.locator('[data-terug-fout]')).toHaveCount(0);
+    await page.screenshot({ path: 'test-results/beeld-terug.png' });
+    await ttegel.locator('[data-naar-live]').click();
+    await expect(ttegel.locator('[data-terug]')).toHaveCount(0);
+    await expect.poll(() => ttegel.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime), { timeout: 20_000 }).toBeGreaterThan(0.5);
     // Stoppen: twee seconden vasthouden.
     const stopknop = tp.locator('[data-stoppen]');
     await stopknop.hover();

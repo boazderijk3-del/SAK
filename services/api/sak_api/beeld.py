@@ -56,6 +56,8 @@ router = APIRouter()
 
 KIJK_GELDIG = timedelta(minutes=5)
 _NL = __import__("zoneinfo").ZoneInfo("Europe/Amsterdam")
+SCHIJF_KRAP_MB = 5000            # minder vrij op de beeldserver: rood in de meldkamer
+STOKT = timedelta(minutes=3)     # live, maar zo lang geen nieuw opgeslagen stuk: het opslaan stokt
 CONTROLE = 10.0                  # s tussen twee keer de mediadienst vragen wat er live is
 OUD = timedelta(seconds=35)      # zo lang geen geslaagde controle: de mediadienst is kwijt
 SOORTEN = ("vast", "bodycam", "drone", "telefoon")
@@ -73,7 +75,9 @@ def instelling() -> dict | None:
         return None
     # De API van MediaMTX zit achter dezelfde Caddy (/v3), zie tools/mediadienst/Caddyfile.
     api = os.environ.get("BEELD_API", "").strip().rstrip("/") or adres
-    return {"adres": adres, "api": api, "sleutel": sleutel}
+    # Terugspoelen (playback van MediaMTX) zit ook achter Caddy, op /playback.
+    terug = os.environ.get("BEELD_PLAYBACK", "").strip().rstrip("/") or f"{adres}/playback"
+    return {"adres": adres, "api": api, "sleutel": sleutel, "terug": terug}
 
 
 def _dienst_ok(geheim: str | None) -> bool:
@@ -119,7 +123,9 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
         if hmac.compare_digest(body.password, instelling()["sleutel"]):
             return {"ok": True}
         raise HTTPException(401, {"fout": "Nee."})
-    if body.action not in ("publish", "read") or not sleutel or not body.path:
+    # playback: terugspoelen in wat er de laatste tijd op de schijf van de beeldserver staat; zelfde
+    # kijksleutel als live kijken, en ook elke keer in het logboek (beeld.verbonden, protocol playback).
+    if body.action not in ("publish", "read", "playback") or not sleutel or not body.path:
         raise HTTPException(401, {"fout": "Nee."})
     with pool().connection() as con:
         b = con.execute(
@@ -139,7 +145,7 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
         if k is None:
             raise HTTPException(401, {"fout": "Nee."})
         _audit(con, k["gebruiker_id"], "beeld.verbonden", body.ip or _ip(request), project=str(b["project_id"]),
-               bron=str(b["id"]), protocol=body.protocol)
+               bron=str(b["id"]), protocol="playback" if body.action == "playback" else body.protocol)
     return {"ok": True}
 
 
@@ -265,7 +271,12 @@ def _dienst_stand(con) -> dict:
         return {"stand": "kwijt", "adres": c["adres"],
                 "sinds": d["gecontroleerd"].isoformat() if d and d["gecontroleerd"] else None,
                 "uitleg": "De mediadienst antwoordt niet. Wat er nu gefilmd wordt, komt hier niet binnen."}
-    return {"stand": "ok", "adres": c["adres"], "gecontroleerd": d["gecontroleerd"].isoformat()}
+    uit = {"stand": "ok", "adres": c["adres"], "gecontroleerd": d["gecontroleerd"].isoformat()}
+    if d.get("vrij_mb") is not None and d["vrij_op"] and nu - d["vrij_op"] < timedelta(minutes=15):
+        uit["schijfVrijMb"] = d["vrij_mb"]
+        if d["vrij_mb"] < SCHIJF_KRAP_MB:
+            uit["schijf"] = "krap"
+    return uit
 
 
 def _bron(r: dict) -> dict:
@@ -278,10 +289,26 @@ def _bron(r: dict) -> dict:
             "gezienOp": t(r["gezien_op"]), "geldigTot": t(r.get("geldig_tot")),
             "uitgenodigd": ("…" + r["uitgenodigd"][-4:]) if r.get("uitgenodigd") else None,
             # Via de QR-code: de naam vulde die persoon zelf in, niemand heeft hem gecontroleerd.
-            "viaQr": str(r["qr_id"]) if r.get("qr_id") else None}
+            "viaQr": str(r["qr_id"]) if r.get("qr_id") else None,
+            "opslag": _opslag_stand(r)}
 
 
-_BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker from sak.beeld_bron b"
+def _opslag_stand(r: dict) -> str | None:
+    """Wordt wat live binnenkomt ook echt bewaard? 'stokt' als een bron al even live is maar er
+    geen nieuw stuk bijkwam (uploaden vast, schijf vol, beeldserver oud): rood, nooit stil."""
+    if not r.get("live") or not r.get("opslaan_aan") or objectopslag.instelling() is None:
+        return None
+    nu = datetime.now(timezone.utc)
+    if not r["live_sinds"] or nu - r["live_sinds"] < STOKT:
+        return "ok"
+    laatste = r.get("laatste_stuk")
+    return "ok" if laatste and nu - laatste < STOKT else "stokt"
+
+
+_BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker,"
+            " (select max(o.gemaakt) from sak.beeld_opname o where o.bron_id = b.id and o.stand = 'klaar') as laatste_stuk,"
+            " coalesce(bp.opslaan, true) and coalesce(bp.aan, false) as opslaan_aan from sak.beeld_bron b"
+            " left join sak.beeld_project bp on bp.project_id = b.project_id"
             " left join auth.gebruiker g on g.id = b.drager_id"
             " left join sak.personeel pe on pe.gebruiker_id = b.drager_id and pe.project_id = b.project_id"
             " left join auth.gebruiker k on k.id = b.gezien_door")
@@ -426,6 +453,8 @@ def kijken(bid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
             con.execute("update sak.beeld_bron set gezien_door = %s, gezien_op = now() where id = %s", (g["id"], bid))
         _audit(con, g["id"], "beeld.bekeken", _ip(request), project=str(b["project_id"]), bron=str(bid))
     return {"whep": f"{c['adres']}/{b['pad']}/whep", "sleutel": sleutel, "geluid": b["geluid"],
+            # Terugspoelen: <terug>/get?path=<pad>&start=…&duration=…&format=mp4&sleutel=<sleutel>
+            "terug": c["terug"], "pad": b["pad"],
             "geldigTot": (datetime.now(timezone.utc) + KIJK_GELDIG).isoformat()}
 
 
@@ -490,6 +519,7 @@ class Stuk(BaseModel):
     bestand: str = Field(default="", max_length=200)
     duur: str = Field(default="0", max_length=40)
     bytes: int = Field(default=0, ge=0)
+    vrij_mb: int | None = Field(default=None, ge=0)      # vrije schijf op de beeldserver
 
 
 @router.post("/api/beeld/opname", response_class=PlainTextResponse)
@@ -503,6 +533,10 @@ def nieuw_stuk(body: Stuk, dienst: str | None = None):
         return "weg\ngeen objectopslag ingesteld\n"
     duur = _duur_ms(body.duur)
     begin = _begin(body.bestand, duur)
+    if body.vrij_mb is not None:
+        with pool().connection() as con:
+            con.execute("insert into sak.beeld_dienst (id, vrij_mb, vrij_op) values (true, %s, now())"
+                        " on conflict (id) do update set vrij_mb = excluded.vrij_mb, vrij_op = now()", (body.vrij_mb,))
     with pool().connection() as con:
         b = con.execute("select b.id, b.project_id, b.actief, b.geluid, coalesce(bp.aan, false) as aan,"
                         " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 90) as dagen"

@@ -288,3 +288,26 @@ def test_knippen_over_minuten_heen_en_een_foto(beheer, s3):
     from sak_api.beeld import opruimen
     opruimen(verwijderaar=weg.append)
     assert any(k.endswith(".mp4") and "/export/" in "/" + k for k in weg)
+
+
+def test_opslaan_stokt_en_een_krappe_schijf_staan_in_rood(beheer, s3):
+    """Live, maar al minuten geen nieuw opgeslagen stuk: 'stokt'. En de beeldserver meldt zijn vrije schijf."""
+    from sak_api.db import pool
+    br = _bron(beheer, soort="telefoon", naam="Telefoon Stokt")
+    _aan(beheer)
+    with pool().connection() as con:
+        con.execute("update sak.beeld_bron set live = true, live_sinds = now() - interval '10 minutes' where id = %s", (br["id"],))
+        con.execute("insert into sak.beeld_dienst (id, bereikbaar, gecontroleerd) values (true, true, now())"
+                    " on conflict (id) do update set bereikbaar = true, gecontroleerd = now()")
+    stand = lambda: next(b for b in beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()["bronnen"] if b["id"] == br["id"])  # noqa: E731
+    assert stand()["opslag"] == "stokt"
+    oid = _stuk(beheer["app"], br["pad"], bestand="x.mp4").text.splitlines()[1]
+    TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+    assert stand()["opslag"] == "ok"
+    # Vrije schijf: bij elk stuk meegestuurd, krap onder 5 GB.
+    TestClient(beheer["app"]).post(f"/api/beeld/opname?dienst={GEHEIM}",
+                                   json={"pad": br["pad"], "bestand": "y.mp4", "duur": "60", "bytes": 1, "vrij_mb": 3200})
+    d = beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()["mediadienst"]
+    assert d["schijfVrijMb"] == 3200 and d["schijf"] == "krap"
+    with pool().connection() as con:
+        con.execute("update sak.beeld_bron set live = false where id = %s", (br["id"],))
