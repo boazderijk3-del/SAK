@@ -358,12 +358,15 @@ with pool().connection() as c:
       await expect(paneel.locator('[data-ai="aan"]')).toContainText('testmodel', { timeout: 15_000 });
       await expect(paneel.locator('[data-ai="aan"] [role="alert"]')).toHaveCount(0, { timeout: 30_000 });
       await paneel.getByLabel('Wie of wat zoek je').fill('volwassene, rode jas');
+      await paneel.getByLabel('Broek', { exact: true }).selectOption('spijkerbroek');
+      await paneel.getByLabel('Indruk').selectOption('vrouw');
       await paneel.getByRole('group', { name: "Camera's" }).getByLabel(naam).check();
       await expect(paneel.locator('[data-ai-schatting]')).toContainText('beelden (elke 5 s)');
       await page.screenshot({ path: 'test-results/beeld-ai-vraag.png' });
       await paneel.getByRole('button', { name: 'Zoek met AI' }).click();
       const opdracht = paneel.locator('[data-zoekopdracht]').filter({ hasText: 'volwassene, rode jas' }).first();
       await expect(opdracht).toHaveAttribute('data-zoekopdracht', 'klaar', { timeout: 60_000 });
+      await expect(opdracht).toContainText('indruk: vrouw; broek: spijkerbroek; volwassene, rode jas');
       const treffer = opdracht.locator('[data-treffer="open"]');
       await expect(treffer).toHaveCount(1);
       await expect(treffer).toContainText('midden in beeld: rode jas');

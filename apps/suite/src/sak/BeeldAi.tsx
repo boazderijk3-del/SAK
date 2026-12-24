@@ -75,6 +75,9 @@ function Vraag({ pid, bronnen, klaar }: { pid: string; bronnen: Bron[]; klaar: (
   const [soort, setSoort] = useState<'zoek' | 'beschrijf'>('zoek');
   const [reden, setReden] = useState<'vermissing' | 'incident'>('vermissing');
   const [tekst, setTekst] = useState('');
+  const [kenmerk, setKenmerk] = useState<Record<string, string>>({});
+  const zetKenmerk = (k: string, w: string) => setKenmerk(x => ({ ...x, [k]: w }));
+  const signalement = useMemo(() => signalementTekst(kenmerk, tekst), [kenmerk, tekst]);
   const [gekozen, setGekozen] = useState<Set<string>>(new Set());
   const nu = new Date();
   const [van, setVan] = useState(lokaal(new Date(nu.getTime() - 30 * 60_000)));
@@ -85,9 +88,9 @@ function Vraag({ pid, bronnen, klaar }: { pid: string; bronnen: Bron[]; klaar: (
   const z: ZoekVraag | null = useMemo(() => {
     const ids = [...gekozen];
     if (!ids.length || !van || !tot) return null;
-    return { soort, reden, vraag: soort === 'zoek' ? tekst : '', bronIds: soort === 'beschrijf' ? ids.slice(0, 1) : ids,
+    return { soort, reden, vraag: soort === 'zoek' ? signalement : '', bronIds: soort === 'beschrijf' ? ids.slice(0, 1) : ids,
       van: new Date(van).toISOString(), tot: new Date(tot).toISOString() };
-  }, [soort, reden, tekst, gekozen, van, tot]);
+  }, [soort, reden, signalement, gekozen, van, tot]);
   useEffect(() => {
     setSchatting(null);
     if (!z) return;
@@ -108,8 +111,22 @@ function Vraag({ pid, bronnen, klaar }: { pid: string; bronnen: Bron[]; klaar: (
           <option value="incident">Incident</option>
         </select>
       </div>
-      {soort === 'zoek' && <textarea aria-label="Wie of wat zoek je" rows={3} value={tekst} onChange={e => setTekst(e.target.value)} style={invoer}
-        placeholder="Kleding, kleur, tas, haar, lengte, leeftijdsindruk. Bijv.: kind van ongeveer 10, rode regenjas, blauwe rugzak, blond haar in een staart" />}
+      {soort === 'zoek' && (
+        <fieldset data-signalement style={{ border: '1px solid #232a31', borderRadius: 6, padding: 8, margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 6 }}>
+          <legend style={{ fontSize: 12, color: GRIJS, padding: '0 4px' }}>Signalement: vul in wat je weet, de rest leeg</legend>
+          {KENMERKEN.map(k => k.keuzes
+            ? <select key={k.id} aria-label={k.naam} value={kenmerk[k.id] ?? ''} onChange={e => zetKenmerk(k.id, e.target.value)} style={invoer}>
+                <option value="">{k.naam}: onbekend</option>
+                {k.keuzes.map(c => <option key={c} value={c}>{k.naam}: {c}</option>)}
+              </select>
+            : <input key={k.id} aria-label={k.naam} placeholder={k.voorbeeld} value={kenmerk[k.id] ?? ''} onChange={e => zetKenmerk(k.id, e.target.value)} style={invoer} />)}
+          <textarea aria-label="Wie of wat zoek je" rows={2} value={tekst} onChange={e => setTekst(e.target.value)} style={{ ...invoer, gridColumn: '1 / -1' }}
+            placeholder="Verder: outfit, opvallend voorwerp, wat iemand bij zich had. Bijv.: geel festivalbandje, draagt een grote knuffel" />
+          <div style={{ gridColumn: '1 / -1', fontSize: 11, color: GRIJS }}>
+            Man of vrouw is een indruk: de AI laat een treffer daar nooit alleen van afhangen. Huidskleur en lengte zitten er bewust niet in. Geen gezichtsherkenning.
+          </div>
+        </fieldset>
+      )}
       <div role="group" aria-label="Camera's" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
         {bronnen.length === 0 && <span style={{ color: GRIJS }}>Nog geen camera's bij dit evenement.</span>}
         {bronnen.map(b => (
@@ -192,4 +209,25 @@ function TrefferKaart({ t, klaar }: { t: Zoekopdracht['treffers'][number]; klaar
       </div>
     </div>
   );
+}
+
+// Signalement in vaste velden (Boaz 24-12-2026: haar, jas, schoenen, soort broek, outfit, man/vrouw,
+// postuur). Geen huidskleur (bijzonder persoonsgegeven: eerst langs een privacyjurist) en geen lengte
+// (Boaz denkt nog na hoe die te schatten). Wordt één leesbare tekst: die staat ook in het logboek.
+const KENMERKEN: { id: string; naam: string; keuzes?: string[]; voorbeeld?: string }[] = [
+  { id: 'indruk', naam: 'Indruk', keuzes: ['man', 'vrouw'] },
+  { id: 'leeftijd', naam: 'Leeftijd', keuzes: ['kind', 'tiener', 'volwassene', 'oudere'] },
+  { id: 'postuur', naam: 'Postuur', keuzes: ['slank', 'gemiddeld', 'fors'] },
+  { id: 'haar', naam: 'Haar', voorbeeld: 'Haar: blond, lang, staart' },
+  { id: 'boven', naam: 'Jas of bovenkleding', voorbeeld: 'Jas: rode regenjas' },
+  { id: 'broek', naam: 'Broek', keuzes: ['spijkerbroek', 'trainingsbroek', 'korte broek', 'rok of jurk', 'nette broek', 'legging'] },
+  { id: 'broekkleur', naam: 'Kleur broek', voorbeeld: 'Kleur broek: zwart' },
+  { id: 'schoenen', naam: 'Schoenen', voorbeeld: 'Schoenen: witte sneakers' },
+  { id: 'tas', naam: 'Tas of pet', voorbeeld: 'Tas/pet: blauwe rugzak' },
+];
+
+export function signalementTekst(k: Record<string, string>, verder: string): string {
+  const delen = KENMERKEN.filter(x => (k[x.id] ?? '').trim()).map(x => `${x.naam.toLowerCase()}: ${k[x.id].trim()}`);
+  if (verder.trim()) delen.push(verder.trim());
+  return delen.join('; ').slice(0, 600);
 }
