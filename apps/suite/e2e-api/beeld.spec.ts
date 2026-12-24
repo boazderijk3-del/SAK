@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, sineRegno } from './helpers';
+import { inloggen, maakAccount, python, sineRegno } from './helpers';
 
 // Camerabeeld en bodycams, fase 1 (beeld.py, 24-12-2026). De SAK-server draagt geen
 // beeld: een echte MediaMTX op localhost doet dat, met tools/mediadienst/mediamtx.yml
@@ -129,7 +129,10 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     await page.getByRole('button', { name: 'Bron toevoegen' }).click();
     const link = await page.locator('[data-zendgegevens] a', { hasText: 'Telefoon als camera' }).getAttribute('href');
     expect(link).toContain('/sak/beeld/zenden#');
-    await page.locator('[data-zendgegevens]').getByRole('button', { name: 'Ik heb hem opgeslagen' }).click();
+    // Voor een telefoon alleen de link; sleutel en adressen staan weggevouwen.
+    await expect(page.locator('[data-zendgegevens]')).toContainText(`Link voor ${tnaam}`);
+    await expect(page.locator('[data-zendgegevens] details')).not.toHaveAttribute('open', '');
+    await page.locator('[data-zendgegevens]').getByRole('button', { name: 'Klaar' }).click();
     const tel = await chromium.launch({ ...(process.env.CHROMIUM_PAD ? { executablePath: process.env.CHROMIUM_PAD } : { channel: 'chrome' }),
       args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
     const tp = await (await tel.newContext({ permissions: ['camera', 'microphone'] })).newPage();
@@ -166,6 +169,33 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     await tp.getByRole('button', { name: 'Start zonder geluid' }).click();
     await expect(tp.locator('[data-zend-stand="live"]')).toContainText('je deelt alleen beeld', { timeout: 20_000 });
     await expect(tp.locator('[data-geluid-zender]')).toHaveCount(0);
+
+    // Personeel: één knop op de eigen telefoon, geen bron of link van de meldkamer nodig.
+    const mnaam = 'Mo ' + randomUUID().slice(0, 4);
+    const mw = maakAccount(mnaam, 'personeel');
+    python(`
+import sys
+from sak_api import beheer
+sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podium B"))`, mw.email);
+    const mp = await (await tel.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 402, height: 874 } })).newPage();
+    mp.on('pageerror', e => fouten.push(e.message));
+    await inloggen(mp, mw, '/sak/mobiel');
+    await expect(mp).toHaveURL(/\/sak\/mobiel/);
+    await mp.locator('[data-beeld-knop]').getByRole('button', { name: 'Live met geluid' }).click();
+    await expect(mp.locator('[data-zelf-zenden] [data-zend-stand="live"]')).toContainText('je deelt beeld en geluid', { timeout: 20_000 });
+    await mp.screenshot({ path: 'test-results/beeld-personeel.png' });
+    // In de meldkamer verschijnt hij vanzelf, met zijn naam en post.
+    await page.goto(`/sak/meldkamer?project=${sr}`);
+    const mstrook = page.locator(`[data-strook-beeld="Telefoon ${mnaam}"]`);
+    await expect(mstrook).toContainText('live', { timeout: 20_000 });
+    await expect(mstrook).toContainText('Podium B');
+    // En in de mobiele meldkamer: een rij Beeld die naar de tegels leidt.
+    await page.goto(`/sak/meldkamer/mobiel?project=${sr}`);
+    await expect(page.locator('[data-beeld-mobiel]')).toContainText('live', { timeout: 20_000 });
+    await page.locator('[data-beeld-mobiel]').click();
+    await expect(page).toHaveURL(/van=mobiel/);
+    await expect(page.locator(`[data-tegel="Telefoon ${mnaam}"]`).first()).toHaveAttribute('data-live', 'true');
+    await expect(page.locator('[data-muur-openen]')).toHaveCount(0);
     await tel.close();
 
     // De bodycam stopt: "Geen beeld" in woorden.
@@ -195,7 +225,8 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     const tbron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === tnaam);
     let tstuk: { id: string } | undefined;
     await expect.poll(async () => {
-      tstuk = (await (await page.request.get(`/api/sak/beeld/bronnen/${tbron.id}/opnames`)).json()).opnames.find((o: { stand: string; duurMs: number }) => o.stand === 'klaar' && o.duurMs > 2000);
+      // De nieuwste staat bovenaan; de oudste is van de start mét geluid (daarna kwam er een zonder).
+      tstuk = [...(await (await page.request.get(`/api/sak/beeld/bronnen/${tbron.id}/opnames`)).json()).opnames].reverse().find((o: { stand: string; duurMs: number }) => o.stand === 'klaar' && o.duurMs > 2000);
       return !!tstuk;
     }, { timeout: 20_000 }).toBe(true);
     writeFileSync('/tmp/sak-e2e-telefoon.mp4', await (await page.request.get(`/api/sak/beeld/opnames/${tstuk!.id}/download`)).body());

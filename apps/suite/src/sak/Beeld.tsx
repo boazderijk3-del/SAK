@@ -37,6 +37,7 @@ export function Beeld() {
   const [groot, setGroot] = useState<string | null>(zoek.get('bron'));
   // Muur: alleen het beeld, voor een eigen scherm in een meldkamer met meerdere schermen (Boaz, 24-12-2026).
   const muur = zoek.get('muur') === '1';
+  const vanMobiel = zoek.get('van') === 'mobiel';
   const [open, setOpen] = useState<Set<string>>(() => new Set(zoek.get('bron') ? [zoek.get('bron')!] : []));
   const [nieuw, setNieuw] = useState<NieuweBron | null>(null);
   const [personeel, setPersoneel] = useState<Personeelslid[]>([]);
@@ -77,14 +78,14 @@ export function Beeld() {
         </select>
         <span data-live={!fout} style={{ fontSize: 12, color: fout ? ROOD : GROEN }}>{fout ? '● Verbinding kwijt' : '● Live'}</span>
         <div style={{ flex: 1 }} />
-        {!muur && pid && (
+        {!muur && !vanMobiel && pid && (
           <button data-muur-openen onClick={() => window.open(`/sak/beeld?project=${pid}&muur=1`, `sak-beeld-${pid}`, 'popup,width=1280,height=800')}
             title="Alleen het beeld, in een eigen venster: sleep het naar een ander scherm en zet het op volledig scherm (F11)"
             style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6 }}>{ms('open_in_new', 17)}Op eigen scherm</button>
         )}
         {muur
           ? <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6 }}>{ms('fullscreen', 17)}Volledig scherm</button>
-          : <Link to={pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('notifications', 17)}Meldkamer</Link>}
+          : <Link to={vanMobiel ? `/sak/meldkamer/mobiel${pid ? `?project=${pid}` : ''}` : pid ? `/sak/meldkamer?project=${pid}` : '/sak/meldkamer'} style={{ ...knop(), display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}>{ms('notifications', 17)}Meldkamer</Link>}
       </header>
       {fout && <div role="alert" style={{ padding: '8px 14px', background: 'rgba(255,95,87,.12)', borderBottom: `1px solid ${ROOD}`, fontSize: 13 }}>{fout} Wat je ziet kan verouderd zijn.</div>}
       {melding && <div role="alert" style={{ padding: '8px 14px', background: 'rgba(242,179,61,.1)', borderBottom: `1px solid ${GOUD}`, fontSize: 13 }}>{melding}</div>}
@@ -102,8 +103,9 @@ export function Beeld() {
         </div>
       ))}
 
-      <main data-muur={muur} style={{ padding: muur ? 10 : 16, display: 'grid', gridTemplateColumns: muur ? 'minmax(0,1fr)' : 'minmax(0,2fr) minmax(280px,1fr)', gap: 16, alignItems: 'start' }}>
-        <section aria-label="Beeld" style={paneel}>
+      {/* Op een telefoon (mobiele meldkamer) schuift het beheer onder het beeld. */}
+      <main data-muur={muur} style={{ padding: muur ? 10 : 'clamp(8px, 2vw, 16px)', display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+        <section aria-label="Beeld" style={{ ...paneel, flex: '2 1 520px' }}>
           <div style={KOP}>Beeld</div>
           {!stand ? <div style={{ color: GRIJS, fontSize: 13 }}>{fout ? '' : 'Laden…'}</div>
             : !stand.aan ? <div data-beeld-uit style={{ color: GRIJS, fontSize: 13 }}>Camerabeeld staat uit voor dit evenement. Zet het rechts aan; tot dan weigert de mediadienst zenden en kijken.</div>
@@ -130,7 +132,7 @@ export function Beeld() {
           </div>
         </section>
 
-        {!muur && <aside style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {!muur && <aside style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: '1 1 300px', minWidth: 0 }}>
           <section aria-label="Camerabeeld aan of uit" style={paneel}>
             <div style={KOP}>Camerabeeld voor dit evenement</div>
             {stand && (
@@ -294,6 +296,26 @@ function Zendgegevens({ n, sluit }: { n: NieuweBron; sluit: () => void }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <span style={{ color: GRIJS }}>{label}</span>
       <code style={{ font: "12px 'JetBrains Mono',monospace", wordBreak: 'break-all', background: '#0a0c0e', padding: 6 }}>{x}</code>
+    </div>
+  );
+  const [gekopieerd, setGekopieerd] = useState(false);
+  // Een telefoon heeft alleen de link nodig (Boaz zag bij de test vijf adressen en had er één nodig).
+  if (n.soort === 'telefoon' && telefoon) return (
+    <div data-zendgegevens style={{ border: `1px solid ${GOUD}`, padding: 10, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <b>Link voor {n.naam}</b>
+      <span style={{ color: GRIJS }}>Stuur deze link naar de telefoon die gaat filmen. Hij werkt zonder inloggen; je ziet hem maar één keer.</span>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button onClick={() => navigator.clipboard?.writeText(telefoon).then(() => setGekopieerd(true)).catch(() => {})} style={knop(true)}>{gekopieerd ? 'Gekopieerd' : 'Kopieer link'}</button>
+        {'share' in navigator && <button onClick={() => navigator.share({ title: `SAK · ${n.naam}`, url: telefoon }).catch(() => {})} style={knop()}>Delen…</button>}
+        <a href={telefoon} target="_blank" rel="noreferrer" style={{ ...knop(), textDecoration: 'none' }}>Telefoon als camera: open hier</a>
+      </div>
+      <span style={{ color: GRIJS }}>Heeft iemand een personeelsaccount, dan is geen link nodig: in de app staat de knop "Live met geluid" of "Live zonder geluid".</span>
+      <details style={{ color: GRIJS }}>
+        <summary style={{ cursor: 'pointer' }}>Sleutel en andere adressen</summary>
+        {regel('Sleutel', n.sleutel)}
+        {regel('WHIP (WebRTC, versleuteld)', n.zenden.whip)}
+      </details>
+      <button onClick={sluit} style={knop()}>Klaar</button>
     </div>
   );
   return (

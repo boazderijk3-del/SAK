@@ -26,6 +26,7 @@ import { ReferentieBalk, useVerdieping } from './MobielVerdieping';
 import { plekBijHulp } from './sensoren';
 import { LocatieKnop } from './MobielPlek';
 import { NoodknopKaart } from './MobielNoodknop';
+import { BeeldKnop } from './MobielBeeld';
 import { SakSchild } from '../onderdelen/SakSchild';
 import type { Rechten } from './werkplekken';
 import { Alarmen } from './MobielAlarmen';
@@ -604,6 +605,7 @@ export function Mobiel() {
               <div className="sak-kaart" style={{ padding: 18, border: '1px dashed #2c343c', color: '#8a949e', fontSize: 15, textAlign: 'center' }}>Geen acties voor jou. Blijf op je post.</div>
             )}
           </>}
+          <BeeldKnop projectId={plek?.projectId} />
           {/* Melden mag iedereen (Boaz 17-12-2026); de lijst zien en afvinken alleen met het recht. */}
           <OnveiligMobiel lijst={recht('onveilig')} verstuur={wacht.verstuur} positie={plek?.post ?? ''} ververs={ververs} />
           {recht('gevonden_toevoegen') && <GevondenKnop verstuur={wacht.verstuur} positie={plek?.post ?? ''} />}

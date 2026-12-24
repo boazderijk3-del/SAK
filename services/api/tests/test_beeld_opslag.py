@@ -1,6 +1,7 @@
 """Beeld opslaan (Boaz, 24-12-2026): elk stuk van een minuut gaat rechtstreeks naar de
 objectopslag, is binnen de termijn te downloaden en wordt daarna verwijderd."""
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
@@ -196,3 +197,31 @@ def test_geluid_alleen_bij_een_bron_die_het_mag_en_meeluisteren_staat_in_het_log
     # Een bodycam mag geluid als de meldkamer dat bewust aanzet.
     br = _bron(beheer, soort="bodycam", naam="Bodycam met geluid", geluid=True)
     assert _stuk(beheer["app"], br["pad"]).text.splitlines()[3] == "met-geluid"
+
+
+def test_personeel_streamt_met_een_knop_eigen_bron_en_elke_start_een_nieuwe_sleutel(beheer, media):
+    from test_beeld import _toegang
+    tel = aanmelden(beheer, _naam())
+    pid = beheer["pid"]
+    # Beeld uit: de knop verschijnt niet, en starten zegt waarom.
+    _aan(beheer, False)
+    e = next(x for x in tel.get("/api/mobiel/beeld").json()["evenementen"] if x["projectId"] == pid)
+    assert e["aan"] is False and e["kan"] is False
+    r = tel.post(f"/api/mobiel/beeld/{pid}/start")
+    assert r.status_code == 409 and "niet aangezet" in r.json()["detail"]["fout"]
+    _aan(beheer)
+    assert next(x for x in tel.get("/api/mobiel/beeld").json()["evenementen"] if x["projectId"] == pid)["kan"] is True
+    a = tel.post(f"/api/mobiel/beeld/{pid}/start").json()
+    assert a["whip"].endswith("/whip") and a["sleutel"].startswith("beeld_") and a["geluid"] is True
+    pad = a["whip"].split("/")[-2]
+    assert _toegang(beheer["app"], pad, "publish", a["sleutel"]).status_code == 200
+    # Tweede start: dezelfde bron, nieuwe sleutel; de oude werkt niet meer.
+    b = tel.post(f"/api/mobiel/beeld/{pid}/start").json()
+    assert b["bron"] == a["bron"] and b["sleutel"] != a["sleutel"]
+    assert _toegang(beheer["app"], pad, "publish", a["sleutel"]).status_code == 401
+    assert _toegang(beheer["app"], pad, "publish", b["sleutel"]).status_code == 200
+    # De meldkamer ziet de bron, op naam van de drager.
+    bron = next(x for x in beheer["c"].get(f"/api/sak/beeld/{pid}").json()["bronnen"] if x["id"] == a["bron"])
+    assert bron["soort"] == "telefoon" and bron["dragerId"] and bron["naam"].startswith("Telefoon ")
+    # Niet voor een evenement waar je niet werkt.
+    assert tel.post(f"/api/mobiel/beeld/{uuid.uuid4()}/start").status_code == 403

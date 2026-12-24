@@ -327,7 +327,7 @@ def nieuwe_bron(pid: uuid.UUID, body: NieuweBron, request: Request, g: dict = De
                      g["id"], geluid))
         _audit(con, g["id"], "beeld.bron", _ip(request), project=str(pid), bron=str(bid), naam=naam, soort=body.soort,
                geluid=geluid)
-    return {"id": str(bid), "naam": naam, "pad": pad, "sleutel": sleutel, "zenden": _zenden(pad, sleutel)}
+    return {"id": str(bid), "naam": naam, "soort": body.soort, "pad": pad, "sleutel": sleutel, "zenden": _zenden(pad, sleutel)}
 
 
 class Wijzig(BaseModel):
@@ -597,3 +597,65 @@ def zet_opslag(pid: uuid.UUID, body: Opslag, request: Request, g: dict = Depends
                     (pid, body.opslaan, body.bewaarDagen, body.meldingDagen))
         _audit(con, g["id"], "beeld.opslag", _ip(request), project=str(pid), **body.model_dump())
     return overzicht(pid, g)
+
+
+# ------------------------------------------------------------------ zelf streamen (24-12-2026)
+# "als je een personeels account heb dan moet je met 1 knop kunnen gaan streamen" (Boaz).
+# Geen bron aanmaken en geen link sturen: wie als personeel is ingelogd, krijgt bij elke
+# start een eigen telefoonbron (één per persoon per evenement) met een verse zendsleutel.
+# De meldkamer houdt het laatste woord: beeld moet aan staan voor het evenement.
+
+from .opdrachten import personeel_gebruiker  # noqa: E402
+
+
+def _kan_zelf(con, pid) -> tuple[bool, str | None]:
+    p = con.execute("select p.status, coalesce(bp.aan, false) as aan from ssot.project p"
+                    " left join sak.beeld_project bp on bp.project_id = p.id where p.id = %s", (pid,)).fetchone()
+    if p is None or not p["aan"]:
+        return False, "De meldkamer heeft camerabeeld niet aangezet voor dit evenement."
+    if p["status"] != "Actief":
+        return False, "Dit evenement staat niet op Actief."
+    if instelling() is None:
+        return False, "Er is nog geen mediadienst gekoppeld."
+    return True, None
+
+
+@router.get("/api/mobiel/beeld")
+def mijn_beeld(g: dict = Depends(personeel_gebruiker)):
+    """Per evenement: mag ik zenden? Staat beeld uit, dan toont de app de knop niet."""
+    uit = []
+    with pool().connection() as con:
+        for p in g["plekken"]:
+            kan, waarom = _kan_zelf(con, p["project_id"])
+            aan = con.execute("select coalesce(aan, false) as aan from sak.beeld_project where project_id = %s",
+                              (p["project_id"],)).fetchone()
+            uit.append({"projectId": str(p["project_id"]), "aan": bool(aan and aan["aan"]), "kan": kan, "waarom": waarom})
+    return {"evenementen": uit}
+
+
+@router.post("/api/mobiel/beeld/{pid}/start")
+def zelf_starten(pid: uuid.UUID, request: Request, g: dict = Depends(personeel_gebruiker)):
+    plek = next((p for p in g["plekken"] if p["project_id"] == pid), None)
+    if plek is None:
+        raise HTTPException(403, {"fout": "Je werkt niet bij dit evenement."})
+    sleutel = "beeld_" + secrets.token_urlsafe(32)
+    with pool().connection() as con:
+        kan, waarom = _kan_zelf(con, pid)
+        if not kan:
+            raise HTTPException(409, {"fout": waarom})
+        naam = f"Telefoon {plek['roepnaam'] or g['naam']}"[:60]
+        b = con.execute("select id, pad, geluid from sak.beeld_bron where project_id = %s and drager_id = %s"
+                        " and soort = 'telefoon' and actief order by aangemaakt desc limit 1", (pid, g["id"])).fetchone()
+        if b is None:
+            bid, pad = uuid.uuid4(), f"t-{secrets.token_hex(5)}"
+            con.execute("insert into sak.beeld_bron (id, project_id, naam, soort, positie, drager_id, pad, sleutel_hash,"
+                        " aangemaakt_door, geluid) values (%s, %s, %s, 'telefoon', %s, %s, %s, %s, %s, true)",
+                        (bid, pid, naam, plek["post"] or "", g["id"], pad, _hash(sleutel), g["id"]))
+            geluid = True
+        else:
+            bid, pad, geluid = b["id"], b["pad"], b["geluid"]
+            # Elke start een nieuwe sleutel: een oude link of een gestolen sleutel werkt dan niet meer.
+            con.execute("update sak.beeld_bron set sleutel_hash = %s, naam = %s, positie = %s where id = %s",
+                        (_hash(sleutel), naam, plek["post"] or "", bid))
+        _audit(con, g["id"], "beeld.zelf_gestart", _ip(request), project=str(pid), bron=str(bid))
+    return {"bron": str(bid), "naam": naam, "whip": _zenden(pad, sleutel)["whip"], "sleutel": sleutel, "geluid": geluid}

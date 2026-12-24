@@ -22,7 +22,7 @@ export type Opname = {
   bewarenTot: string; meldingId: string | null; meldingNummer: number | null;
 };
 export type NieuweBron = {
-  id: string; naam: string; pad: string; sleutel: string;
+  id: string; naam: string; soort: Soort; pad: string; sleutel: string;
   zenden: { whip?: string; rtsp?: string; srt?: string; rtmp?: string };
 };
 
@@ -56,5 +56,8 @@ export const beeld = {
     vraag<Beeld>(`/api/sak/beeld/${pid}/opslag`, { method: 'PUT', body: JSON.stringify(o) }),
   download: (oid: string) => `/api/sak/beeld/opnames/${oid}/download`,
   kijken: (bid: string) => vraag<{ whep: string; sleutel: string; geldigTot: string; geluid: boolean }>(`/api/sak/beeld/bronnen/${bid}/kijken`, { method: 'POST' }),
+  // Personeel: zelf streamen met één knop (beeld.py, zelf_starten).
+  mijn: () => vraag<{ evenementen: { projectId: string; aan: boolean; kan: boolean; waarom: string | null }[] }>('/api/mobiel/beeld'),
+  zelf: (pid: string) => vraag<{ bron: string; naam: string; whip: string; sleutel: string; geluid: boolean }>(`/api/mobiel/beeld/${pid}/start`, { method: 'POST' }),
   luisteren: (bid: string) => vraag<{ ok: boolean }>(`/api/sak/beeld/bronnen/${bid}/luisteren`, { method: 'POST' }),
 };
