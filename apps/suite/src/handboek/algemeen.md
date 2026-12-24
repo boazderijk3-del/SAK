@@ -1,6 +1,6 @@
 # Over SAK
 
-SAK (Security Assistance Kit) brengt de juiste informatie bij de juiste mensen tijdens een evenement. Meldingen komen binnen bij de meldkamer: via de meldpagina, WhatsApp, de portofoon of via jullie eigen telefoons. De centralist zet er taken voor uit, en die komen op jouw telefoon.
+SAK (Security Assistance Kit) brengt de juiste informatie bij de juiste mensen tijdens een evenement. Meldingen komen binnen bij de meldkamer: via de meldpagina, WhatsApp, de telefoonlijn, de portofoon of via jullie eigen telefoons. De centralist zet er taken voor uit, en die komen op jouw telefoon.
 
 Twee dingen om altijd te onthouden:
 

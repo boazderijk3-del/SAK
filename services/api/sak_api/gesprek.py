@@ -101,7 +101,7 @@ def push_binnen(gs, tekst: str) -> None:
     """Een nieuw bericht in een gesprek: ook als pushmelding naar de mobiele meldkamer
     (Boaz 17-12-2026). Geen naam of nummer van de afzender, alleen het begin van de tekst."""
     from . import push
-    kop = "Nieuw WhatsApp-bericht" if gs["kanaal"] == "whatsapp" else "Nieuw bericht van een melder"
+    kop = {"whatsapp": "Nieuw WhatsApp-bericht", "telefoon": "Telefoon"}.get(gs["kanaal"], "Nieuw bericht van een melder")
     push.meldkamer(gs["project_id"], kop, tekst[:100], tag=f"gesprek-{gs['id']}", soort="bericht",
                    melding=gs["melding_id"], tab=None if gs["melding_id"] else "gesprekken")
 
@@ -120,7 +120,9 @@ def _berichten(con, gid, voor_melder=False) -> list[dict]:
         return uit
     return [{"id": str(r["id"]), "tijd": r["tijd"].isoformat(), "richting": r["richting"], "door": r["naam"],
              "tekst": r["tekst"], "snelknop": r["snelknop"], "status": r["status"], "fout": r["fout"],
-             "automatisch": r["automatisch"]} for r in rijen]
+             "automatisch": r["automatisch"],
+             # Telefoon: het stukje geluid achter deze regel (af te spelen, telefoon.py).
+             **({"fragment": r["extern_id"][9:]} if (r["extern_id"] or "").startswith("telefoon:") else {})} for r in rijen]
 
 
 def _uit(con, gs, met_berichten=True) -> dict:
@@ -129,6 +131,11 @@ def _uit(con, gs, met_berichten=True) -> dict:
     ongelezen = con.execute(
         "select count(*) as n from sak.gesprek_bericht where gesprek_id = %s and richting = 'in'"
         " and tijd > coalesce(%s, '-infinity'::timestamptz)", (gs["id"], gs["gelezen_tot"])).fetchone()["n"]
+    if gs["kanaal"] == "telefoon":
+        # Een gemist gesprek zonder voicemail heeft geen regels, maar is wel nieuw.
+        ongelezen += con.execute("select count(*) as n from sak.telefoon_oproep where gesprek_id = %s"
+                                 " and begin_op > coalesce(%s, '-infinity'::timestamptz)",
+                                 (gs["id"], gs["gelezen_tot"])).fetchone()["n"]
     d = {"id": str(gs["id"]), "kanaal": gs["kanaal"], "meldingId": str(gs["melding_id"]) if gs["melding_id"] else None,
          "projectId": str(gs["project_id"]) if gs.get("project_id") else None,
          "soort": gs["soort"], "naam": gs["naam"], "gemaakt": gs["gemaakt"].isoformat(),
@@ -141,12 +148,15 @@ def _uit(con, gs, met_berichten=True) -> dict:
          "telefoon": ("…" + gs["telefoon"][-4:]) if gs["telefoon"] else None}
     if gs["kanaal"] == "whatsapp":
         d["venster"] = whatsapp.venster(gs, nu, con)
+    if gs["kanaal"] == "telefoon":
+        from . import telefoon
+        d["oproepen"] = telefoon.oproepen(con, gs["id"])
     if gs.get("contact_id"):
         from .whatsapp_taken import contact_kort
         d["contact"] = contact_kort(con, gs["contact_id"])
     # Ook bij een gesprek dat eerder als los bericht werd ingedeeld: berichten van daarna
     # krijgen weer een voorstel. Niet bij een gesprek dat bij een melding hoort.
-    if gs["kanaal"] == "whatsapp" and gs["melding_id"] is None and not gs.get("contact_id"):
+    if gs["kanaal"] in ("whatsapp", "telefoon") and gs["melding_id"] is None and not gs.get("contact_id"):
         d["ai"] = ai_voorstel.laatste(con, gs)
     if met_berichten:
         d["berichten"] = _berichten(con, gs["id"])
@@ -327,11 +337,12 @@ def gesprekken(project: uuid.UUID | None = None, g: dict = Depends(sak_gebruiker
     from . import whatsapp
     with pool().connection() as con:
         rijen = con.execute(
-            "select gs.*, (select max(tijd) from sak.gesprek_bericht b where b.gesprek_id = gs.id) as laatst"
+            "select gs.*, greatest((select max(tijd) from sak.gesprek_bericht b where b.gesprek_id = gs.id),"
+            " (select max(begin_op) from sak.telefoon_oproep o where o.gesprek_id = gs.id)) as laatst"
             f" from sak.gesprek gs where {BESTAAT}"
             " and (%s::uuid is null or gs.project_id = %s)"
             " and (%s::uuid[] is null or gs.project_id = any(%s))"   # de eigen ruimte (ruimte.py)
-            " and (gs.kanaal = 'whatsapp' or exists (select 1 from sak.gesprek_bericht b where b.gesprek_id = gs.id))"
+            " and (gs.kanaal in ('whatsapp', 'telefoon') or exists (select 1 from sak.gesprek_bericht b where b.gesprek_id = gs.id))"
             " order by gs.gesloten is not null, gs.soort is not null, laatst desc nulls last limit 500",
             (project, project, projecten_filter(g), projecten_filter(g))).fetchall()
         return {"gesprekken": [_uit(con, r, met_berichten=False) | {"laatst": r["laatst"].isoformat() if r["laatst"] else None,
@@ -370,6 +381,8 @@ def sturen(gid: uuid.UUID, body: Uit, request: Request, g: dict = Depends(sak_ge
             return _uit(con, gs)
         if gs["gesloten"] or gs["geanonimiseerd"]:
             raise HTTPException(409, {"fout": "Dit gesprek is gesloten."})
+        if gs["kanaal"] == "telefoon":
+            raise HTTPException(409, {"fout": "Een beller kun je niet schrijven. Bel terug vanaf de meldkamertelefoon."})
         if gs["kanaal"] == "whatsapp":
             antwoorden = SNEL.get(body.snelknop or "", {}).get("antwoorden", [])
             # Na 24 uur stilte (of nog nooit): het gesprek-sjabloon met de naam van het evenement,
@@ -424,9 +437,11 @@ def indelen(gid: uuid.UUID, body: Indelen, request: Request, g: dict = Depends(s
             raise HTTPException(409, {"fout": "Dit gesprek hoort al bij een melding."})
         if body.soort == "melding":
             eerste = con.execute("select tekst, tijd from sak.gesprek_bericht where gesprek_id = %s and richting = 'in'"
-                                 " order by tijd limit 5", (gid,)).fetchall()
+                                 " and snelknop is distinct from 'telefoon:geen-tekst' order by tijd limit 5", (gid,)).fetchall()
             voorval = eerste[0]["tijd"] if eerste else con.execute("select now() as t").fetchone()["t"]
-            tekst = "[WhatsApp] " + " / ".join(r["tekst"] for r in eerste)[:3900] if eerste else "[WhatsApp]"
+            kop = "[Telefoon]" if gs["kanaal"] == "telefoon" else "[WhatsApp]"
+            tekst = kop + " " + " / ".join(r["tekst"] for r in eerste)[:3900] if eerste else kop
+            bron = "telefoon" if gs["kanaal"] == "telefoon" else "whatsapp"
             p = con.execute("select opdrachtgever_id from ssot.project where id = %s", (gs["project_id"],)).fetchone()
             mid = uuid.uuid4()
             # Een onveilige situatie krijgt ook de soort, zodat hij meteen op de lijst onveilige
@@ -448,15 +463,15 @@ def indelen(gid: uuid.UUID, body: Indelen, request: Request, g: dict = Depends(s
                 categorie = soorten.onveilig((i or {}).get("categorieen") or [])["sleutel"]
             contact = {"anon": False, "naam": gs["naam"], "telefoon": "+" + gs["telefoon"]} if gs["telefoon"] else {"anon": True}
             con.execute("insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, type, prioriteit,"
-                        " locatie, tekst, contact, verifieerbaar, kanaal, categorie) values (%s, %s, %s, %s, 'whatsapp', 'whatsapp', %s, %s, %s, %s, %s, %s, 'whatsapp', %s)",
-                        (mid, p["opdrachtgever_id"], gs["project_id"], voorval, soort_type, body.prioriteit,
-                         body.locatie.strip(), tekst, json.dumps(contact), bool(gs["telefoon"]), categorie))
+                        " locatie, tekst, contact, verifieerbaar, kanaal, categorie) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (mid, p["opdrachtgever_id"], gs["project_id"], voorval, bron, bron, soort_type, body.prioriteit,
+                         body.locatie.strip(), tekst, json.dumps(contact), bool(gs["telefoon"]), bron, categorie))
             # Met het AI-voorstel in beeld: het voorstel weet wat de centralist anders koos (ai_voorstel.py).
             vid = ai_voorstel.gebruikt(con, body.ai_voorstel, gid, g, {
                 "indeling": "melding", "soort": categorie or "geen", "plek": body.locatie.strip() or "onbekend",
                 "prioriteit": body.prioriteit})
             con.execute("insert into sak.melding_log (melding_id, door, actie, details) values (%s, %s, 'binnengekomen', %s)",
-                        (mid, g["id"], json.dumps({"bron": "whatsapp", "gesprek": str(gid), **({"ai_voorstel": vid} if vid else {})})))
+                        (mid, g["id"], json.dumps({"bron": bron, "gesprek": str(gid), **({"ai_voorstel": vid} if vid else {})})))
             con.execute("update sak.gesprek set soort = 'melding', melding_id = %s, ingedeeld = now() where id = %s", (mid, gid))
         elif body.soort == "informatie":
             if body.melding is None or not con.execute("select 1 from sak.melding where id = %s and project_id = %s",

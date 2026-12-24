@@ -1,4 +1,4 @@
-"""Spraak naar tekst voor het portoverkeer (porto.py), achter één aansluiting.
+"""Spraak naar tekst voor het portoverkeer (porto.py) en de telefoonlijn (telefoon.py), achter één aansluiting.
 
 Welke herkenner, kies je op de Systeempagina (blok "Spraakherkenning"):
 - openai: de dienst van OpenAI (VS), met de sleutel die daar al staat voor de AI-agent.
@@ -71,15 +71,17 @@ def extensie(mime: str) -> str:
     return _EXTENSIE.get((mime or "").split(";")[0].strip().lower(), "wav")
 
 
-def schrijf_uit(audio: bytes, mime: str, woorden: list[str], c: dict | None = None) -> tuple[str, str]:
-    """Geeft (tekst, door). Gooit NietIngesteld of RuntimeError bij een storing."""
+def schrijf_uit(audio: bytes, mime: str, woorden: list[str], c: dict | None = None,
+               inleiding: str = "Portofoonverkeer van de beveiliging.") -> tuple[str, str]:
+    """Geeft (tekst, door). Gooit NietIngesteld of RuntimeError bij een storing.
+    `inleiding` zegt de herkenner wat voor geluid het is (porto, of de telefoonlijn: telefoon.py)."""
     c = c or instelling()
     if c is None:
         raise NietIngesteld("Uitschrijven staat uit: kies een spraakherkenner op de Systeempagina.")
     velden = {"model": c["model"], "language": "nl", "response_format": "json"}
     if woorden:
         # Een woordenlijst als prompt: de herkenner kiest bij twijfel deze spelling.
-        velden["prompt"] = "Portofoonverkeer van de beveiliging. Roepnamen en posten: " + ", ".join(woorden[:80]) + "."
+        velden["prompt"] = inleiding + " Roepnamen en posten: " + ", ".join(woorden[:80]) + "."
     naam = "uitzending." + extensie(mime)
     lijf, soort = _formulier(velden, audio, mime, naam)
     kop = {"Content-Type": soort, "Accept": "application/json"}

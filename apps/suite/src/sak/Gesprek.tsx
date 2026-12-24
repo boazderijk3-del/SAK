@@ -7,7 +7,7 @@
 // - GesprekkenPaneel: rechts in de meldkamer. Wat binnenkwam en nog geen
 //   melding is (WhatsApp), met indelen: melding, informatie, of los bericht.
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { aiApi, ApiFout, gesprekApi, inGroep, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit, type WhatsappTaakSoort, type AiVoorstel, type GesprekSoort } from './api';
+import { aiApi, ApiFout, gesprekApi, inGroep, tijd, type Gesprek, type Melding, type MeldingDetail, type Prio, type Snelknop, type WhatsappContact, type WhatsappSjablonen, type WhatsappStand, type WhatsappTaak, type WhatsappTaakStatus, type InformatieUit, type WhatsappTaakSoort, type AiVoorstel, type GesprekSoort, telefoonApi, type TelefoonOproep, type TelefoonStand } from './api';
 import { uuid7 } from './uuid7';
 
 const ms = (size: number, extra: CSSProperties = {}): CSSProperties =>
@@ -24,7 +24,47 @@ let snelCache: Snelknop[] = [];
 
 export function kanaalNaam(g: Gesprek) {
   if (g.contact) return `${g.contact.naam} · ${g.contact.groepNaam}${g.telefoon ? ' ' + g.telefoon : ''}`;
+  if (g.kanaal === 'telefoon') return `Telefoon · ${g.telefoon ? 'beller ' + g.telefoon : 'afgeschermd nummer'}`;
   return g.kanaal === 'whatsapp' ? `WhatsApp${g.naam ? ' · ' + g.naam : ''}${g.telefoon ? ' ' + g.telefoon : ''}` : 'Melder via de meldpagina';
+}
+
+const TEL = '#5cc8ff';
+/** Icoon en kleur per kanaal, overal hetzelfde. */
+export function kanaalIcoon(g: Gesprek): [string, string] {
+  if (g.contact) return ['badge', '#8a949e'];
+  return g.kanaal === 'whatsapp' ? ['chat', WA] : g.kanaal === 'telefoon' ? ['call', TEL] : ['language', '#8a949e'];
+}
+
+const UITKOMST: Record<TelefoonOproep['uitkomst'], [string, string]> = {
+  'gaat over': ['Gaat over', GOUD], 'in gesprek': ['In gesprek', TEL], opgenomen: ['Opgenomen', GROEN],
+  voicemail: ['Voicemail ingesproken', GOUD], gemist: ['Gemist, geen voicemail', GOUD], opgehangen: ['Opgehangen vóór opnemen', GOUD],
+};
+
+/** Telefoon: elke keer dat deze beller belde, met hoe het afliep. Gemist is goud: daar moet iemand naar kijken. */
+function Oproepen({ oproepen }: { oproepen: TelefoonOproep[] }) {
+  return (
+    <div role="list" aria-label="Oproepen" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+      {oproepen.map(o => {
+        const [tekst, kleur] = UITKOMST[o.uitkomst];
+        const duur = o.duurS != null ? ` · ${o.duurS < 60 ? o.duurS + ' s' : Math.round(o.duurS / 60) + ' min'}` : '';
+        return (
+          <div role="listitem" key={o.id} data-oproep={o.uitkomst}
+            style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 12, padding: '5px 8px', border: '1px solid #232a31', borderLeft: `3px solid ${kleur}` }}>
+            <Icoon n={o.uitkomst === 'voicemail' ? 'voicemail' : o.uitkomst === 'opgenomen' || o.uitkomst === 'in gesprek' ? 'call' : 'phone_missed'} s={15} st={{ color: kleur }} />
+            <span style={{ color: kleur, fontWeight: 600 }}>{tekst}</span>
+            <span style={{ color: '#8a949e' }}>
+              {tijd(o.begin)}{o.opgenomenDoor && o.uitkomst !== 'gaat over' ? ` · door ${o.opgenomenDoor}` : ''}{duur}
+            </span>
+            <span style={{ marginLeft: 'auto', fontSize: 11, color: o.stroom === 'geen' && o.einde ? GOUD : '#8a949e' }}>
+              {o.stroom === 'loopt' ? <><span className="sak-puls" style={{ color: ROOD }}>●</span> live uitschrijven</>
+                : o.stroom === 'geen' ? (o.einde ? 'geen geluid ontvangen: geen tekst' : '')
+                : o.fragmenten ? `${o.fragmenten} stuk${o.fragmenten === 1 ? '' : 'ken'} spraak` : 'geen spraak'}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Eén gesprek: de berichten en antwoorden. */
@@ -75,6 +115,7 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
           {(g.taken ?? []).slice(-3).map(t => <TaakRegel key={t.id} t={t} metWie={false} />)}
         </div>
       )}
+      {g.kanaal === 'telefoon' && <Oproepen oproepen={g.oproepen ?? []} />}
       {(g.eerder ?? []).length > 0 && (
         <details data-eerder style={{ fontSize: 12, color: '#8a949e' }}>
           <summary style={{ cursor: 'pointer' }}>Eerdere gesprekken met dit nummer ({g.eerder!.length})</summary>
@@ -94,7 +135,8 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
         style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: compact ? 260 : 340, overflowY: 'auto', padding: 2 }}>
         {(g.berichten ?? []).length === 0 && (
           <div style={{ fontSize: 12, color: '#8a949e' }}>
-            {g.kanaal === 'web' ? 'De melder heeft nog niets geschreven. Je kunt wel al een vraag sturen: die ziet hij op de meldpagina.' : 'Nog geen berichten.'}
+            {g.kanaal === 'web' ? 'De melder heeft nog niets geschreven. Je kunt wel al een vraag sturen: die ziet hij op de meldpagina.'
+              : g.kanaal === 'telefoon' ? 'Nog geen tekst. Wat de beller zegt, verschijnt hier een paar seconden na elke zin.' : 'Nog geen berichten.'}
           </div>
         )}
         {(g.berichten ?? []).map((b, i, alle) => {
@@ -114,13 +156,20 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
               style={{ alignSelf: uit ? 'flex-end' : 'flex-start', maxWidth: '86%', padding: '6px 9px',
               background: uit ? '#1a2128' : isNieuw ? 'rgba(242,179,61,.18)' : 'rgba(242,179,61,.10)',
               border: `1px solid ${uit ? '#2c343c' : isNieuw ? GOUD : 'rgba(242,179,61,.45)'}`, borderLeft: isNieuw ? `4px solid ${GOUD}` : undefined }}>
+              {b.automatisch === 'telefoon' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: GOUD, marginBottom: 2 }}>
+                  <Icoon n="graphic_eq" s={13} />{b.snelknop === 'telefoon:geen-tekst' ? 'Spraak' : 'Uitgeschreven, controleer'}
+                </div>
+              )}
               {b.snelknop === 'info' && <div style={{ fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: '#8a949e', marginBottom: 2 }}>Informatie · aan contacten</div>}
               {b.snelknop === 'taak' && <div style={{ fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: GOUD, marginBottom: 2 }}>Taak · met knoppen</div>}
-              <div style={{ fontSize: 13, lineHeight: 1.4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{b.tekst}</div>
+              <div style={{ fontSize: 13, lineHeight: 1.4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontStyle: b.snelknop === 'telefoon:geen-tekst' ? 'italic' : undefined }}>{b.tekst}</div>
+              {b.fragment && <audio data-fragment={b.fragment} controls preload="none" src={telefoonApi.audio(b.fragment)} style={{ height: 28, width: 220, maxWidth: '100%', marginTop: 4 }} />}
               <div style={{ display: 'flex', gap: 5, alignItems: 'center', justifyContent: 'flex-end', fontSize: 11, color: '#8a949e', marginTop: 2 }}>
                 {isNieuw && <span style={{ marginRight: 'auto', padding: '0 5px', background: GOUD, color: '#0a0c0e', fontWeight: 700, fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase' }}>Nieuw</span>}
-                {uit ? (b.automatisch ? 'Automatisch' : (b.door ?? 'Meldkamer')) : g.kanaal === 'whatsapp' ? (g.contact?.naam || g.naam || 'Afzender') : 'Melder'} · {tijd(b.tijd)}
-                {uit && ic && <Icoon n={ic} s={13} st={{ color: kl }} />}
+                {b.automatisch === 'telefoon' ? (uit ? 'Meldkamer (telefoon)' : 'Beller')
+                  : uit ? (b.automatisch ? 'Automatisch' : (b.door ?? 'Meldkamer')) : g.kanaal === 'whatsapp' ? (g.contact?.naam || g.naam || 'Afzender') : 'Melder'} · {tijd(b.tijd)}
+                {uit && ic && b.automatisch !== 'telefoon' && <Icoon n={ic} s={13} st={{ color: kl }} />}
               </div>
               {b.status === 'mislukt' && <div role="alert" style={{ fontSize: 11, color: ROOD }}>Niet aangekomen{b.fout ? `: ${b.fout}` : ''}</div>}
             </div>
@@ -131,7 +180,9 @@ export function GesprekVenster({ g, bijgewerkt, compact = false }: { g: Gesprek;
       </div>
       {dicht ? <div style={{ fontSize: 12, color: '#8a949e' }}>
         {g.verwijderd ? 'Dit gesprek is uit de meldkamer verwijderd. In het rapport staat het nog.'
-          : `Dit gesprek is gesloten.${g.kanaal === 'whatsapp' ? ' Schrijft deze persoon weer, dan gaat het vanzelf open.' : ''}`}
+          : `Dit gesprek is gesloten.${g.kanaal === 'whatsapp' ? ' Schrijft deze persoon weer, dan gaat het vanzelf open.' : g.kanaal === 'telefoon' ? ' Belt dit nummer weer, dan gaat het vanzelf open.' : ''}`}
+      </div> : g.kanaal === 'telefoon' ? <div style={{ fontSize: 12, color: '#8a949e', lineHeight: 1.4 }}>
+        Een beller kun je niet terugschrijven. Terugbellen kan vanaf de meldkamertelefoon{g.telefoon ? '' : ' (dit nummer is afgeschermd)'}; na indelen als melding staat het nummer bij de melding.
       </div> : <>
         {buiten && (
           <div style={{ fontSize: 12, color: GOUD, lineHeight: 1.4 }}>
@@ -175,7 +226,7 @@ export function GesprekBlok({ gesprekken, sectiekop, sectietitel, ververs }: {
       {gesprekken.map(g => (
         <div key={g.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#8a949e' }}>
-            <Icoon n={g.kanaal === 'whatsapp' ? 'chat' : 'language'} s={15} st={{ color: g.kanaal === 'whatsapp' ? WA : '#8a949e' }} />
+            <Icoon n={kanaalIcoon(g)[0]} s={15} st={{ color: kanaalIcoon(g)[1] }} />
             {kanaalNaam(g)}{g.soort === 'informatie' ? ' · extra informatie' : ''}
           </div>
           <GesprekVenster g={g} bijgewerkt={ververs} />
@@ -336,7 +387,7 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit, too
           return (
             <div key={g.id} data-gesprek-rij={g.id} data-gesloten={g.gesloten ? '' : undefined} style={{ border: `1px solid ${teDoen(g) ? GOUD : aan ? '#3a434c' : '#232a31'}`, background: aan ? '#12161a' : 'transparent', opacity: g.gesloten && !aan ? 0.75 : 1 }}>
               <button onClick={kies_} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 9px', border: 0, background: 'transparent', color: '#e6e9ec', cursor: 'pointer', textAlign: 'left' }}>
-                <Icoon n={g.contact ? 'badge' : g.kanaal === 'whatsapp' ? 'chat' : 'language'} s={17} st={{ color: g.kanaal === 'whatsapp' ? WA : '#8a949e' }} />
+                <Icoon n={kanaalIcoon(g)[0]} s={17} st={{ color: kanaalIcoon(g)[1] }} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
                   {kanaalNaam(g)}
                   <span style={{ display: 'block', fontSize: 11, color: teDoen(g) ? GOUD : '#8a949e' }}>
@@ -481,6 +532,105 @@ export function WhatsappBeheer({ projecten, paneel, kop }: { projecten: { id: st
         <AntwoordenBeheer st={st} setSt={setSt} />
         <SjablonenBeheer gewijzigd={() => { gesprekApi.whatsapp().then(setSt).catch(() => {}); }} />
       </>}
+    </section>
+  );
+}
+
+/** Beheer (alleen beheerder): de telefoonlijn. Het nummer, bij welk evenement, naar wie hij doorschakelt,
+ *  en of er voicemail is. Uit = de beller hoort dat er nu niemand is (met 112), SAK bewaart niets. */
+export function TelefoonBeheer({ projecten, paneel, kop }: { projecten: { id: string; naam: string }[]; paneel: CSSProperties; kop: CSSProperties }) {
+  const [st, setSt] = useState<TelefoonStand | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [klaar, setKlaar] = useState(false);
+  const [f, setF] = useState({ nummer: '', naam: '', project: '', aan: false, begroeting: '', belduur: 20, voicemail: true,
+    doorschakelen: [{ naam: '', nummer: '' }] as { naam: string; nummer: string }[] });
+  const [bezig, setBezig] = useState(false);
+  function neem(s: TelefoonStand, nummer?: string) {
+    setSt(s);
+    // Na opslaan: dezelfde lijn houden (er kan er meer dan één zijn), anders de eerste.
+    const cijfers = (x: string) => x.replace(/\D/g, '').replace(/^0(?=[1-9])/, '31');
+    const l = (nummer && s.lijnen.find(x => cijfers(x.nummer) === cijfers(nummer))) || s.lijnen[0];
+    if (l) setF({ nummer: l.nummer, naam: l.naam, project: l.project?.id ?? '', aan: l.aan, begroeting: l.begroeting, belduur: l.belduur,
+      voicemail: l.voicemail, doorschakelen: l.doorschakelen.length ? l.doorschakelen.map(d => ({ naam: d.naam, nummer: '+' + d.nummer })) : [{ naam: '', nummer: '' }] });
+  }
+  useEffect(() => { telefoonApi.lees().then(neem).catch((e: ApiFout) => setFout(e.status === 403 ? null : e.message)); }, []);
+  if (!st && !fout) return null;
+  async function opslaan() {
+    setBezig(true); setKlaar(false);
+    try {
+      neem(await telefoonApi.opslaan({ ...f, project: f.project || null, doorschakelen: f.doorschakelen.filter(d => d.nummer.trim()) }), f.nummer);
+      setFout(null); setKlaar(true);
+    } catch (e) { setFout((e as ApiFout).message); }
+    finally { setBezig(false); }
+  }
+  const zet = (x: Partial<typeof f>) => { setF(o => ({ ...o, ...x })); setKlaar(false); };
+  const basis = typeof location !== 'undefined' ? location.origin : '';
+  return (
+    <section style={paneel} aria-label="Telefoonlijn">
+      <div style={kop}>Telefoonlijn</div>
+      {st && <>
+        <div style={{ color: st.aangesloten ? GROEN : GOUD, fontSize: 13 }}>
+          {st.aangesloten ? '● Twilio aangesloten' : <>○ Twilio nog niet aangesloten: vul Account SID en Auth token in onder <a href="/sak/systeem" style={{ color: GOUD }}>Systeem</a>.</>}
+        </div>
+        <div data-herkenner={st.herkenner.stand} style={{ fontSize: 12, color: st.herkenner.stand === 'aan' ? '#8a949e' : GOUD }}>
+          {st.herkenner.stand === 'aan' ? `Live uitschrijven met ${st.herkenner.door} (dezelfde als het portoverkeer).` : st.herkenner.uitleg}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}><span style={label}>Nummer</span>
+            <input aria-label="Nummer van de lijn" value={f.nummer} onChange={e => zet({ nummer: e.target.value })} placeholder="085 369 8368" style={veld} /></label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}><span style={label}>Naam (voor jezelf)</span>
+            <input aria-label="Naam van de lijn" value={f.naam} onChange={e => zet({ naam: e.target.value })} placeholder="Hulplijn evenement" maxLength={60} style={veld} /></label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}><span style={label}>Evenement</span>
+            <select aria-label="Evenement van de lijn" value={f.project} onChange={e => zet({ project: e.target.value })} style={veld}>
+              <option value="">geen</option>
+              {projecten.map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
+            </select></label>
+        </div>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+          <input type="checkbox" aria-label="Lijn aan" checked={f.aan} onChange={e => zet({ aan: e.target.checked })} />
+          Aan: gesprekken komen binnen in de meldkamer onder Gesprekken
+        </label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span style={label}>Doorschakelen naar (gaan tegelijk over)</span>
+          {f.doorschakelen.map((d, i) => (
+            <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6 }}>
+              <input aria-label={`Naam doorschakelnummer ${i + 1}`} value={d.naam} placeholder="Meldkamer 1" maxLength={40} style={veld}
+                onChange={e => zet({ doorschakelen: f.doorschakelen.map((x, j) => j === i ? { ...x, naam: e.target.value } : x) })} />
+              <input aria-label={`Doorschakelnummer ${i + 1}`} value={d.nummer} placeholder="06 …" inputMode="tel" style={veld}
+                onChange={e => zet({ doorschakelen: f.doorschakelen.map((x, j) => j === i ? { ...x, nummer: e.target.value } : x) })} />
+              <button type="button" aria-label={`Doorschakelnummer ${i + 1} weghalen`} style={klein}
+                onClick={() => zet({ doorschakelen: f.doorschakelen.filter((_, j) => j !== i) })}>×</button>
+            </div>
+          ))}
+          {f.doorschakelen.length < 10 && <button type="button" style={{ ...klein, alignSelf: 'flex-start' }}
+            onClick={() => zet({ doorschakelen: [...f.doorschakelen, { naam: '', nummer: '' }] })}>+ nummer</button>}
+          {!f.doorschakelen.some(d => d.nummer.trim()) && <span style={{ fontSize: 12, color: GOUD }}>Geen nummer: elke beller krijgt meteen de voicemail.</span>}
+        </div>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>Laten overgaan
+            <input type="number" aria-label="Belduur in seconden" min={5} max={60} value={f.belduur}
+              onChange={e => zet({ belduur: Math.max(5, Math.min(60, Number(e.target.value) || 20)) })} style={{ ...veld, width: 64 }} /> s</label>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" aria-label="Voicemail" checked={f.voicemail} onChange={e => zet({ voicemail: e.target.checked })} />
+            daarna voicemail</label>
+        </div>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}><span style={label}>Begroeting (leeg = de vaste tekst)</span>
+          <textarea aria-label="Begroeting" value={f.begroeting} onChange={e => zet({ begroeting: e.target.value })} maxLength={400} rows={2}
+            placeholder={st.lijnen[0]?.standaardBegroeting ?? 'U belt met de beveiliging van dit evenement. Bij direct levensgevaar: hang op en bel 112.'} style={{ ...veld, resize: 'vertical' }} /></label>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button type="button" disabled={bezig || !f.nummer.trim()} onClick={() => void opslaan()} style={knopGoud}>Opslaan</button>
+          {klaar && <span role="status" style={{ color: GROEN, fontSize: 13 }}>Opgeslagen</span>}
+        </div>
+        <details style={{ fontSize: 12, color: '#8a949e' }}>
+          <summary style={{ cursor: 'pointer' }}>Adressen voor Twilio</summary>
+          <div style={{ lineHeight: 1.6 }}>
+            A call comes in: <code style={{ color: '#e6e9ec' }}>{basis + st.webhooks.binnen}</code><br />
+            Call status changes: <code style={{ color: '#e6e9ec' }}>{basis + st.webhooks.status}</code><br />
+            Beide met methode POST. Bij een SIP Domain (doorschakelen vanuit CheapConnect) dezelfde adressen; zie docs/telefoon.md.
+          </div>
+        </details>
+      </>}
+      {fout && <div role="alert" style={{ color: ROOD, fontSize: 13 }}>{fout}</div>}
     </section>
   );
 }

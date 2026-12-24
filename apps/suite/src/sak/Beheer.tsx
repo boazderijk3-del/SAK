@@ -11,7 +11,7 @@ import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } f
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, beheer, geleden, tijd, wanneer, type Beheer as B, type BeheerPersoon, type Groep, type LijstRegel, type NieuwAccount, type Opdrachtgever, type RuimteStand } from './api';
 import { uuid7 } from './uuid7';
-import { WhatsappBeheer } from './Gesprek';
+import { TelefoonBeheer, WhatsappBeheer } from './Gesprek';
 import { AlgemeneTelling, EvenementGegevens } from './Evenement';
 import { VerdiepingBeheer } from './BeheerVerdieping';
 
@@ -506,6 +506,7 @@ export function Beheer() {
           </div>}
 
           {tab === 'koppelingen' && centralist && <div style={rooster}>
+              {ruimte?.systeem && <TelefoonBeheer paneel={paneel} kop={kop} projecten={projecten.map(p => ({ id: p.id, naam: `${p.og} · ${p.naam}` }))} />}
               {ruimte?.systeem
                 ? <WhatsappBeheer paneel={paneel} kop={kop} projecten={projecten.map(p => ({ id: p.id, naam: `${p.og} · ${p.naam}` }))} />
                 : <section style={paneel} aria-label="WhatsApp">
