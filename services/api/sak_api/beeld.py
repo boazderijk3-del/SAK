@@ -44,6 +44,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from .auth import _audit, _ip
@@ -552,7 +554,19 @@ def opruimen(verwijderaar=None) -> int:
             con.execute("update sak.beeld_opname set stand = 'verwijderd', verwijderd_op = now() where id = %s",
                         (r["id"],))
             _audit(con, None, "beeld.opname_verwijderd", "", opname=str(r["id"]))
-    return len(rijen)
+    with pool().connection() as con:
+        knip = con.execute("select id, sleutel from sak.beeld_export where stand <> 'verwijderd'"
+                           " and bewaren_tot < now() order by bewaren_tot limit 200").fetchall()
+    for r in knip:
+        try:
+            (verwijderaar or (lambda k: objectopslag.verwijder(s3, k)))(r["sleutel"])
+        except Exception as e:
+            print("Knipsel verwijderen mislukt:", repr(e), flush=True)
+            continue
+        with pool().connection() as con:
+            con.execute("update sak.beeld_export set stand = 'verwijderd', verwijderd_op = now() where id = %s", (r["id"],))
+            _audit(con, None, "beeld.knip_verwijderd", "", export=str(r["id"]))
+    return len(rijen) + len(knip)
 
 
 def _opname(r: dict) -> dict:
@@ -928,3 +942,158 @@ def qr_openen(body: QrStart, request: Request):
         _audit(con, None, "beeld.qr_zender", _ip(request), project=str(q["project_id"]), qr=str(q["id"]), bron=str(bid),
                naam=naam)
     return uit | {"naam": bnaam, "whip": _zenden(pad, sleutel)["whip"], "sleutel": sleutel, "geluid": True}
+
+
+# ------------------------------------------------------------------ knippen en foto's
+
+MAX_KNIP = timedelta(hours=2)       # één uitsnede; langer = meer keer downloaden (schijf en tijd van de beeldserver)
+# Een foto op 06:15:38 terwijl het stuk om 06:15:38,4 begint (de meldkamer kiest hele seconden):
+# dan het eerste beeld van dat stuk, niet "geen beeld".
+FOTO_SPEELRUIMTE = timedelta(seconds=2)
+KLUS_VAST = timedelta(minutes=15)   # een klus die zo lang "bezig" is, is mislukt (beeldserver herstart)
+
+
+class Knip(BaseModel):
+    soort: Literal["video", "foto"]
+    van: datetime
+    tot: datetime | None = None     # foto: leeg
+
+
+def _export(r: dict) -> dict:
+    nu = datetime.now(timezone.utc)
+    stand = r["stand"]
+    if stand == "bezig" and r["begonnen"] and nu - r["begonnen"] > KLUS_VAST:
+        stand = "mislukt"
+    return {"id": str(r["id"]), "soort": r["soort"], "van": r["van"].isoformat(), "tot": r["tot"].isoformat(),
+            "stand": stand, "fout": r["fout"] if stand == "mislukt" else None, "bytes": r["bytes"],
+            "gemaakt": r["gemaakt"].isoformat(), "bewarenTot": r["bewaren_tot"].isoformat(), "door": r.get("door")}
+
+
+def _stukken(con, bid, van: datetime, tot: datetime) -> list[dict]:
+    return con.execute("select * from sak.beeld_opname where bron_id = %s and stand = 'klaar'"
+                       " and begin_op < %s and begin_op + make_interval(secs => duur_ms / 1000.0) > %s"
+                       " order by begin_op", (bid, tot, van)).fetchall()
+
+
+@router.post("/api/sak/beeld/bronnen/{bid}/knippen")
+def knippen(bid: uuid.UUID, body: Knip, request: Request, g: dict = Depends(meldkamer)):
+    """Een stuk film (van-tot, ook over meerdere minuten heen) of één foto. De beeldserver maakt hem;
+    de meldkamer ziet de stand bij de opnames en downloadt hem als hij klaar is."""
+    if objectopslag.instelling() is None:
+        raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
+    van = body.van.astimezone(timezone.utc)
+    tot = van if body.soort == "foto" else (body.tot or van).astimezone(timezone.utc)
+    if body.soort == "video" and tot <= van:
+        raise HTTPException(422, {"fout": "Het einde moet na het begin liggen."})
+    if tot - van > MAX_KNIP:
+        raise HTTPException(422, {"fout": "Hooguit twee uur per keer. Knip het in delen."})
+    with pool().connection() as con:
+        b = con.execute("select project_id from sak.beeld_bron where id = %s", (bid,)).fetchone()
+        if b is None:
+            raise HTTPException(404, {"fout": "Onbekende bron."})
+        stukken = _stukken(con, bid, van, tot if body.soort == "video" else van + FOTO_SPEELRUIMTE)
+        if not stukken:
+            raise HTTPException(422, {"fout": "Er is geen opgeslagen beeld van deze bron in die tijd."})
+        eid = uuid.uuid4()
+        ext = "mp4" if body.soort == "video" else "jpg"
+        sleutel = f"export/{b['project_id']}/{bid}/{van:%Y-%m-%d}/{eid.hex}.{ext}"
+        con.execute("insert into sak.beeld_export (id, bron_id, project_id, soort, van, tot, sleutel, gevraagd_door, bewaren_tot)"
+                    " values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (eid, bid, b["project_id"], body.soort, van, tot, sleutel, g["id"], max(x["bewaren_tot"] for x in stukken)))
+        _audit(con, g["id"], "beeld.knip_gevraagd", _ip(request), project=str(b["project_id"]), bron=str(bid),
+               export=str(eid), soort=body.soort, van=van.isoformat(), tot=tot.isoformat(),
+               opnames=[str(x["id"]) for x in stukken])
+        r = con.execute("select * from sak.beeld_export where id = %s", (eid,)).fetchone()
+    return _export(r)
+
+
+@router.get("/api/sak/beeld/bronnen/{bid}/knipsels")
+def knipsels(bid: uuid.UUID, g: dict = Depends(meldkamer)):
+    with pool().connection() as con:
+        rijen = con.execute("select e.*, u.naam as door from sak.beeld_export e left join auth.gebruiker u on u.id = e.gevraagd_door"
+                            " where e.bron_id = %s and e.stand <> 'verwijderd' order by e.gemaakt desc limit 50", (bid,)).fetchall()
+    return {"knipsels": [_export(r) for r in rijen]}
+
+
+@router.get("/api/sak/beeld/knipsels/{eid}/download")
+def knipsel_download(eid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+    s3 = objectopslag.instelling()
+    with pool().connection() as con:
+        r = con.execute("select e.*, b.naam from sak.beeld_export e join sak.beeld_bron b on b.id = e.bron_id where e.id = %s",
+                        (eid,)).fetchone()
+        if r is None or r["stand"] != "klaar":
+            raise HTTPException(404, {"fout": "Dit knipsel is er niet (meer)."})
+        if s3 is None:
+            raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
+        _audit(con, g["id"], "beeld.knip_gedownload", _ip(request), project=str(r["project_id"]), export=str(eid))
+    naam = _re.sub(r"[^A-Za-z0-9-]+", "-", r["naam"]).strip("-") or "beeld"
+    van = r["van"].astimezone(_NL)
+    bestand = (f"{naam}_{van:%Y-%m-%d_%H-%M-%S}_tot_{r['tot'].astimezone(_NL):%H-%M-%S}.mp4" if r["soort"] == "video"
+               else f"{naam}_foto_{van:%Y-%m-%d_%H-%M-%S}.jpg")
+    return RedirectResponse(objectopslag.link(s3, "GET", r["sleutel"], 300,
+                                              extra={"response-content-disposition": f'attachment; filename="{bestand}"'}),
+                            status_code=302)
+
+
+@router.get("/api/beeld/klus", response_class=PlainTextResponse)
+def klus(dienst: str | None = None):
+    """knippen.sh vraagt elke paar seconden of er werk is. Platte tekst, zodat de beeldserver
+    geen JSON hoeft te lezen:
+    klus / id / video|foto / begin in het eerste stuk (s) / duur (s) / tijd (ISO, UTC) / tekst op de foto /
+    uploadlink / daarna per regel een downloadlink van een stuk, op volgorde. Of: "niets"."""
+    if not _dienst_ok(dienst):
+        raise HTTPException(401, {"fout": "Onbekende mediadienst."})
+    s3 = objectopslag.instelling()
+    if s3 is None:
+        return "niets\n"
+    with pool().connection() as con:
+        # Wat vastzit (beeldserver herstart midden in een klus), krijgt de stand mislukt.
+        con.execute("update sak.beeld_export set stand = 'mislukt', fout = 'de beeldserver maakte hem niet af'"
+                    " where stand = 'bezig' and begonnen < now() - %s", (KLUS_VAST,))
+        r = con.execute("select e.*, b.naam from sak.beeld_export e join sak.beeld_bron b on b.id = e.bron_id"
+                        " where e.stand = 'wacht' order by e.gemaakt limit 1 for update of e skip locked").fetchone()
+        if r is None:
+            return "niets\n"
+        einde = r["tot"] if r["soort"] == "video" else r["van"] + FOTO_SPEELRUIMTE
+        stukken = _stukken(con, r["bron_id"], r["van"], einde)
+        if not stukken:
+            con.execute("update sak.beeld_export set stand = 'mislukt', fout = 'de opnames zijn er niet meer' where id = %s",
+                        (r["id"],))
+            return "niets\n"
+        con.execute("update sak.beeld_export set stand = 'bezig', begonnen = now() where id = %s", (r["id"],))
+    begin = max(0.0, (r["van"] - stukken[0]["begin_op"]).total_seconds())
+    # De duur is het beeld dat er tussen van en tot echt is: zat er een gat in (bron even weg),
+    # dan telt dat niet mee, anders liep de uitsnede na het gat door tot voorbij "tot".
+    duur = sum(max(0.0, (min(r["tot"], x["begin_op"] + timedelta(milliseconds=x["duur_ms"]))
+                         - max(r["van"], x["begin_op"])).total_seconds()) for x in stukken)
+    tekst = f"{r['naam']}  {r['van'].astimezone(_NL):%d-%m-%Y %H:%M:%S}"
+    tekst = _re.sub(r"[^A-Za-z0-9 .:\-()]", "", tekst)[:80]       # veilig in een ffmpeg-filter
+    regels = ["klus", str(r["id"]), r["soort"], f"{begin:.3f}", f"{duur:.3f}",
+              f"{r['van'].astimezone(timezone.utc):%Y-%m-%dT%H:%M:%S}Z", tekst,
+              objectopslag.link(s3, "PUT", r["sleutel"], 1800)]
+    regels += [objectopslag.link(s3, "GET", x["sleutel"], 1800) for x in stukken]
+    return "\n".join(regels) + "\n"
+
+
+@router.post("/api/beeld/klus/{eid}/klaar")
+def klus_klaar(eid: uuid.UUID, dienst: str | None = None, bytes: int = 0):
+    if not _dienst_ok(dienst):
+        raise HTTPException(401, {"fout": "Onbekende mediadienst."})
+    with pool().connection() as con:
+        con.execute("update sak.beeld_export set stand = 'klaar', klaar_op = now(), bytes = %s where id = %s"
+                    " and stand = 'bezig'", (max(0, bytes), eid))
+    return {"ok": True}
+
+
+class KlusFout(BaseModel):
+    fout: str = Field(default="", max_length=300)
+
+
+@router.post("/api/beeld/klus/{eid}/mislukt")
+def klus_mislukt(eid: uuid.UUID, body: KlusFout, dienst: str | None = None):
+    if not _dienst_ok(dienst):
+        raise HTTPException(401, {"fout": "Onbekende mediadienst."})
+    with pool().connection() as con:
+        con.execute("update sak.beeld_export set stand = 'mislukt', fout = %s where id = %s and stand = 'bezig'",
+                    (body.fout or "onbekende fout op de beeldserver", eid))
+    return {"ok": True}

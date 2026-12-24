@@ -9,7 +9,7 @@ import { KOP } from './stijl';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiFout, geleden, gesprekApi, type Opdrachtgever, type Personeelslid, type WhatsappContact } from './api';
-import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type BeeldQr, type Bron, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
+import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type BeeldQr, type Bron, type Knipsel, type NieuweBron, type Opname, type Opslag, type Soort } from './beeld-api';
 import { kijk } from './whep';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
@@ -442,7 +442,7 @@ function Opnames({ b }: { b: Bron }) {
   if (fout) return <div role="alert" data-opnames="stuk" style={{ color: ROOD, fontSize: 12 }}>Opnames niet op te halen: {fout}</div>;
   if (!lijst) return <div style={{ color: GRIJS, fontSize: 12 }}>Opnames laden…</div>;
   if (lijst.length === 0) return <div data-opnames="leeg" style={{ color: GRIJS, fontSize: 12 }}>Geen opnames van {b.naam}. Beeld wordt per minuut bewaard zodra deze bron zendt en opslaan aan staat.</div>;
-  return (
+  return (<>
     <div data-opnames={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 260, overflowY: 'auto', fontSize: 12 }}>
       {lijst.map(o => (
         <div key={o.id} data-opname={o.stand} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto auto', gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
@@ -457,6 +457,69 @@ function Opnames({ b }: { b: Bron }) {
             style={knop()}>Langer bewaren</button>
         </div>
       ))}
+    </div>
+    <Knippen b={b} lijst={lijst} />
+  </>);
+}
+
+// Hele opname, een zelfgekozen stuk of een foto (Boaz 24-12-2026: "de hele video kunnen downloaden.
+// een stukje film kunnen selecteren ... en ik moet er foto's uit kunnen halen"). De beeldserver maakt
+// het; hier de keuze en de stand. Tijden in Nederlandse tijd, zoals de klok in de meldkamer.
+const lokaal = (iso: string) => {
+  const d = new Date(iso), t = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${t(d.getMonth() + 1)}-${t(d.getDate())}T${t(d.getHours())}:${t(d.getMinutes())}:${t(d.getSeconds())}`;
+};
+const einde = (o: Opname) => new Date(new Date(o.begin).getTime() + o.duurMs).toISOString();
+
+/** De aaneengesloten opname (stukken met minder dan 10 s ertussen) rond het nieuwste stuk. */
+function heleOpname(lijst: Opname[]): { van: string; tot: string } | null {
+  const klaar = lijst.filter(o => o.stand === 'klaar').sort((a, b) => a.begin.localeCompare(b.begin));
+  if (!klaar.length) return null;
+  let i = klaar.length - 1;
+  while (i > 0 && new Date(klaar[i].begin).getTime() - new Date(einde(klaar[i - 1])).getTime() < 10_000) i--;
+  return { van: klaar[i].begin, tot: einde(klaar[klaar.length - 1]) };
+}
+
+function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
+  const hele = heleOpname(lijst);
+  const [van, setVan] = useState(hele ? lokaal(hele.van) : ''), [tot, setTot] = useState(hele ? lokaal(hele.tot) : '');
+  const [knipsels, setKnipsels] = useState<Knipsel[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null), [lijstFout, setLijstFout] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const laad = useCallback(() => beeld.knipsels(b.id).then(x => { setKnipsels(x.knipsels); setLijstFout(null); })
+    .catch((e: ApiFout) => setLijstFout(e.message)), [b.id]);
+  const loopt = knipsels?.some(k => k.stand === 'wacht' || k.stand === 'bezig');
+  useEffect(() => { laad(); const t = setInterval(laad, loopt ? 3000 : 20000); return () => clearInterval(t); }, [laad, loopt]);
+  async function vraag(soort: 'video' | 'foto') {
+    setBezig(true); setFout(null);
+    try {
+      await beeld.knippen(b.id, { soort, van: new Date(van).toISOString(), ...(soort === 'video' ? { tot: new Date(tot).toISOString() } : {}) });
+      laad();
+    } catch (e) { setFout((e as ApiFout).message); } finally { setBezig(false); }
+  }
+  const veld = { ...invoer, width: 'auto', fontFamily: "'JetBrains Mono',monospace", fontSize: 12 } as const;
+  return (
+    <div data-knippen={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid #232a31', paddingTop: 6, fontSize: 12 }}>
+      <div style={{ color: GRIJS }}>Downloaden als één bestand: de hele opname of een stuk dat je kiest, of een foto op het begintijdstip. Datum en tijd zitten in het bestand; elke download staat in het logboek.</div>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>Van <input aria-label="Van" type="datetime-local" step={1} value={van} onChange={e => setVan(e.target.value)} style={veld} /></label>
+        <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>Tot <input aria-label="Tot" type="datetime-local" step={1} value={tot} onChange={e => setTot(e.target.value)} style={veld} /></label>
+        {hele && <button onClick={() => { setVan(lokaal(hele.van)); setTot(lokaal(hele.tot)); }} style={knop()}>Hele opname</button>}
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button disabled={bezig || !van || !tot} onClick={() => vraag('video')} style={knop(true)}>Maak video van dit stuk</button>
+        <button disabled={bezig || !van} onClick={() => vraag('foto')} style={knop()}>Foto op het begintijdstip</button>
+      </div>
+      {fout && <div role="alert" style={{ color: ROOD }}>{fout}</div>}
+      {lijstFout ? <div role="alert" style={{ color: ROOD }}>Knipsels niet op te halen: {lijstFout}</div>
+        : knipsels && knipsels.map(k => (
+          <div key={k.id} data-knipsel={k.stand} data-soort={k.soort} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ fontFamily: "'JetBrains Mono',monospace" }}>{k.soort === 'foto' ? 'Foto' : 'Video'} {datum(k.van)} {tijd(k.van)}{k.soort === 'video' ? `–${tijd(k.tot)}` : ''}</span>
+            <span style={{ flex: 1, color: k.stand === 'mislukt' ? ROOD : GRIJS }}>
+              {k.stand === 'klaar' ? mb(k.bytes) : k.stand === 'mislukt' ? `mislukt: ${k.fout}` : 'wordt gemaakt op de beeldserver…'}{k.door ? ` · ${k.door}` : ''}
+            </span>
+            {k.stand === 'klaar' && <a href={beeld.knipselDownload(k.id)} download style={{ ...knop(), textDecoration: 'none' }}>Download</a>}
+          </div>))}
     </div>
   );
 }

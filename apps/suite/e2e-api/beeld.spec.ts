@@ -14,7 +14,7 @@ import { inloggen, maakAccount, python, sineRegno } from './helpers';
 
 const MTX = process.env.MEDIAMTX;
 const GEHEIM = 'e2e-beeld-geheim';
-let mtx: ChildProcess | null = null, ff: ChildProcess | null = null;
+let mtx: ChildProcess | null = null, ff: ChildProcess | null = null, knipper: ChildProcess | null = null;
 
 // Nep-objectopslag (S3) op 8016: PUT bewaart, GET geeft terug, met de kop die SAK in de link zette.
 const opslag = new Map<string, Buffer>();
@@ -46,6 +46,8 @@ function startMediadienst() {
   rmSync('/tmp/sak-e2e-opnames', { recursive: true, force: true });
   mkdirSync('/tmp/sak-e2e-opnames');
   writeFileSync('/tmp/sak-e2e-mediamtx.yml', yml);
+  knipper = spawn('sh', [resolve('../../tools/mediadienst/knippen.sh')], {
+    stdio: 'ignore', env: { ...process.env, SAK_ADRES: 'http://127.0.0.1:8012', BEELD_SLEUTEL: GEHEIM, KNIP_WACHT: '1' } });
   mtx = spawn(MTX!, ['/tmp/sak-e2e-mediamtx.yml'], {
     stdio: 'ignore',
     env: { ...process.env, SAK_ADRES: 'http://127.0.0.1:8012', BEELD_SLEUTEL: GEHEIM,
@@ -53,7 +55,7 @@ function startMediadienst() {
   });
 }
 
-test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); s3?.close(); });
+test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); knipper?.kill('SIGKILL'); s3?.close(); });
 
 test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode mediadienst', async ({ page }) => {
   test.setTimeout(150_000);
@@ -257,6 +259,25 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     const opn = (await (await page.request.get(`/api/sak/beeld/bronnen/${bron.id}/opnames`)).json()).opnames.find((o: { id: string }) => href!.includes(o.id));
     // De mp4 bewaart hele seconden.
     expect(Math.abs(Date.parse(gemaakt) - Date.parse(opn.begin))).toBeLessThan(1000);
+    // De hele opname als één bestand, en een foto; de beeldserver maakt ze (knippen.sh).
+    const knip = rij.locator('[data-knippen]');
+    await knip.getByRole('button', { name: 'Hele opname' }).click();
+    await knip.getByRole('button', { name: 'Maak video van dit stuk' }).click();
+    const kv = knip.locator('[data-knipsel="klaar"][data-soort="video"]').first();
+    await expect(kv).toBeVisible({ timeout: 30_000 });
+    const kd = await page.request.get((await kv.getByRole('link', { name: 'Download' }).getAttribute('href'))!);
+    expect(kd.headers()['content-disposition']).toMatch(/filename="Bodycam-B-[0-9a-f]{4}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_tot_\d{2}-\d{2}-\d{2}\.mp4"/);
+    writeFileSync('/tmp/sak-e2e-hele.mp4', await kd.body());
+    const heleDuur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', '/tmp/sak-e2e-hele.mp4']).toString().trim());
+    expect(heleDuur).toBeGreaterThan(8);          // meer dan twee stukken van 4 s, aan elkaar
+    expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=creation_time', '-of', 'csv=p=0', '/tmp/sak-e2e-hele.mp4']).toString().trim()).not.toBe('');
+    await knip.getByRole('button', { name: 'Foto op het begintijdstip' }).click();
+    const kf = knip.locator('[data-knipsel="klaar"][data-soort="foto"]').first();
+    await expect(kf).toBeVisible({ timeout: 30_000 });
+    const foto = await (await page.request.get((await kf.getByRole('link', { name: 'Download' }).getAttribute('href'))!)).body();
+    expect(foto.subarray(0, 2).toString('hex')).toBe('ffd8');       // een echte jpg
+    writeFileSync('test-results/beeld-foto.jpg', foto);
+    await expect(knip.locator('[data-knipsel="mislukt"]')).toHaveCount(0);
     // De telefoon deelde zijn microfoon en de bron mag geluid: daar staat het geluid wél in de opslag.
     const tbron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === tnaam);
     let tstuk: { id: string } | undefined;

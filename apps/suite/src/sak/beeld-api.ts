@@ -14,6 +14,10 @@ export type Mediadienst =
   | { stand: 'niet ingesteld'; uitleg: string }
   | { stand: 'kwijt'; adres: string; sinds: string | null; uitleg: string }
   | { stand: 'ok'; adres: string; gecontroleerd: string };
+export type Knipsel = {
+  id: string; soort: 'video' | 'foto'; van: string; tot: string; stand: 'wacht' | 'bezig' | 'klaar' | 'mislukt';
+  fout: string | null; bytes: number; gemaakt: string; bewarenTot: string; door: string | null;
+};
 export type BeeldQr = { id: string; naam: string; maxZenders: number; tot: string; ingetrokken: string | null; geldig: boolean; zenders: number; live: number };
 export type Opslag = { ingesteld: boolean; opslaan: boolean; bewaarDagen: number; meldingDagen: number };
 export type Beeld = {
@@ -65,6 +69,11 @@ export const beeld = {
   // Cameralink via WhatsApp: per persoon, tijdelijk, in te trekken (beeld.py, uitnodigen).
   uitnodigen: (pid: string, u: { id: string; contact?: string; telefoon?: string; naam?: string; minuten: number; geluid: boolean }) =>
     vraag<{ bron: Bron; status: string }>(`/api/sak/beeld/${pid}/uitnodigen`, { method: 'POST', body: JSON.stringify(u) }),
+  // Knippen en foto's: de beeldserver maakt ze (knippen.sh); downloaden staat in het logboek.
+  knippen: (bid: string, k: { soort: 'video' | 'foto'; van: string; tot?: string }) =>
+    vraag<Knipsel>(`/api/sak/beeld/bronnen/${bid}/knippen`, { method: 'POST', body: JSON.stringify(k) }),
+  knipsels: (bid: string) => vraag<{ knipsels: Knipsel[] }>(`/api/sak/beeld/bronnen/${bid}/knipsels`),
+  knipselDownload: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download`,
   qrLijst: (pid: string) => vraag<{ qr: BeeldQr[] }>(`/api/sak/beeld/${pid}/qr`),
   qrMaken: (pid: string, q: { naam: string; uren: number; maxZenders: number }) =>
     vraag<BeeldQr & { link: string; svg: string }>(`/api/sak/beeld/${pid}/qr`, { method: 'POST', body: JSON.stringify(q) }),

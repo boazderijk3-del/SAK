@@ -27,3 +27,29 @@ create table sak.beeld_qr (
 create index beeld_qr_project on sak.beeld_qr (project_id);
 
 alter table sak.beeld_bron add column qr_id uuid references sak.beeld_qr(id);
+
+-- Knippen en foto's (Boaz 24-12-2026: "de hele video kunnen downloaden. een stukje film kunnen
+-- selecteren om te downloaden en ik moet er foto's uit kunnen halen"). De beeldserver doet het
+-- werk (knippen.sh: kopiëren zonder hercoderen, één beeld voor een foto); SAK houdt de klus bij.
+-- Een uitsnede is een kopie van bewijs: hij blijft zo lang als het langst bewaarde stuk erin.
+create table sak.beeld_export (
+  id            uuid primary key,
+  bron_id       uuid not null references sak.beeld_bron(id),
+  project_id    uuid not null references ssot.project(id),
+  soort         text not null check (soort in ('video', 'foto')),
+  van           timestamptz not null,
+  tot           timestamptz not null,
+  stand         text not null default 'wacht' check (stand in ('wacht', 'bezig', 'klaar', 'mislukt', 'verwijderd')),
+  fout          text,
+  sleutel       text not null unique,
+  bytes         bigint not null default 0,
+  gevraagd_door uuid references auth.gebruiker(id),
+  gemaakt       timestamptz not null default now(),
+  begonnen      timestamptz,
+  klaar_op      timestamptz,
+  bewaren_tot   timestamptz not null,
+  verwijderd_op timestamptz,
+  check (tot >= van)
+);
+create index beeld_export_bron on sak.beeld_export (bron_id, gemaakt desc);
+create index beeld_export_wacht on sak.beeld_export (gemaakt) where stand in ('wacht', 'bezig');
