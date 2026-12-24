@@ -59,8 +59,8 @@ mediadienst ── stuk van 1 minuut (mp4) ──▶ objectopslag (S3, EU)
 - Lukt de upload niet (SAK of opslag even weg), dan blijft het stuk op de schijf en probeert `inhalen.sh` het
   elke 10 minuten opnieuw. Na 6 uur ruimt MediaMTX het op (`recordDeleteAfter`). In SAK heet zo'n stuk na een
   uur "opslaan mislukt", in rood: nooit een stil gat.
-- De termijn staat per evenement op de pagina Beeld: gewoon beeld (standaard 28 dagen) en beeld bij een melding
-  (standaard 90 dagen, knop "Langer bewaren" per stuk). Elke 10 minuten verwijdert SAK wat over de termijn is,
+- De termijn staat per evenement op de pagina Beeld: gewoon beeld en beeld bij een melding
+  (allebei standaard 90 dagen, Boaz 24-12; knop "Langer bewaren" per stuk). Elke 10 minuten verwijdert SAK wat over de termijn is,
   ook uit de objectopslag. Downloaden en langer bewaren staan in het logboek.
 - Geen geluid in de opslag: stuurt een camera zelf geluid mee, dan haalt `opslaan.sh` het eruit (ffmpeg, zonder hercodering).
 - Later AI-vragen over het beeld: de stukken staan als gewone mp4 met bron en tijd, dus dat kan erbovenop.
@@ -86,8 +86,8 @@ buiten, daarboven ongeveer €6,50 per TB per maand). Een stream van 720p is ong
 | 3 maanden bewaren, ~4 evenementen per maand | ~1,8 TB | ~€12 |
 | 6 vaste camera's dag en nacht, 90 dagen | ~11,7 TB | ~€75 |
 
-**AP en DPIA**: de AP houdt voor camerabeeld vier weken aan, tenzij er een incident is; drie maanden voor alles
-moet in de DPIA onderbouwd worden. Daarom staat de standaard op 28 dagen en 90 dagen bij een melding; de termijn
+**AP en DPIA**: de AP houdt voor camerabeeld vier weken aan, tenzij er een incident is; Boaz koos 24-12
+drie maanden voor alles als standaard, dus die termijn moet in de DPIA onderbouwd worden. De termijn
 is per evenement aan te passen.
 
 ## Een vaste camera of een bodycam aansluiten

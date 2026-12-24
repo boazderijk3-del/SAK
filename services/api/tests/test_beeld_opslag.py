@@ -52,12 +52,12 @@ def test_duur_en_begin_uit_mediamtx():
 def test_zonder_opslag_of_uit_gaat_het_stuk_weg(beheer, media):
     br = _bron(beheer)
     _aan(beheer)
-    beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/opslag", json={"opslaan": True, "bewaarDagen": 28, "meldingDagen": 90})
+    beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/opslag", json={"opslaan": True, "bewaarDagen": 90, "meldingDagen": 90})
     r = _stuk(beheer["app"], br["pad"])
     assert r.status_code == 200 and r.text.startswith("weg")      # geen objectopslag ingesteld
     assert _stuk(beheer["app"], br["pad"], dienst="raden").status_code == 401
     o = beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()
-    assert o["opslag"] == {"ingesteld": False, "opslaan": True, "bewaarDagen": 28, "meldingDagen": 90}
+    assert o["opslag"] == {"ingesteld": False, "opslaan": True, "bewaarDagen": 90, "meldingDagen": 90}
 
 
 def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
@@ -74,7 +74,7 @@ def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
     r = _rij(oid)
     assert r["stand"] == "upload" and r["duur_ms"] == 60040
     assert r["begin_op"] == datetime(2026, 12, 24, 2, 10, tzinfo=timezone.utc)
-    assert r["bewaren_tot"] == r["begin_op"] + timedelta(days=28)
+    assert r["bewaren_tot"] == r["begin_op"] + timedelta(days=90)
     # Nog niet klaar: niet te downloaden.
     assert beheer["c"].get(f"/api/sak/beeld/opnames/{oid}/download", follow_redirects=False).status_code == 404
     assert TestClient(beheer["app"]).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}").status_code == 200

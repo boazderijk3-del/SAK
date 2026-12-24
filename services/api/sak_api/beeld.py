@@ -252,7 +252,7 @@ _BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker from sa
 def overzicht(pid: uuid.UUID, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
         p = con.execute("select p.id, p.naam, p.status, coalesce(bp.aan, false) as aan,"
-                        " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 28) as bewaar_dagen,"
+                        " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 90) as bewaar_dagen,"
                         " coalesce(bp.melding_dagen, 90) as melding_dagen from ssot.project p"
                         " left join sak.beeld_project bp on bp.project_id = p.id where p.id = %s", (pid,)).fetchone()
         if p is None:
@@ -447,7 +447,7 @@ def nieuw_stuk(body: Stuk, dienst: str | None = None):
     begin = _begin(body.bestand, duur)
     with pool().connection() as con:
         b = con.execute("select b.id, b.project_id, b.actief, coalesce(bp.aan, false) as aan,"
-                        " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 28) as dagen"
+                        " coalesce(bp.opslaan, true) as opslaan, coalesce(bp.bewaar_dagen, 90) as dagen"
                         " from sak.beeld_bron b left join sak.beeld_project bp on bp.project_id = b.project_id"
                         " where b.pad = %s", (body.pad,)).fetchone()
         if b is None or not b["actief"] or not b["aan"] or not b["opslaan"]:

@@ -4,7 +4,7 @@
 -- objectopslag (een ondertekende link van SAK); SAK houdt alleen de lijst bij.
 alter table sak.beeld_project
   add column opslaan      boolean not null default true,
-  add column bewaar_dagen integer not null default 28 check (bewaar_dagen between 1 and 365),
+  add column bewaar_dagen integer not null default 90 check (bewaar_dagen between 1 and 365),
   add column melding_dagen integer not null default 90 check (melding_dagen between 1 and 365);
 
 create table sak.beeld_opname (

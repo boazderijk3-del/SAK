@@ -369,7 +369,7 @@ function OpslagPaneel({ o, bezig, zet }: { o: Opslag; bezig: boolean; zet: (x: O
           </label>
           {!geldig && <div style={{ fontSize: 12, color: ROOD }}>Tussen 1 en 365 dagen, en beeld bij een melding minstens zo lang als gewoon beeld.</div>}
           {gewijzigd && <button disabled={bezig || !geldig} onClick={() => zet({ opslaan, bewaarDagen: d, meldingDagen: md })} style={knop(true, GROEN)}>Termijn opslaan</button>}
-          <div style={{ fontSize: 12, color: GRIJS }}>De AP houdt vier weken aan, tenzij er iets gebeurd is. Na de termijn verwijdert SAK het beeld, ook uit de opslag. Een nieuwe termijn geldt voor nieuwe opnames.</div>
+          <div style={{ fontSize: 12, color: GRIJS }}>Standaard 90 dagen. De AP houdt vier weken aan tenzij er iets gebeurd is; leg een langere termijn vast in de DPIA. Na de termijn verwijdert SAK het beeld, ook uit de opslag. Een nieuwe termijn geldt voor nieuwe opnames.</div>
         </>}
     </section>
   );
