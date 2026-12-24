@@ -14,6 +14,13 @@ loopt door tot het --naloop lang stil is (een korte adempauze knipt hem niet).
 Een stukje van vóór het begin (--voorloop) gaat mee, zodat het eerste woord
 er heel in staat. Korter dan --min = een klik of ruis, die gaat weg.
 
+Staat ffmpeg op de machine, dan gaat elke uitzending als mp3 (32 kbit/s, ~14 MB
+per uur spreektijd) in plaats van WAV (~115 MB): de database van SAK deelt zijn
+schijf met de rest van de meldkamer. Zonder ffmpeg gaat het gewoon als WAV.
+
+Eerst de keten proberen zonder porto: --proef opname.wav (of .mp3, .m4a met
+ffmpeg) stuurt één opname als uitzending en zegt wat SAK ervan vond.
+
 Valt het internet weg, dan blijven de uitzendingen in --map staan en gaan ze
 later alsnog, oudste eerst. Elke uitzending heeft een eigen id: twee keer
 versturen geeft in SAK geen dubbele regel.
@@ -26,6 +33,7 @@ import json
 import math
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -37,7 +45,7 @@ import wave
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-VERSIE = "1"
+VERSIE = "2"
 RATE = 16000
 FRAME_MS = 20
 FRAME = RATE * FRAME_MS // 1000          # samples per frame
@@ -121,20 +129,68 @@ def wav(pcm: bytes) -> bytes:
     return b.getvalue()
 
 
-def bewaar(map_: Path, u: dict, kanaal: str) -> Path:
+def mp3(pcm: bytes, ffmpeg: str) -> bytes | None:
+    """PCM naar mp3 met ffmpeg; None als dat niet lukt (dan gaat hij als WAV)."""
+    try:
+        r = subprocess.run([ffmpeg, "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
+                            "-c:a", "libmp3lame", "-b:a", "32k", "-f", "mp3", "-"],
+                           input=pcm, capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 and r.stdout else None
+
+
+SOORTEN = {".wav": "audio/wav", ".mp3": "audio/mpeg"}
+
+
+def kies_ffmpeg(formaat: str) -> str | None:
+    """'auto': mp3 als ffmpeg er is; 'wav': nooit; 'mp3': ffmpeg is verplicht."""
+    if formaat == "wav":
+        return None
+    f = shutil.which("ffmpeg")
+    if f and mp3(b"\0\0" * (RATE // 10), f):
+        return f
+    if formaat == "mp3":
+        raise SystemExit("--formaat mp3 vraagt ffmpeg, en die is er niet (of kan geen mp3 maken).")
+    return None
+
+
+def bewaar(map_: Path, u: dict, kanaal: str, ffmpeg: str | None = None) -> Path:
     """Eerst naar schijf, pas daarna versturen: zo raakt bij een storing niets kwijt."""
     uid = str(uuid.uuid4())
     meta = {"id": uid, "begin": u["begin"].isoformat(), "duur": u["duur_ms"], "kanaal": kanaal}
-    (map_ / f"{uid}.wav.tmp").write_bytes(wav(u["pcm"]))
+    data, ext = (mp3(u["pcm"], ffmpeg) if ffmpeg else None), ".mp3"
+    if data is None:
+        data, ext = wav(u["pcm"]), ".wav"
+    (map_ / f"{uid}{ext}.tmp").write_bytes(data)
     (map_ / f"{uid}.json").write_text(json.dumps(meta))
-    (map_ / f"{uid}.wav.tmp").rename(map_ / f"{uid}.wav")
-    return map_ / f"{uid}.wav"
+    (map_ / f"{uid}{ext}.tmp").rename(map_ / f"{uid}{ext}")
+    return map_ / f"{uid}{ext}"
+
+
+def lees_proef(pad: Path, ffmpeg: str | None) -> bytes:
+    """Een opname als PCM 16 kHz mono. WAV kan zonder ffmpeg, als hij al 16 kHz mono 16-bit is."""
+    f = ffmpeg or shutil.which("ffmpeg")
+    if f:
+        r = subprocess.run([f, "-loglevel", "error", "-i", str(pad), "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"],
+                           capture_output=True, timeout=60)
+        if r.returncode != 0:
+            raise SystemExit(f"ffmpeg kan {pad} niet lezen: {r.stderr.decode(errors='replace').strip()}")
+        return r.stdout
+    try:
+        with wave.open(str(pad), "rb") as w:
+            if (w.getnchannels(), w.getsampwidth(), w.getframerate()) != (1, 2, RATE):
+                raise SystemExit("Zonder ffmpeg moet de proef een WAV zijn van 16 kHz, mono, 16-bit.")
+            return w.readframes(w.getnframes())
+    except wave.Error:
+        raise SystemExit("Zonder ffmpeg kan alleen een WAV als proef. Installeer ffmpeg voor mp3/m4a.")
 
 
 class Afzender:
     def __init__(self, server: str, sleutel: str, map_: Path):
         self.server, self.sleutel, self.map = server.rstrip("/"), sleutel, map_
         self.gestopt = None             # tekst als SAK het kastje weigert
+        self.laatste = None             # http-status van de laatste uitzending
 
     def _post(self, pad: str, data: bytes, kop: dict) -> int:
         req = urllib.request.Request(self.server + pad, data=data, method="POST",
@@ -146,13 +202,14 @@ class Afzender:
             return e.code
 
     def wachtrij(self) -> list[Path]:
-        return sorted(self.map.glob("*.wav"), key=lambda p: p.stat().st_mtime)
+        return sorted((p for p in self.map.iterdir() if p.suffix in SOORTEN), key=lambda p: p.stat().st_mtime)
 
     def stuur_een(self, p: Path) -> bool:
         meta = json.loads(p.with_suffix("").with_suffix(".json").read_text())
         status = self._post("/api/porto/uitzending", p.read_bytes(),
-                            {"Content-Type": "audio/wav", "X-Id": meta["id"], "X-Begin": meta["begin"],
+                            {"Content-Type": SOORTEN[p.suffix], "X-Id": meta["id"], "X-Begin": meta["begin"],
                              "X-Duur": str(meta["duur"]), "X-Kanaal": meta.get("kanaal", "")})
+        self.laatste = status
         if status in (200, 202):
             p.unlink(missing_ok=True)
             p.with_suffix("").with_suffix(".json").unlink(missing_ok=True)
@@ -195,6 +252,35 @@ def lus_versturen(a: Afzender, stop: threading.Event, knipper: Knipper | None, b
         print(a.gestopt, file=sys.stderr, flush=True)
 
 
+UITLEG = {202: "SAK nam hem aan maar bewaart niets: zet 'Opnemen' aan in SAK > Portoverkeer.",
+          401: "SAK kent deze sleutel niet (meer). Maak in SAK > Portoverkeer een nieuw kastje.",
+          413: "Te lang: een proef mag hooguit 2 minuten (en 3 MB) zijn.",
+          422: "SAK weigerde hem (duur of soort klopt niet)."}
+
+
+def proef(a: Afzender, pad: Path, kanaal: str, ffmpeg: str | None) -> int:
+    pcm = lees_proef(pad, ffmpeg)
+    if not pcm:
+        raise SystemExit("De opname is leeg.")
+    duur = len(pcm) * 1000 // (RATE * 2)
+    begin = datetime.now(timezone.utc) - timedelta(milliseconds=duur)
+    p = bewaar(a.map, {"begin": begin, "duur_ms": duur, "pcm": pcm}, kanaal, ffmpeg)
+    try:
+        a.stuur_een(p)
+    except OSError as e:
+        a.laatste, fout = None, f"Geen verbinding met {a.server}: {getattr(e, 'reason', e)}. Probeer het opnieuw."
+    else:
+        fout = UITLEG.get(a.laatste, f"SAK antwoordde {a.laatste}.")
+    # Een proef blijft nooit in de wachtrij: anders staat hij later als echte uitzending in de log.
+    for q in (p, p.with_suffix(".json"), p.with_suffix(".geweigerd")):
+        q.unlink(missing_ok=True)
+    if a.laatste == 200:
+        print(f"Aangekomen ({duur / 1000:.1f} s, {p.suffix[1:]}). Over een paar seconden staat de tekst in SAK > Portoverkeer.")
+        return 0
+    print(fout, file=sys.stderr)
+    return 0 if a.laatste == 202 else 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Porto-kastje voor SAK")
     ap.add_argument("--server", required=True, help="adres van SAK, bv. https://securityassistancekit.nl")
@@ -208,6 +294,9 @@ def main(argv=None):
     ap.add_argument("--min", type=int, default=400, help="ms: korter is een klik, die gaat weg")
     ap.add_argument("--max", type=int, default=60, help="s: langer wordt geknipt")
     ap.add_argument("--meten", action="store_true", help="toon alleen het geluid, om de drempel te kiezen")
+    ap.add_argument("--formaat", choices=("auto", "mp3", "wav"), default="auto",
+                    help="auto = mp3 als ffmpeg er is (8x kleiner), anders wav")
+    ap.add_argument("--proef", metavar="OPNAME", help="stuur één opname als uitzending, om de keten te testen")
     o = ap.parse_args(argv)
 
     proc = subprocess.Popen(shlex.split(o.bron), stdout=subprocess.PIPE) if o.bron else None
@@ -222,23 +311,27 @@ def main(argv=None):
 
     map_ = Path(o.map)
     map_.mkdir(parents=True, exist_ok=True)
+    ffmpeg = kies_ffmpeg(o.formaat)
+    if o.proef:
+        return proef(Afzender(o.server, o.sleutel, map_), Path(o.proef), o.kanaal, ffmpeg)
     knipper = Knipper(datetime.now(timezone.utc), o.drempel, o.naloop, o.voorloop, o.min, o.max)
     a = Afzender(o.server, o.sleutel, map_)
     stop = threading.Event()
     t = threading.Thread(target=lus_versturen, args=(a, stop, knipper, o.bron or "stdin"), daemon=True)
     t.start()
-    print(f"kastje luistert (kanaal {o.kanaal or '-'}, drempel {o.drempel}); buffer in {map_}", flush=True)
+    print(f"kastje luistert (kanaal {o.kanaal or '-'}, drempel {o.drempel}, {'mp3' if ffmpeg else 'wav'});"
+          f" buffer in {map_}", flush=True)
     try:
         while not a.gestopt and (f := invoer.read(FRAME_BYTES)):
             if len(f) < FRAME_BYTES:
                 break
             if (u := knipper.voer(f)):
-                bewaar(map_, u, o.kanaal)
+                bewaar(map_, u, o.kanaal, ffmpeg)
                 print(f"{u['begin'].astimezone():%H:%M:%S} uitzending {u['duur_ms'] / 1000:.1f} s", flush=True)
     except KeyboardInterrupt:
         pass
     if (u := knipper.sluit()):
-        bewaar(map_, u, o.kanaal)
+        bewaar(map_, u, o.kanaal, ffmpeg)
     stop.set()
     t.join(timeout=5)
     if proc:
