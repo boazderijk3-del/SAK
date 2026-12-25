@@ -64,3 +64,10 @@ export async function beheerTab(page: Page, naam: string) {
   await page.getByRole('tab', { name: naam }).click();
   await expect(page.getByRole('tab', { name: naam })).toHaveAttribute('aria-selected', 'true');
 }
+
+/** Een melding heeft tabbladen (stap 2 herindeling, 25-12-2026): Sturen, Gesprek, Beeld, Porto, Verloop. */
+export async function meldingTab(page: Page, naam: 'Sturen' | 'Gesprek' | 'Beeld' | 'Porto' | 'Verloop') {
+  const tab = page.getByRole('tablist', { name: 'Bij deze melding' }).getByRole('tab', { name: new RegExp(`^${naam}`) });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}

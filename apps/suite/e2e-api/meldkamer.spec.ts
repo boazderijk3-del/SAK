@@ -23,7 +23,10 @@ test('M1 · publieke melding live binnen, aannemen, afsluiten; dode stroom is ge
   await rij.click();
   await expect(page.getByText('Anonieme melding: melder is niet te bereiken')).toBeVisible();
 
-  await page.getByRole('button', { name: 'In behandeling nemen' }).click();
+  // Stap 1 van 4: de hoofdknop zegt wat nu (herindeling 25-12-2026).
+  await expect(page.getByRole('list', { name: 'Stappen' }).locator('[aria-current="step"]')).toContainText('Aannemen');
+  await page.getByRole('button', { name: 'Aannemen', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Stappen' }).locator('[aria-current="step"]')).toContainText('Sturen');
   // Portofoon staat klaar en Enter slaat op (stroomlijnen 10-12-2026).
   await expect(page.getByLabel('Hoe kwam dit binnen')).toHaveValue('Portofoon');
   await page.getByRole('textbox', { name: 'Notitie' }).fill('Vriendin is bij hem');

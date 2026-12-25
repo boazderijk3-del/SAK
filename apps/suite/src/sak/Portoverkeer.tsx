@@ -167,7 +167,7 @@ function Regel({ u, pid, gekozen, kies, spelen, setSpelen, lezen, setLezen, opsl
           ) : <span style={{ color: GRIJS }}>Geen woorden verstaan.</span>}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 12, color: GRIJS }}>
           {u.meldingen.map(m => (
-            <Link key={m.id} data-bij-melding={m.nummer} to={`/sak/meldkamer?project=${pid}&m=${m.id}`}
+            <Link key={m.id} data-bij-melding={m.nummer} to={`/sak/meldkamer?project=${pid}&m=${m.id}&tab=porto`}
               style={{ border: '1px solid #2c343c', padding: '0 6px', color: '#e6e9ec', textDecoration: 'none', font: "600 12px 'JetBrains Mono',monospace" }}>
               {ms('link', 12, { verticalAlign: -2, marginRight: 3 })}{m.nummer}
             </Link>

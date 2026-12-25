@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, meldingTab } from './helpers';
 
 // Auditpunten voor de generale repetitie (Boaz, 10-12-2026).
 
@@ -73,7 +73,9 @@ with pool().connection() as con:
   // Tiktijd met seconden, apart van binnen.
   await page.goto(`/sak/meldkamer?project=${pid}&m=${rood}`);
   await expect(page.locator('[data-getikt]')).toContainText(/Getikt \d\d:\d\d:\d\d · binnen \d\d:\d\d:\d\d/);
+  await meldingTab(page, 'Verloop');
   await expect(page.locator('[data-tik]').first()).toContainText(/getikt \d\d:\d\d:\d\d · binnen/);
+  await meldingTab(page, 'Sturen');
 
   // Snel uitzetten: één klik naar wie op dezelfde post staat.
   const snel = page.getByRole('group', { name: 'Snel uitzetten' });
@@ -151,7 +153,7 @@ test('3, 4 · soort en kanaal, dubbel gemeld samenvoegen en hoger in de lijst', 
 
   // Dashboard: per soort, met het kanaal erbij; dubbel telt niet apart.
   await page.goto(`/sak/dashboard?project=${pid}`);
-  await expect(page.locator('[data-kanalen]').first()).toContainText('Website');
+  await expect(page.locator('[data-kanalen]').filter({ hasText: 'Website' }).first()).toBeVisible();
   await expect(page.getByText(/dubbel gemeld en samengevoegd/)).toBeVisible();
   await page.screenshot({ path: `${process.env.SCHERMAFDRUK_MAP ?? '/tmp'}/dashboard-soort-kanaal.png`, fullPage: true });
   expect(fouten).toEqual([]);

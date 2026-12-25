@@ -24,6 +24,7 @@ import { useGeluid } from './geluid';
 import { BerichtKaartjes, useNieuweBerichten } from './NieuweBerichten';
 import { AiVoorstellenStrook, MeldingAiKaart } from './AiVoorstellen';
 import { BeeldStrook } from './BeeldStrook';
+import { BeeldTab, PortoTab, Stappen, TabBalk, TABS, stapVan, type Tab } from './MeldingTabs';
 import { SakSchild } from '../onderdelen/SakSchild';
 
 export const MEDISCH = '#5cc8ff';
@@ -185,7 +186,13 @@ export function Meldkamer() {
   const gekozen = zoek.get('m');
   const filter = zoek.get('filter') ?? 'open';
   const volgorde = zoek.get('volgorde') ?? 'belang';   // 'belang' | 'tijd'
-  const zet = (k: string, v: string | null) => setZoek(z => { const n = new URLSearchParams(z); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
+  // Een andere melding kiezen begint weer bij Sturen: de tab hoort bij de melding, niet bij de lijst.
+  const zet = (k: string, v: string | null) => setZoek(z => {
+    const n = new URLSearchParams(z);
+    if (k === 'm' && v !== z.get('m')) n.delete('tab');
+    if (v) n.set(k, v); else n.delete(k);
+    return n;
+  }, { replace: true });
 
   const [ogs, setOgs] = useState<Opdrachtgever[] | null>(null);
   const [lijst, setLijst] = useState<Melding[] | null>(null);
@@ -572,6 +579,8 @@ export function Meldkamer() {
               </button>
             )}
           </div>
+          <BerichtKaartjes kaartjes={berichtenIn.kaartjes} projectId={projectId} projectNaam={projectNaam} open={openGesprek} later={berichtenIn.later}
+            paneelOpen={gesOpen && !!projectId} />
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             {lijst === null && !fout && <div style={{ padding: '16px 4px', fontSize: 13, color: '#8a949e' }}>Meldingen laden…</div>}
             {lijst !== null && rijen.length === 0 && (
@@ -583,9 +592,12 @@ export function Meldkamer() {
               const kader = med ? MEDISCH : on ? '#f2b33d' : '#232a31';
               const vlak = med ? (on ? 'rgba(92,200,255,.14)' : m.status === 'Nieuw' ? 'rgba(92,200,255,.07)' : '#12161a')
                 : on ? 'rgba(242,179,61,.08)' : (m.status === 'Nieuw' ? 'rgba(242,214,75,.05)' : '#12161a');
+              // Aannemen op de rij zelf (ontwerp Binnen): één klik, de melding gaat open op Sturen.
+              const kanAannemen = m.status === 'Nieuw' && !m.inBehandeling;
               return (
-                <button key={m.id} onClick={() => zet('m', m.id)} data-melding={m.nummer}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%', border: `${on && med ? 2 : 1}px solid ${kader}`, borderLeft: `3px solid ${randKleur(m)}`, background: vlak, color: '#e6e9ec', padding: '10px 12px', cursor: 'pointer', textAlign: 'left', borderRadius: 'var(--sak-r-card)' }}>
+                <div key={m.id} style={{ display: 'flex', alignItems: 'stretch' }}>
+                <button onClick={() => zet('m', m.id)} data-melding={m.nummer}
+                  style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5, width: '100%', border: `${on && med ? 2 : 1}px solid ${kader}`, borderLeft: `3px solid ${randKleur(m)}`, background: vlak, color: '#e6e9ec', padding: '10px 12px', cursor: 'pointer', textAlign: 'left', borderRadius: kanAannemen ? 'var(--sak-r-card) 0 0 var(--sak-r-card)' : 'var(--sak-r-card)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
                     <Icoon n={icon} s={17} st={{ color: col }} />
                     <span style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.type}</span>
@@ -609,6 +621,14 @@ export function Meldkamer() {
                     <span style={{ fontSize: 11, color: '#6b757f' }}>{doorTekst(m)}{m.kanaalNaam ? ` · via ${m.kanaalNaam.toLowerCase()}` : ''}{m.hoortBij ? ` · hoort bij ${m.hoortBij.nummer}` : ''}</span>
                   </div>
                 </button>
+                {kanAannemen && (
+                  <button data-aannemen={m.nummer} aria-label={`Aannemen ${m.nummer}`} title="Aannemen: in behandeling, en meteen open om te sturen"
+                    onClick={() => { api.behandelen(m.id).then(() => { laad(); zet('m', m.id); setVerversDetail(v => v + 1); }).catch((e: ApiFout) => setFout(e.message)); }}
+                    style={{ flex: 'none', border: `1px solid ${kader}`, borderLeft: 0, background: vlak, color: '#f2b33d', padding: '0 12px', cursor: 'pointer', fontWeight: 700, fontSize: 13, borderRadius: '0 var(--sak-r-card) var(--sak-r-card) 0' }}>
+                    Aannemen
+                  </button>
+                )}
+                </div>
               );
             })}
           </div>
@@ -617,7 +637,8 @@ export function Meldkamer() {
         <section style={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid #232a31', background: '#0a0c0e', position: 'relative' }}>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {gekozen
-              ? <Detail key={gekozen} id={gekozen} ververs={verversDetail} opGewijzigd={laad} opKies={id => zet('m', id)} />
+              ? <Detail key={gekozen} id={gekozen} ververs={verversDetail} opGewijzigd={laad} opKies={id => zet('m', id)}
+                  tab={TABS.includes(zoek.get('tab') as Tab) ? zoek.get('tab') as Tab : 'sturen'} zetTab={t => zet('tab', t === 'sturen' ? null : t)} />
               : (
                 <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#6b757f', padding: 40, textAlign: 'center' }}>
                   <Icoon n="touch_app" s={40} />
@@ -636,8 +657,6 @@ export function Meldkamer() {
           <GesprekkenPaneel project={projectId} meldingen={lijst ?? []} ververs={verversDetail} kies={id => zet('m', id)} sluit={() => setGesOpen(false)} toon={toonGesprek} />
         )}
       </div>
-      <BerichtKaartjes kaartjes={berichtenIn.kaartjes} projectId={projectId} projectNaam={projectNaam} open={openGesprek} later={berichtenIn.later}
-        paneelOpen={gesOpen && !!projectId} rechts={16 + (gesOpen && projectId ? 380 : 0) + (berOpen && projectId ? 380 : 0)} />
     </div>
   );
 }
@@ -645,7 +664,9 @@ export function Meldkamer() {
 const sectiekop: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #232a31', paddingBottom: 6, marginBottom: 8 };
 const sectietitel: CSSProperties = SECTIETITEL;
 
-function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: number; opGewijzigd: () => void; opKies: (id: string) => void }) {
+function Detail({ id, ververs, opGewijzigd, opKies, tab, zetTab }: { id: string; ververs: number; opGewijzigd: () => void; opKies: (id: string) => void; tab: Tab; zetTab: (t: Tab) => void }) {
+  const sakRol = useSessie().gebruiker?.rollen.sak;
+  const meldkamerRol = sakRol === 'beheerder' || sakRol === 'centralist';
   const [r, setR] = useState<MeldingDetail | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [notitie, setNotitie] = useState('');
@@ -653,7 +674,6 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
   const [heropen, setHeropen] = useState<string | null>(null);
   const [bezig, setBezig] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [heleTl, setHeleTl] = useState(false);
   useEffect(() => { api.afloop().then(setKeuzes).catch(() => {}); }, []);
   useEffect(() => { setMenu(false); }, [id]);
   // Het personeel van dit evenement: voor de snelkeuze in de actiebalk én het uitzetvak.
@@ -671,13 +691,13 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
       if (e.ctrlKey || e.metaKey || e.altKey || t.closest('input,textarea,select,[contenteditable]')) return;
       const k = e.key.toLowerCase();
       if (k === 'a') { setMenu(m => !m); e.preventDefault(); }
-      else if (k === 'u') { const el = document.querySelector<HTMLInputElement>('[data-uitzetten] input'); el?.scrollIntoView({ block: 'center' }); el?.focus(); e.preventDefault(); }
-      else if (k === 'n') { const el = document.querySelector<HTMLInputElement>('input[data-notitie]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); e.preventDefault(); }
+      else if (k === 'u') { zetTab('sturen'); setTimeout(() => { const el = document.querySelector<HTMLInputElement>('[data-uitzetten] input'); el?.scrollIntoView({ block: 'center' }); el?.focus(); }); e.preventDefault(); }
+      else if (k === 'n') { zetTab('sturen'); setTimeout(() => { const el = document.querySelector<HTMLInputElement>('input[data-notitie]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); }); e.preventDefault(); }
       else if (k === 'escape') setMenu(false);
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, []);
+  }, [zetTab]);
 
   const [uitvragen, setUitvragen] = useState<Uitvraag[]>([]);
   useEffect(() => {
@@ -707,11 +727,11 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
       'sanitair.akkoord': ['check_circle', '#4fd18b', 'Akkoord gegeven', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       'sanitair.wachten': ['hourglass_top', '#ff9f43', 'Even wachten', `${l.door ?? ''}${l.details.tekst ? ': ' + String(l.details.tekst) : ''}`],
       in_behandeling: ['pan_tool', NEUTRAAL, 'In behandeling genomen', l.door ?? ''],
-      'gesprek.in': ['chat', '#f2b33d', l.details.kanaal === 'whatsapp' ? 'Bericht via WhatsApp' : 'Bericht van de melder', 'zie Gesprek met de melder'],
+      'gesprek.in': ['chat', '#f2b33d', l.details.kanaal === 'whatsapp' ? 'Bericht via WhatsApp' : 'Bericht van de melder', 'zie de tab Gesprek'],
       'gesprek.uit': ['reply', '#8a949e', `${l.details.automatisch ? 'Automatische update' : 'Antwoord'} ${l.details.kanaal === 'whatsapp' ? 'via WhatsApp' : 'aan de melder'}`,
         l.details.automatisch ? `${String(l.details.automatisch)}${l.details.fout ? ' · niet verstuurd: ' + String(l.details.fout) : ''}` : (l.door ?? '')],
       portolog: ['settings_voice', '#f2b33d', `Uit de portolog: ${(l.details.uitzendingen as string[] | undefined)?.length ?? 0} uitzending(en)`,
-        `${l.door ?? ''}${ai} · terug te luisteren in Portoverkeer`],
+        `${l.door ?? ''}${ai} · terug te luisteren onder Porto`],
       'gesprek.gekoppeld': ['link', '#8a949e', 'Gesprek gekoppeld als informatie', l.door ?? ''],
       'gesprek.gestart': ['chat', '#4fd18b', 'WhatsApp-gesprek gestart met de melder', l.door ?? ''],
       'whatsapp_taak.uitgezet': ['add_task', '#f2d64b', `Taak via WhatsApp: ${String(l.details.titel ?? '')}`,
@@ -772,6 +792,21 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
     ['Ter plaatse', r.opdrachten.map(o => o.tijden['Ter plaatse']).filter(Boolean).sort()[0] ?? null],
     ['Afgehandeld', eind],
   ];
+  const stap = stapVan(r);
+  const snel = open ? snelKeuzes(r, team) : [];
+  const naarUitzetten = () => { zetTab('sturen'); setTimeout(() => { const el = document.querySelector<HTMLInputElement>('[data-uitzetten] input'); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus(); }); };
+  // Afronden zit in Afsluiten rechtsboven; in stap Volgen dus geen tweede knop, alleen de uitleg.
+  const hoofd: { tekst: string | null; uitleg: string; kleur: string; doe: () => void } | null =
+    stap === 0 ? { tekst: 'Aannemen', uitleg: 'Daarna staat Sturen klaar.', kleur: '#f2b33d', doe: () => { void doe(() => api.behandelen(r.id)); } }
+    : stap === 1 ? (snel[0]
+      ? { tekst: `Stuur ${snel[0].namen}`, uitleg: `${snel[0].label === 'Vrij' ? 'Vrij' : snel[0].label}. Of kies hieronder iemand anders.`, kleur: '#f2b33d',
+          doe: () => { void doe(() => api.uitzetten(r.id, { id: uuid7(), titel: `${r.type} · ${r.locatie || 'locatie onbekend'}`, toegewezen: snel[0].ids })); } }
+      : { tekst: 'Uitzetten…', uitleg: 'Kies wie erheen gaat.', kleur: '#f2b33d', doe: naarUitzetten })
+    : stap === 2 ? { tekst: null, uitleg: 'Volg het hieronder in Gesprek, Beeld en Porto. Klaar? Afsluiten rechtsboven (of de toets A), en kies hoe het afliep.', kleur: '#e6e9ec', doe: () => {} }
+    : r.status === 'Opgelost' && heropen === null ? { tekst: 'Heropenen', uitleg: r.opgelost?.notitie ? `Afgerond: ${r.opgelost.notitie}` : 'Afgerond.', kleur: '#e6e9ec', doe: () => setHeropen('') }
+    : null;
+  const ongelezen = (r.gesprekken ?? []).reduce((n, g) => n + g.ongelezen, 0);
+  const portoN = new Set(r.logboek.filter(l => l.actie === 'portolog').flatMap(l => (l.details.uitzendingen as string[] | undefined) ?? [])).size;
   const c = r.contact;
   const contact = 'naam' in c
     ? { icon: 'call', text: `Melder: ${c.naam || 'onbekend'} · ${c.telefoon} (terugbellen mogelijk)` }
@@ -789,9 +824,17 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
           <span className="sak-pill" style={{ font: "700 12px 'JetBrains Mono',monospace", padding: '4px 10px', background: PRC[r.prioriteit], color: '#0a0c0e' }}>{r.prioriteit}</span>
           <span className="sak-pill" style={{ fontSize: 13, fontWeight: 700, padding: '3px 10px', background: RST[r.status] + '26', color: RST[r.status] }}>{r.status}</span>
         </div>
+        <Stappen stap={stap} />
+        {hoofd && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {hoofd.tekst && <button data-hoofdknop disabled={bezig} onClick={hoofd.doe}
+              style={{ border: 0, background: hoofd.kleur, color: '#0a0c0e', padding: '9px 16px', cursor: 'pointer', fontSize: 15, fontWeight: 700, fontFamily: 'inherit' }}>{hoofd.tekst}</button>}
+            <span style={{ fontSize: 13, color: '#8a949e' }}>{hoofd.uitleg}</span>
+          </div>
+        )}
       </div>
       <Actiebalk r={r} open={open} bezig={bezig} doe={doe} team={team} keuzes={keuzes} menu={menu} setMenu={setMenu}
-        notitie={notitie} setNotitie={setNotitie} />
+        notitie={notitie} setNotitie={setNotitie} naarUitzetten={naarUitzetten} />
       <div style={{ padding: '14px 18px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {/* Ook bij WhatsApp: naam en nummer van wie appte (Boaz 17-12-2026). */}
         {(r.bron === 'publiek' || r.bron === 'whatsapp') && (
@@ -801,9 +844,6 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
           </div>
         )}
         {r.ai && <MeldingAiKaart r={r} bezig={bezig} doe={doe} />}
-        {r.bron === 'publiek' && (
-          <MelderAppen r={r} ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
-        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#c3cad1' }}>
           <Icoon n="location_on" s={18} st={{ color: '#8a949e' }} />
           {r.locatie || 'Locatie onbekend'}
@@ -845,12 +885,6 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
               {r.opgelost.via === 'medewerker' ? `Afgerond door ${r.opgelost.naam} (medewerker) om ${wanneer(r.opgelost.tijd)}` : `Opgelost door ${r.opgelost.naam} om ${wanneer(r.opgelost.tijd)}`}
               {r.opgelost.notitie ? ': ' + r.opgelost.notitie : ''}
             </span>
-            {heropen === null && (
-              <button disabled={bezig} onClick={() => setHeropen('')}
-                style={{ flex: 'none', border: '1px solid #2c343c', background: 'transparent', color: '#e6e9ec', padding: '4px 9px', cursor: 'pointer', fontSize: 12 }}>
-                Heropenen
-              </button>
-            )}
           </div>
         )}
         {r.status === 'Opgelost' && heropen !== null && (
@@ -865,74 +899,89 @@ function Detail({ id, ververs, opGewijzigd, opKies }: { id: string; ververs: num
         {fout && <div role="alert" style={{ color: '#ff5f57', fontSize: 13 }}>{fout}</div>}
       </div>
 
-      <div style={{ padding: '0 18px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {/* Uitzetten bovenaan (audit punt 9: minder klikken en scrollen): dat is wat de centralist het eerst doet. */}
-        <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} team={team} teamFout={teamFout} />
-
-        <NotitieInvoer bezig={bezig} opslaan={(t, via) => doe(() => api.notitie(r.id, t, via))} />
-
-        <div>
-          <div style={sectiekop}>
-            <span style={sectietitel}>Tijdlijn</span>
-            {open && !r.inBehandeling && (
-              <button disabled={bezig} onClick={() => doe(() => api.behandelen(r.id))}
-                style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${NEUTRAAL}`, background: 'transparent', color: NEUTRAAL, padding: '5px 10px', cursor: 'pointer', fontSize: 12 }}>
-                <Icoon n="pan_tool" s={15} />In behandeling nemen
-              </button>
-            )}
+      <TabBalk tab={tab} zet={zetTab} tellers={{
+        sturen: { n: r.opdrachten.filter(o => o.status !== 'Ingetrokken' && o.status !== 'Afgerond').length },
+        gesprek: { n: ongelezen > 0 ? ongelezen : (r.gesprekken ?? []).length, goud: ongelezen > 0 },
+        porto: { n: portoN },
+      }} />
+      <div id="melding-tabpaneel" role="tabpanel" aria-labelledby={`tab-${tab}`} data-tabpaneel={tab}
+        style={{ padding: '14px 18px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        {tab === 'sturen' && <>
+          {/* Wat er net gebeurde blijft hier zichtbaar: volgen hoort bij sturen. De rest staat in Verloop. */}
+          <div data-laatst>
+            <div style={sectiekop}>
+              <span style={sectietitel}>Laatst gebeurd</span>
+              {tl.length > 3 && (
+                <button onClick={() => zetTab('verloop')} style={{ border: 0, background: 'transparent', color: '#8a949e', padding: 0, cursor: 'pointer', fontSize: 12, textDecoration: 'underline' }}>
+                  Hele verloop ({tl.length})
+                </button>
+              )}
+            </div>
+            {tl.slice(-3).map((e, i) => <TijdlijnRij key={i} e={e} />)}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 1, background: '#232a31', border: '1px solid #232a31', marginBottom: 8 }}>
-            {metrics.map(([l, ts]) => (
-              <div key={l} style={{ background: '#0d1013', padding: '7px 9px', minWidth: 0 }}>
-                <div style={{ font: "700 15px 'JetBrains Mono',monospace", color: ts ? '#e6e9ec' : '#5b646d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {ts ? duur(new Date(ts).getTime() - start) : '—'}
-                </div>
-                <div style={{ fontSize: 11, color: '#8a949e' }}>{l} na</div>
-              </div>
-            ))}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {(heleTl ? tl : tl.slice(-3)).map((e, i) => (
-              <div key={i} data-tik={e.tik || undefined} style={{ display: 'grid', gridTemplateColumns: '62px 20px minmax(0,1fr) auto', gap: 8, alignItems: 'start', padding: '6px 0', borderBottom: '1px solid #161b20' }}>
-                <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#e6e9ec' }}>{e.time}</span>
-                <Icoon n={e.ic} s={17} st={{ color: e.c }} />
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 13 }}>{e.label}</span>
-                  <span style={{ display: 'block', fontSize: 12, color: '#8a949e', textWrap: 'pretty' } as CSSProperties}>{e.sub}</span>
-                </span>
-                <span style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#6b757f' }}>{e.rel}</span>
-              </div>
-            ))}
-          </div>
-          {tl.length > 3 && (
-            <button onClick={() => setHeleTl(!heleTl)} aria-expanded={heleTl}
-              style={{ marginTop: 6, border: 0, background: 'transparent', color: '#f2b33d', padding: '4px 0', cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4 }}>
-              <Icoon n={heleTl ? 'expand_less' : 'expand_more'} s={16} />{heleTl ? 'Alleen de laatste drie' : `Hele tijdlijn (${tl.length})`}
-            </button>
+          <UitgezetNaar r={r} open={open} bezig={bezig} doe={doe} sectiekop={sectiekop} sectietitel={sectietitel} team={team} teamFout={teamFout} />
+          <NotitieInvoer bezig={bezig} opslaan={(t, via) => doe(() => api.notitie(r.id, t, via))} />
+          <WhatsappTakenBlok r={r} sectiekop={sectiekop} sectietitel={sectietitel}
+            ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
+          {r.type === 'Onveilige situatie' && (
+            <Overdragen overdrachten={r.logboek.filter(l => l.actie === 'overgedragen')} bezig={bezig}
+              opslaan={(aan, n) => doe(() => api.overdragen(r.id, aan, n))} />
           )}
-        </div>
+        </>}
 
-        <GesprekBlok gesprekken={r.gesprekken ?? []} sectiekop={sectiekop} sectietitel={sectietitel}
-          ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
+        {tab === 'gesprek' && <>
+          {!(r.gesprekken ?? []).length && r.bron !== 'publiek' && (
+            <div style={{ fontSize: 13, color: '#8a949e' }}>Geen gesprek met een melder bij deze melding. Een verslag vragen aan het team kan hieronder.</div>
+          )}
+          <GesprekBlok gesprekken={r.gesprekken ?? []} sectiekop={sectiekop} sectietitel={sectietitel}
+            ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
+          {r.bron === 'publiek' && (
+            <MelderAppen r={r} ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
+          )}
+          <Uitvragen project={r.projectId} uitvragen={uitvragen} fotoPad={(u, f) => `/api/sak/uitvragen/${u.id}/fotos/${f}`}
+            vragen={async (aan, vraag) => { setUitvragen(await inc.uitvraag({ melding: r.id, aan, vraag })); }} />
+        </>}
 
-        <WhatsappTakenBlok r={r} sectiekop={sectiekop} sectietitel={sectietitel}
-          ververs={() => { api.melding(r.id).then(setR).catch(() => {}); }} />
+        {tab === 'beeld' && <BeeldTab r={r} magBeeld={meldkamerRol} />}
 
-        <Verslagen r={r} />
+        {tab === 'porto' && <PortoTab r={r} magPorto={meldkamerRol} opGewijzigd={() => { api.melding(r.id).then(setR).catch(() => {}); opGewijzigd(); }} />}
 
-        <HerkomstBlok r={r} />
-
-        <Uitvragen project={r.projectId} uitvragen={uitvragen} fotoPad={(u, f) => `/api/sak/uitvragen/${u.id}/fotos/${f}`}
-          vragen={async (aan, vraag) => { setUitvragen(await inc.uitvraag({ melding: r.id, aan, vraag })); }} />
-
-        {r.type === 'Onveilige situatie' && (
-          <Overdragen overdrachten={r.logboek.filter(l => l.actie === 'overgedragen')} bezig={bezig}
-            opslaan={(aan, n) => doe(() => api.overdragen(r.id, aan, n))} />
-        )}
-
-
+        {tab === 'verloop' && <>
+          <div>
+            <div style={sectiekop}><span style={sectietitel}>Tijdlijn</span></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 1, background: '#232a31', border: '1px solid #232a31', marginBottom: 8 }}>
+              {metrics.map(([l, ts]) => (
+                <div key={l} style={{ background: '#0d1013', padding: '7px 9px', minWidth: 0 }}>
+                  <div style={{ font: "700 15px 'JetBrains Mono',monospace", color: ts ? '#e6e9ec' : '#5b646d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {ts ? duur(new Date(ts).getTime() - start) : '—'}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#8a949e' }}>{l} na</div>
+                </div>
+              ))}
+            </div>
+            <div data-tijdlijn style={{ display: 'flex', flexDirection: 'column' }}>
+              {tl.map((e, i) => <TijdlijnRij key={i} e={e} />)}
+            </div>
+          </div>
+          <Verslagen r={r} />
+          <HerkomstBlok r={r} />
+        </>}
       </div>
     </>
+  );
+}
+
+function TijdlijnRij({ e }: { e: { time: string; ic: string; c: string; label: string; sub: string; rel: string; tik?: boolean | string } }) {
+  return (
+    <div data-tik={e.tik || undefined} style={{ display: 'grid', gridTemplateColumns: '62px 20px minmax(0,1fr) auto', gap: 8, alignItems: 'start', padding: '6px 0', borderBottom: '1px solid #161b20' }}>
+      <span style={{ font: "600 12px 'JetBrains Mono',monospace", color: '#e6e9ec' }}>{e.time}</span>
+      <Icoon n={e.ic} s={17} st={{ color: e.c }} />
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 13 }}>{e.label}</span>
+        <span style={{ display: 'block', fontSize: 12, color: '#8a949e', textWrap: 'pretty' } as CSSProperties}>{e.sub}</span>
+      </span>
+      <span style={{ font: "500 11px 'JetBrains Mono',monospace", color: '#6b757f' }}>{e.rel}</span>
+    </div>
   );
 }
 
@@ -1129,7 +1178,8 @@ function NotitieInvoer({ bezig, opslaan }: { bezig: boolean; opslaan: (t: string
 
 /** Alle handelingen op één plek, vast bovenaan het detail (stroomlijnen 10-12-2026):
  *  snel uitzetten, naar het uitzetvak, afsluiten met de afloop in één klik, incident. */
-function Actiebalk({ r, open, bezig, doe, team, keuzes, menu, setMenu, notitie, setNotitie }: {
+function Actiebalk({ r, open, bezig, doe, team, keuzes, menu, setMenu, notitie, setNotitie, naarUitzetten }: {
+  naarUitzetten: () => void;
   r: MeldingDetail; open: boolean; bezig: boolean; doe: Doe; team: Personeelslid[] | null; keuzes: Afloop[];
   menu: boolean; setMenu: (f: boolean | ((m: boolean) => boolean)) => void; notitie: string; setNotitie: (t: string) => void;
 }) {
@@ -1156,9 +1206,9 @@ function Actiebalk({ r, open, bezig, doe, team, keuzes, menu, setMenu, notitie, 
           ))}
         </div>
       )}
-      {open && (
-        <button onClick={() => { const el = document.querySelector<HTMLInputElement>('[data-uitzetten] input'); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus(); }}
-          title="Naar het uitzetvak (U)" style={knop}>
+      {/* In stap Sturen is dit de hoofdknop zelf; dan niet twee keer dezelfde knop onder elkaar. */}
+      {open && stapVan(r) !== 1 && (
+        <button onClick={naarUitzetten} title="Naar het uitzetvak (U)" style={knop}>
           <Icoon n="group_add" s={16} />Uitzetten…
         </button>
       )}
