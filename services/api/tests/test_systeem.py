@@ -147,7 +147,7 @@ def test_andere_hoofdsleutel_of_geen_database_valt_terug_op_de_server(sys, monke
     # Database weg: geen storing, de omgeving.
     monkeypatch.setenv("SAK_SLEUTEL", HOOFD)
     sleutels.vergeet()
-    monkeypatch.setattr(sleutels, "pool", lambda: (_ for _ in ()).throw(RuntimeError("database weg")))
+    monkeypatch.setattr(sleutels, "database_url", lambda: (_ for _ in ()).throw(RuntimeError("database weg")))
     sleutels._cache["waarden"] = {}
     assert whatsapp.instelling()["twilio_token"] == "van-de-server"
 
