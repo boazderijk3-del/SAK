@@ -6,6 +6,8 @@ export type Uitzending = {
   audio: boolean; tekst: string | null; tekstStand: 'wacht' | 'klaar' | 'mislukt' | 'uit'; tekstFout: string | null;
   tekstDoor: string | null; roepnamen: { roepnaam: string; gebruikerId: string }[];
   nagelezen: string | null; nagelezenDoor: string | null; nagelezenOp: string | null;
+  /** Bij welke meldingen deze regel al hoort (melding_log 'portolog'): id's, geen kopieën. */
+  meldingen: { id: string; nummer: string }[];
 };
 export type Kastje = {
   id: string; naam: string; actief: boolean; aangemaakt: string; laatstGezien: string | null; verbonden: boolean;
@@ -40,5 +42,11 @@ export const porto = {
   nalezen: (uid: string, tekst: string) =>
     vraag<Uitzending>(`/api/sak/porto/uitzendingen/${uid}/tekst`, { method: 'PUT', body: JSON.stringify({ tekst }) }),
   opnieuw: (uid: string) => vraag<Uitzending>(`/api/sak/porto/uitzendingen/${uid}/opnieuw`, { method: 'POST' }),
+  /** Van een paar regels van het log meteen een melding maken, zonder AI. */
+  melding: (pid: string, m: { uitzendingen: string[]; soort: string; prioriteit?: string | null; plek: string; tekst: string }) =>
+    vraag<{ id: string; nummer: string }>(`/api/sak/porto/${pid}/melding`, { method: 'POST', body: JSON.stringify(m) }),
+  /** Regels van het log bij een bestaande melding zetten. */
+  koppel: (melding: string, uitzendingen: string[]) =>
+    vraag<{ id: string; nummer: string }>('/api/sak/porto/koppel', { method: 'POST', body: JSON.stringify({ melding, uitzendingen }) }),
   audio: (uid: string) => `/api/sak/porto/uitzendingen/${uid}/audio`,
 };

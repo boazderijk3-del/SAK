@@ -268,3 +268,59 @@ def test_volle_opslag_bewaart_geen_nieuwe_audio_maar_de_log_loopt_door(beheer, h
     u = next(x for x in beheer["c"].get(f"/api/sak/porto/{beheer['pid']}").json()["uitzendingen"] if x["id"] == uid)
     assert u["tekstStand"] == "mislukt" and u["tekstFout"] == porto.OPSLAG_VOL and u["audio"] is False
     porto._opslag["op"] = 0
+
+
+def test_van_het_log_naar_een_melding_zonder_ai(beheer, herkenner):
+    """Meldkamer herindeling (25-12-2026): regels aanvinken en er een melding van maken, of
+    ze bij een bestaande melding hangen. De melding draagt de id's, de log toont waar ze bij horen."""
+    from sak_api.db import pool
+    _aan(beheer)
+    kastje, _ = _kastje(beheer, "Kastje naar melding")
+    u1, _r = _stuur(kastje)
+    u2, _r = _stuur(kastje)
+    _wacht(beheer, u1, "klaar")
+    _wacht(beheer, u2, "klaar")
+    soort = beheer["c"].get(f"/api/sak/dashboard/{beheer['pid']}").json()["categorieen"][0]["sleutel"]
+
+    r = beheer["c"].post(f"/api/sak/porto/{beheer['pid']}/melding",
+                         json={"uitzendingen": [u1], "soort": soort, "plek": "Bar  Noord", "tekst": "Opstootje"})
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert m["kanaal"] == "portofoon" and m["locatie"] == "Bar Noord"
+    assert "Opstootje" in m["tekst"] and "Portolog:" in m["tekst"] and herkenner["antwoord"]["tekst"] in m["tekst"]
+    log = next(x for x in m["logboek"] if x["actie"] == "portolog")
+    assert log["details"]["uitzendingen"] == [u1]
+
+    # Erbij hangen: alleen wat er nog niet bij hing, en de log weet bij welke melding.
+    r = beheer["c"].post("/api/sak/porto/koppel", json={"melding": m["id"], "uitzendingen": [u1, u2]})
+    assert r.status_code == 200, r.text
+    assert [x["details"]["uitzendingen"] for x in r.json()["logboek"] if x["actie"] == "portolog"] == [[u1], [u2]]
+    assert beheer["c"].post("/api/sak/porto/koppel", json={"melding": m["id"], "uitzendingen": [u2]}).status_code == 200
+    o = beheer["c"].get(f"/api/sak/porto/{beheer['pid']}").json()
+    bij = {x["id"]: x["meldingen"] for x in o["uitzendingen"]}
+    assert bij[u1] == bij[u2] == [{"id": m["id"], "nummer": m["nummer"]}]
+    with pool().connection() as con:
+        n = con.execute("select count(*) as n from sak.melding_log where melding_id = %s and actie = 'portolog'",
+                        (m["id"],)).fetchone()["n"]
+        acties = [x["actie"] for x in con.execute(
+            "select actie from audit.log where details->>'melding' = %s order by id", (m["id"],)).fetchall()]
+    assert n == 2 and acties == ["porto.melding", "porto.gekoppeld"]
+
+    # De AI stelt niets meer voor over wat al bij een melding hangt.
+    from sak_api.ai_voorstel import _porto_regels
+    from datetime import datetime, timezone
+    with pool().connection() as con:
+        assert {str(x["id"]) for x in _porto_regels(con, beheer["pid"], datetime.now(timezone.utc))} & {u1, u2} == set()
+
+    # Fouten: een soort die er niet is, een uitzending van een ander evenement.
+    assert beheer["c"].post(f"/api/sak/porto/{beheer['pid']}/melding",
+                            json={"uitzendingen": [u1], "soort": "verzonnen"}).status_code == 422
+    assert beheer["c"].post(f"/api/sak/porto/{beheer['pid']}/melding",
+                            json={"uitzendingen": [str(uuid.uuid4())], "soort": soort}).status_code == 404
+
+
+def test_van_het_log_naar_een_melding_alleen_de_meldkamer(groepen):
+    pid = groepen["pid"]
+    lijf = {"uitzendingen": [str(uuid.uuid4())], "soort": "x"}
+    assert groepen["tl"].post(f"/api/sak/porto/{pid}/melding", json=lijf).status_code == 403
+    assert groepen["jan"].post("/api/sak/porto/koppel", json={"melding": str(uuid.uuid4()), "uitzendingen": lijf["uitzendingen"]}).status_code == 403

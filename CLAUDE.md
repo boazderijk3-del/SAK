@@ -104,6 +104,7 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | ik nam aan dat een opengeklapt lijstje bleef staan na een omweg via een andere pagina | met Bediening als eigen pagina laadt Beeld opnieuw en zijn de opnames weer dicht; de e2e wachtte eindeloos op "Langer bewaren". Gevangen door de test zelf. Nu klapt de test ze weer open |
 | ik nam aan dat `page.goto()` naar dezelfde URL de routerstand wiste | na "Ander account" (state `ander`) gaf `goto('/inloggen')` nog steeds het formulier: Chrome houdt `history.state` bij een navigatie naar dezelfde URL. En in de nepsessie overleeft niets een `goto`. Gevangen door de eigen acceptatietest "onthoud mij". Nu navigeert de test binnen de app of naar een andere route |
 | ik nam aan dat een projectaccount zonder project in de database kon | mijn test voor "nooit onthouden" voegde er een in zonder `project_id`; de check `projectaccount_heeft_project` weigerde. Gevangen door de test zelf. Nu met een bestaand project |
+| ik nam aan dat een knop die zijn eigen tekst wisselt niemand stoorde | de geluidsknop in de kop van de meldkamer wordt bij de eerste klik op de pagina van "Klik voor geluid" "Geluid aan"; korter, dus de kop past op één regel en alles eronder schuift 39 px omhoog tussen indrukken en loslaten. Die eerste klik viel naast zijn doel: "Maak melding" op een portolog-voorstel deed niets (`portoverkeer.spec`, ook rood op main), en de nieuwe knop Bediening ook. Gevonden met `elementFromPoint` na `mouse.down()`. Nu heeft de knop een vaste breedte (die van de langste tekst); `bediening.spec` klikt als eerste op de pagina en controleert dat de tekst past |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -154,6 +155,7 @@ docs/native.md         waarom native, en wat er zonder Apple-account kan
 docs/beslissingen.md   wat besloten is en wat bewust OPEN staat
 apps/suite/src/voorpagina  verkoopsite op "/" (niet ingelogd): demo's alleen in de browser, artikelen, aanvraagformulier
 apps/website           publieke website (missie, meldkaart, contact), zie docs/website.md
+apps/suite/src/sak/Bediening.tsx  per evenement aan/uit (beeld, portolog, AI, meldingen); de werkpagina's zijn om te werken, sleutels blijven op Systeem
 tools/porto-kastje     het kastje dat portoverkeer naar SAK stuurt (alleen standaard-Python), zie de README
 tools/mediadienst      MediaMTX + Caddy voor camerabeeld en bodycams, op een eigen server; het beeld gaat nooit via SAK (beeld.py), zie de README
 apps/suite/src/handboek  handboek (markdown) + rondleiding op de telefoon; verandert een scherm, werk dan de tekst bij

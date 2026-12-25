@@ -205,6 +205,8 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("GET", "/api/sak/porto/uitzendingen/{uid}/audio"): "uitzending:uid",
     ("PUT", "/api/sak/porto/uitzendingen/{uid}/tekst"): "uitzending:uid",
     ("POST", "/api/sak/porto/uitzendingen/{uid}/opnieuw"): "uitzending:uid",
+    ("POST", "/api/sak/porto/{pid}/melding"): "project:pid",
+    ("POST", "/api/sak/porto/koppel"): "body",           # melding in de body; het endpoint roept veld.binnen aan
     # beeld.py: camerabeeld en bodycams; alleen beheerder en centralist (het endpoint weigert de rest)
     ("GET", "/api/sak/beeld/{pid}"): "project:pid",
     ("PUT", "/api/sak/beeld/{pid}/aan"): "project:pid",

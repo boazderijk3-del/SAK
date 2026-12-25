@@ -19,8 +19,8 @@ import { Incidenten } from './sak/Incidenten';
 import { IncidentRapport } from './sak/IncidentRapport';
 import { Gevonden } from './sak/Gevonden';
 import { Portoverkeer } from './sak/Portoverkeer';
-import { Beeld } from './sak/Beeld';
 import { Bediening } from './sak/Bediening';
+import { Beeld } from './sak/Beeld';
 import { BeeldZenden, CameraLink, CameraQr } from './sak/BeeldZenden';
 import { Sancties } from './sak/Sancties';
 import { Opdrachten } from './sak/Opdrachten';
@@ -93,8 +93,8 @@ export function App() {
         <Route path="/sak/incidenten/rapport" element={<IncidentRapport />} />
         <Route path="/sak/gevonden" element={<Gevonden />} />
         <Route path="/sak/portoverkeer" element={<Portoverkeer />} />
-        <Route path="/sak/beeld" element={<Beeld />} />
         <Route path="/sak/bediening" element={<Bediening />} />
+        <Route path="/sak/beeld" element={<Beeld />} />
         <Route path="/sak/sancties" element={<Sancties />} />
         <Route path="/sak/opdrachten" element={<Opdrachten />} />
         <Route path="/sak/beheer" element={<Beheer />} />

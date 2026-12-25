@@ -239,6 +239,7 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(meldkamer)):
         log = con.execute(f"select {_KOLOMMEN}{_VAN} where u.project_id = %s order by u.begin_op desc limit %s",
                           (pid, LOG)).fetchall()
         opslag_ = _opslag_stand(con)
+        bij = bij_meldingen(con, [r["id"] for r in log])
     nu = datetime.now(timezone.utc)
     return {
         "project": {"id": str(p["id"]), "naam": p["naam"]},
@@ -251,7 +252,7 @@ def overzicht(pid: uuid.UUID, g: dict = Depends(meldkamer)):
                      "verbonden": bool(k["actief"] and k["laatst_gezien"] and nu - k["laatst_gezien"] < STIL),
                      "laatsteUitzending": k["laatste"].isoformat() if k["laatste"] else None,
                      "stand": k["stand"]} for k in kastjes],
-        "uitzendingen": [_rij(r) for r in log],
+        "uitzendingen": [{**_rij(r), "meldingen": bij.get(str(r["id"]), [])} for r in log],
         "nu": nu.isoformat(),
     }
 
@@ -347,6 +348,97 @@ def opnieuw(uid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
             raise HTTPException(409, {"fout": "Deze kan niet opnieuw: al nagelezen, of de opname is weg."})
         _audit(con, g["id"], "porto.opnieuw", _ip(request), project=str(r["project_id"]), uitzending=str(uid))
         return _een(con, uid)
+
+
+# ------------------------------------------------------------------ van het log naar een melding
+
+def bij_meldingen(con, ids) -> dict[str, list[dict]]:
+    """Bij welke meldingen elke uitzending hoort: uit het logboek van de melding (actie
+    'portolog', met de uitzendingen als id's). Een id, nooit een kopie (regel 3)."""
+    ids = [str(i) for i in ids]
+    if not ids:
+        return {}
+    uit: dict[str, list[dict]] = {}
+    for r in con.execute(
+            "select distinct u.uid, m.id, m.nummer from sak.melding_log l"
+            " join sak.melding m on m.id = l.melding_id"
+            " cross join lateral jsonb_array_elements_text(coalesce(l.details->'uitzendingen', '[]'::jsonb)) as u(uid)"
+            " where l.actie = 'portolog' and u.uid = any(%s) order by m.nummer", (ids,)).fetchall():
+        uit.setdefault(r["uid"], []).append({"id": str(r["id"]), "nummer": f"M-{r['nummer']:04d}"})
+    return uit
+
+
+def _regels(con, pid, ids: list[uuid.UUID]) -> list[dict]:
+    regels = con.execute("select id, begin_op, coalesce(nagelezen, tekst) as tekst from sak.porto_uitzending"
+                         " where project_id = %s and id = any(%s) order by begin_op", (pid, list(ids))).fetchall()
+    if len(regels) != len(set(ids)):
+        raise HTTPException(404, {"fout": "Niet alle uitzendingen horen bij dit evenement."})
+    return regels
+
+
+class UitLog(BaseModel):
+    uitzendingen: list[uuid.UUID] = Field(min_length=1, max_length=30)
+    soort: str = Field(min_length=1, max_length=60)
+    prioriteit: str | None = Field(default=None, pattern="^P[123]$")
+    plek: str = Field(default="", max_length=200)
+    tekst: str = Field(default="", max_length=1000)
+
+
+@router.post("/api/sak/porto/{pid}/melding")
+def melding_uit_log(pid: uuid.UUID, body: UitLog, request: Request, g: dict = Depends(meldkamer)):
+    """Een melding van gekozen regels uit de portolog (zonder AI). Kanaal Portofoon; het
+    logboek draagt de uitzendingen als id's, het geluid blijft in de portolog."""
+    from .dashboard import AMSTERDAM, _project
+    from .meldkamer import _detail, _log
+    from .soorten import lijst, type_van
+    from .veld import binnen
+    binnen(g, pid)
+    with pool().connection() as con:
+        pr = _project(con, pid)
+        soorten = {x["sleutel"]: x["naam"] for x in lijst(pr["categorieen"])}
+        if body.soort not in soorten:
+            raise HTTPException(422, {"fout": "Kies een soort uit de lijst."})
+        regels = _regels(con, pid, body.uitzendingen)
+        t = type_van(pr["categorieen"], body.soort) or ("Overig", "P2")
+        prio = body.prioriteit or t[1]
+        log = "\n".join(f"{u['begin_op'].astimezone(AMSTERDAM):%H:%M:%S} {u['tekst'] or '(geen tekst)'}" for u in regels)
+        tekst = ((body.tekst.strip() + "\n\n" if body.tekst.strip() else "") + "Portolog:\n" + log)[:1900]
+        mid = uuid.uuid4()
+        con.execute(
+            "insert into sak.melding (id, opdrachtgever_id, project_id, voorval_tijd, bron, soort, plaats, door,"
+            " type, prioriteit, locatie, tekst, categorie, kanaal)"
+            " values (%s, %s, %s, now(), 'medewerker', %s, 'club', %s, %s, %s, %s, %s, %s, 'portofoon')",
+            # voorval_tijd = nu, zoals bij een portovoorstel: de tijden staan in de tekst en in de portolog.
+            (mid, pr["opdrachtgever_id"], pid, body.soort, g["id"], t[0], prio, " ".join(body.plek.split()),
+             f"[{soorten[body.soort]}] {tekst}", body.soort))
+        _log(con, mid, g, "binnengekomen", categorie=body.soort, kanaal="portofoon")
+        _log(con, mid, g, "portolog", uitzendingen=[str(u["id"]) for u in regels])
+        _audit(con, g["id"], "porto.melding", _ip(request), project=str(pid), melding=str(mid), aantal=len(regels))
+        return _detail(con, mid)
+
+
+class Koppel(BaseModel):
+    melding: uuid.UUID
+    uitzendingen: list[uuid.UUID] = Field(min_length=1, max_length=30)
+
+
+@router.post("/api/sak/porto/koppel")
+def koppel(body: Koppel, request: Request, g: dict = Depends(meldkamer)):
+    """Regels uit de portolog bij een bestaande melding hangen. Alleen wat er nog niet bij hing."""
+    from .meldkamer import _detail, _log
+    from .veld import binnen
+    with pool().connection() as con:
+        m = con.execute("select id, project_id from sak.melding where id = %s", (body.melding,)).fetchone()
+        if m is None:
+            raise HTTPException(404, {"fout": "Deze melding bestaat niet."})
+        binnen(g, m["project_id"])
+        regels = _regels(con, m["project_id"], body.uitzendingen)
+        al = {i for i, ms in bij_meldingen(con, [u["id"] for u in regels]).items() if any(x["id"] == str(m["id"]) for x in ms)}
+        nieuw = [str(u["id"]) for u in regels if str(u["id"]) not in al]
+        if nieuw:
+            _log(con, m["id"], g, "portolog", uitzendingen=nieuw)
+            _audit(con, g["id"], "porto.gekoppeld", _ip(request), project=str(m["project_id"]), melding=str(m["id"]), aantal=len(nieuw))
+        return _detail(con, m["id"])
 
 
 # ------------------------------------------------------------------ uitschrijven op de achtergrond

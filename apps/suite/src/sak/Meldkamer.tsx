@@ -367,7 +367,11 @@ export function Meldkamer() {
         ))}
         <button onClick={geluid.wissel} aria-pressed={geluid.aan} aria-label={geluid.aan ? 'Geluid uitzetten' : 'Geluid aanzetten'}
           title={!geluid.aan ? 'Geluid staat uit' : geluid.toegestaan ? 'Geluid bij SPOED, EHBO, nieuwe publieke meldingen en nieuwe berichten' : 'Klik ergens op de pagina om geluid toe te staan'}
-          style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${geluid.aan && !geluid.toegestaan ? '#f2b33d' : '#2c343c'}`, background: 'transparent', color: !geluid.aan ? '#8a949e' : geluid.toegestaan ? '#c3cad1' : '#f2b33d', padding: '5px 8px', cursor: 'pointer', fontSize: 12 }}>
+          style={{ display: 'flex', alignItems: 'center', gap: 5, border: `1px solid ${geluid.aan && !geluid.toegestaan ? '#f2b33d' : '#2c343c'}`, background: 'transparent', color: !geluid.aan ? '#8a949e' : geluid.toegestaan ? '#c3cad1' : '#f2b33d', padding: '5px 8px', cursor: 'pointer', fontSize: 12,
+            // Vaste breedte (die van "Klik voor geluid"): de eerste klik op de pagina zet het geluid aan en
+            // maakt de tekst korter. Krimpt de knop mee, dan springt de kop een regel in, schuift alles
+            // eronder op tussen indrukken en loslaten, en mist die eerste klik zijn doel.
+            minWidth: 136, justifyContent: 'flex-start', whiteSpace: 'nowrap' }}>
           <Icoon n={geluid.aan ? 'volume_up' : 'volume_off'} s={18} />
           {!geluid.aan ? 'Geluid uit' : geluid.toegestaan ? 'Geluid aan' : 'Klik voor geluid'}
         </button>
@@ -505,6 +509,11 @@ export function Meldkamer() {
           <Link to={'/sak/materiaal' + (isProject ? `?project=${keuze}` : '')}
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
             <Icoon n="settings_input_antenna" s={19} /><span>Materiaal</span>
+          </Link>
+          <Link to={'/sak/bediening' + (isProject ? `?project=${keuze}&van=meldkamer` : '?van=meldkamer')} data-link-bediening
+            title="Beeld, portolog, AI en meldingen aan of uit zetten"
+            style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, color: '#c3cad1', textDecoration: 'none', fontSize: 14, borderLeft: '2px solid transparent' }}>
+            <Icoon n="tune" s={19} /><span>Bediening</span>
           </Link>
           <div style={{ flex: 1 }} />
           <Link to={'/sak/meldkamer/mobiel' + location.search} data-link-mobiel
