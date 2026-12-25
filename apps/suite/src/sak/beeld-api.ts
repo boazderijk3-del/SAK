@@ -9,6 +9,8 @@ export type Bron = {
   gezien: boolean; gezienDoor: string | null; gezienOp: string | null; geluid: boolean;
   geldigTot: string | null; uitgenodigd: string | null;
   viaQr: string | null;
+  aan: boolean;   // uit = gepauzeerd in Bediening: zenden en live kijken weigert
+  ai: boolean;    // doet mee met AI in beeld (als dat voor het evenement aan staat)
   opslag: 'ok' | 'stokt' | null;   // live en wordt bewaard, of: live maar er komt geen nieuw stuk bij       // via de QR-code: naam zelf ingevuld, niet gecontroleerd     // cameralink via WhatsApp: tot wanneer, naar welk nummer (laatste 4)
 };
 export type Mediadienst =
@@ -70,6 +72,9 @@ export const beeld = {
     vraag<NieuweBron>(`/api/sak/beeld/${pid}/bronnen`, { method: 'POST', body: JSON.stringify(b) }),
   wijzig: (bid: string, b: { naam: string; positie: string; dragerId: string | null; geluid: boolean }) =>
     vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}`, { method: 'PUT', body: JSON.stringify(b) }),
+  // Bediening: één of meer camera's tegelijk (elke camera een eigen regel in het logboek).
+  zet: (pid: string, ids: string[], x: { aan?: boolean; geluid?: boolean; ai?: boolean }) =>
+    vraag<Beeld>(`/api/sak/beeld/${pid}/bronnen`, { method: 'PUT', body: JSON.stringify({ ids, ...x }) }),
   intrekken: (bid: string) => vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}/intrekken`, { method: 'POST' }),
   opnames: (bid: string) => vraag<{ opnames: Opname[]; opslag: boolean }>(`/api/sak/beeld/bronnen/${bid}/opnames`),
   bewaren: (oid: string, meldingId: string | null = null) =>
@@ -103,6 +108,9 @@ export const beeld = {
   // Knippen en foto's: de beeldserver maakt ze (knippen.sh); downloaden staat in het logboek.
   knippen: (bid: string, k: { soort: 'video' | 'foto' | 'rustig'; van: string; tot?: string }) =>
     vraag<Knipsel>(`/api/sak/beeld/bronnen/${bid}/knippen`, { method: 'POST', body: JSON.stringify(k) }),
+  // Rustig beeld bij het bekijken: één gestabiliseerde kopie per opname, de beeldserver maakt hem.
+  rustig: (oid: string) => vraag<Knipsel>(`/api/sak/beeld/opnames/${oid}/rustig`, { method: 'POST' }),
+  knipsel: (eid: string) => vraag<Knipsel>(`/api/sak/beeld/knipsels/${eid}`),
   knipsels: (bid: string) => vraag<{ knipsels: Knipsel[] }>(`/api/sak/beeld/bronnen/${bid}/knipsels`),
   knipselDownload: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download`,
   knipselBekijk: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download?bekijken=1`,

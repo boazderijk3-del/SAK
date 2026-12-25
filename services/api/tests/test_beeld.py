@@ -152,3 +152,36 @@ def test_alleen_de_meldkamer_en_een_drager_van_dit_evenement(beheer, media):
     _aan(beheer)
     assert _toegang(beheer["app"], br["pad"], "publish", br["sleutel"]).status_code == 401
     assert beheer["c"].post(f"/api/sak/beeld/bronnen/{br['id']}/kijken").status_code == 404
+
+
+def test_bediening_zet_meerdere_camera_s_tegelijk_en_elke_staat_in_het_logboek(beheer, media):
+    """Bediening (Boaz 25-12-2026): aan/uit, geluid en AI per camera, ook voor meerdere tegelijk."""
+    _aan(beheer)
+    a, b = _bron(beheer, naam="Ingang A"), _bron(beheer, soort="vast", naam="Ingang B")
+    o = beheer["c"].get(f"/api/sak/beeld/{beheer['pid']}").json()
+    rij = {x["id"]: x for x in o["bronnen"]}
+    assert rij[a["id"]]["aan"] is True and rij[a["id"]]["ai"] is True and rij[b["id"]]["geluid"] is False
+    r = beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/bronnen", json={"ids": [a["id"], b["id"]], "aan": False, "geluid": True})
+    assert r.status_code == 200, r.text
+    rij = {x["id"]: x for x in r.json()["bronnen"]}
+    assert rij[a["id"]]["aan"] is False and rij[b["id"]]["aan"] is False and rij[b["id"]]["geluid"] is True
+    assert _audit(beheer, "beeld.bron_gezet", a["id"]) == 1 and _audit(beheer, "beeld.bron_gezet", b["id"]) == 1
+    # Uit: zenden en live kijken weigert, ook met de goede sleutel.
+    assert _toegang(beheer["app"], a["pad"], "publish", a["sleutel"]).status_code == 401
+    k = beheer["c"].post(f"/api/sak/beeld/bronnen/{a['id']}/kijken")
+    assert k.status_code == 409 and "staat uit" in k.json()["detail"]["fout"]
+    # Weer aan: zenden mag weer.
+    beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/bronnen", json={"ids": [a["id"]], "aan": True})
+    assert _toegang(beheer["app"], a["pad"], "publish", a["sleutel"]).status_code == 200
+    # Niets te zetten, of een camera van een ander evenement: weigeren.
+    assert beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/bronnen", json={"ids": [a["id"]]}).status_code == 422
+    assert beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/bronnen", json={"ids": [str(uuid.uuid4())], "aan": True}).status_code == 422
+    # AI per camera: de beheerder mag het.
+    r = beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/bronnen", json={"ids": [b["id"]], "ai": False})
+    assert r.status_code == 200 and {x["id"]: x for x in r.json()["bronnen"]}[b["id"]]["ai"] is False
+
+
+def test_ingetrokken_camera_is_niet_meer_te_zetten(beheer, media):
+    a = _bron(beheer, naam="Weg")
+    beheer["c"].post(f"/api/sak/beeld/bronnen/{a['id']}/intrekken")
+    assert beheer["c"].put(f"/api/sak/beeld/{beheer['pid']}/bronnen", json={"ids": [a["id"]], "aan": False}).status_code == 422
