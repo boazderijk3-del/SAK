@@ -135,6 +135,8 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
             " left join sak.beeld_project bp on bp.project_id = b.project_id where b.pad = %s", (body.path,)).fetchone()
         if b is None or not b["actief"] or not b["aan"] or b["status"] != "Actief":
             raise HTTPException(401, {"fout": "Nee."})
+        if b["gepauzeerd"] and body.action in ("publish", "read"):
+            raise HTTPException(401, {"fout": "Nee."})      # camera staat uit (Bediening); terugkijken mag
         if body.action == "publish" and b["geldig_tot"] is not None and b["geldig_tot"] <= datetime.now(timezone.utc):
             raise HTTPException(401, {"fout": "Nee."})      # een cameralink die verlopen is
         if body.action == "publish":
@@ -229,7 +231,7 @@ def ronde(vrager=None, schopper=None) -> dict:
         for pad in nu_live - live:
             _zet_live(con, pad, False)
         weg = {r["pad"] for r in con.execute(
-            "select pad from sak.beeld_bron where pad = any(%s) and (not actief or geldig_tot <= now())",
+            "select pad from sak.beeld_bron where pad = any(%s) and (not actief or gepauzeerd or geldig_tot <= now())",
             (list(live),)).fetchall()}
     for pad in sorted(weg):
         try:
@@ -286,7 +288,7 @@ def _bron(r: dict) -> dict:
     return {"id": str(r["id"]), "naam": r["naam"], "soort": r["soort"], "positie": r["positie"], "pad": r["pad"],
             "dragerId": str(r["drager_id"]) if r["drager_id"] else None, "drager": r.get("drager"),
             "roepnaam": r.get("roepnaam"), "actief": r["actief"], "live": r["live"], "liveSinds": t(r["live_sinds"]),
-            "gestopt": t(r["gestopt_op"]), "geluid": r["geluid"], "gezien": r["gezien_op"] is not None, "gezienDoor": r.get("kijker"),
+            "gestopt": t(r["gestopt_op"]), "geluid": r["geluid"], "aan": not r["gepauzeerd"], "ai": r["ai_mee"], "gezien": r["gezien_op"] is not None, "gezienDoor": r.get("kijker"),
             "gezienOp": t(r["gezien_op"]), "geldigTot": t(r.get("geldig_tot")),
             "uitgenodigd": ("…" + r["uitgenodigd"][-4:]) if r.get("uitgenodigd") else None,
             # Via de QR-code: de naam vulde die persoon zelf in, niemand heeft hem gecontroleerd.
@@ -418,6 +420,50 @@ def wijzig(bid: uuid.UUID, body: Wijzig, request: Request, g: dict = Depends(mel
     return overzicht(b["project_id"], g)
 
 
+class Zet(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+    aan: bool | None = None
+    geluid: bool | None = None
+    ai: bool | None = None
+
+
+@router.put("/api/sak/beeld/{pid}/bronnen")
+def zet_bronnen(pid: uuid.UUID, body: Zet, request: Request, taken: BackgroundTasks, g: dict = Depends(meldkamer)):
+    """Eén of meer camera's tegelijk aan/uit, geluid toestaan, meedoen met AI (Bediening).
+    Elke camera krijgt een eigen regel in het logboek. AI per camera: alleen de beheerder,
+    net als AI voor het evenement."""
+    zet = {k: v for k, v in (("aan", body.aan), ("geluid", body.geluid), ("ai", body.ai)) if v is not None}
+    if not zet:
+        raise HTTPException(422, {"fout": "Kies wat je wilt zetten: aan, geluid of AI."})
+    if "ai" in zet and g.get("sakRol") != "beheerder":
+        raise HTTPException(403, {"fout": "Alleen de beheerder kiest welke camera's meedoen met AI."})
+    ids = list(dict.fromkeys(body.ids))
+    with pool().connection() as con:
+        n = con.execute("select count(*) as n from sak.beeld_bron where project_id = %s and id = any(%s) and actief",
+                        (pid, ids)).fetchone()["n"]
+        if n != len(ids):
+            raise HTTPException(422, {"fout": "Een van die camera's hoort niet (meer) bij dit evenement."})
+        kolom = {"aan": ("gepauzeerd", lambda v: not v), "geluid": ("geluid", bool), "ai": ("ai_mee", bool)}
+        sets = ", ".join(f"{kolom[k][0]} = %s" for k in zet)
+        con.execute(f"update sak.beeld_bron set {sets} where id = any(%s)", (*[kolom[k][1](v) for k, v in zet.items()], ids))
+        for bid in ids:
+            _audit(con, g["id"], "beeld.bron_gezet", _ip(request), project=str(pid), bron=str(bid), **zet)
+        live = [r["pad"] for r in con.execute("select pad from sak.beeld_bron where id = any(%s) and live", (ids,)).fetchall()]
+    c = instelling()
+    if zet.get("aan") is False and c is not None:
+        # Een lopende uitzending meteen eraf, niet pas bij de volgende ronde (die doet het anders alsnog).
+        for pad in live:
+            taken.add_task(_schop_veilig, c, pad)
+    return overzicht(pid, g)
+
+
+def _schop_veilig(c: dict, pad: str) -> None:
+    try:
+        _schop_eraf(c, pad)
+    except Exception as e:      # de ronde probeert het opnieuw
+        print("Zender eraf halen mislukt:", pad, repr(e), flush=True)
+
+
 @router.post("/api/sak/beeld/bronnen/{bid}/intrekken")
 def intrekken(bid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
@@ -443,6 +489,8 @@ def kijken(bid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
             raise HTTPException(404, {"fout": "Deze bron bestaat niet (meer)."})
         if not b["aan"]:
             raise HTTPException(409, {"fout": "Camerabeeld staat uit voor dit evenement."})
+        if b["gepauzeerd"]:
+            raise HTTPException(409, {"fout": "Deze camera staat uit (Bediening)."})
         if b["status"] != "Actief":
             raise HTTPException(409, {"fout": "Beeld kan alleen tijdens een evenement dat op Actief staat."})
         if c is None:
@@ -608,6 +656,12 @@ def opruimen(verwijderaar=None) -> int:
                     " and o.stand = 'verwijderd'")
         ai = con.execute("select b.zoek_id, b.nr, b.sleutel from sak.beeld_zoek_beeld b join sak.beeld_opname o"
                          " on o.id = b.opname_id where o.stand = 'verwijderd' and b.stand <> 'weg' limit 500").fetchall()
+        # Een afgelopen zoekopdracht houdt alleen de plaatjes van treffers. Wat een mislukte stap al
+        # uploadde, of wat niet meer bekeken werd (storing, limiet, gestopt), gaat ook weg.
+        ai += con.execute("select b.zoek_id, b.nr, b.sleutel from sak.beeld_zoek_beeld b join sak.beeld_zoek z on z.id = b.zoek_id"
+                          " where z.stand in ('klaar', 'mislukt', 'limiet', 'gestopt') and z.klaar_op < now() - interval '5 minutes'"
+                          " and b.stand <> 'weg' and not exists (select 1 from sak.beeld_treffer t where t.zoek_id = b.zoek_id and t.nr = b.nr)"
+                          " limit 500").fetchall()
     for r in ai:
         try:
             (verwijderaar or (lambda k: objectopslag.verwijder(s3, k)))(r["sleutel"])

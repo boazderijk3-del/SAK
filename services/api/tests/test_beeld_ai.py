@@ -91,6 +91,12 @@ def test_zoeken_op_signalement_van_aanzetten_tot_oordeel(beheer, s3):
     s = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "alleenSchatting": True}).json()
     assert s["beelden"] == 24 and 0 < s["schatting"] < 0.01 and s["model"] == "claude-haiku-5-5"
     assert c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "vraag": ""}).status_code == 422
+    # Een camera die niet meedoet met AI (Bediening): weigeren, met de naam. Alleen de beheerder zet dat.
+    assert centralist.put(f"/api/sak/beeld/{pid}/bronnen", json={"ids": [br["id"]], "ai": False}).status_code == 403
+    assert c.put(f"/api/sak/beeld/{pid}/bronnen", json={"ids": [br["id"]], "ai": False}).status_code == 200
+    r = c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag)
+    assert r.status_code == 422 and "Ingang Noord AI" in r.json()["detail"]["fout"]
+    c.put(f"/api/sak/beeld/{pid}/bronnen", json={"ids": [br["id"]], "ai": True})
     zid = c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag).json()["id"]
 
     # De beeldserver krijgt de stukken en per beeld een uploadlink.
@@ -280,3 +286,48 @@ def test_zoeken_op_een_kenteken_leest_op_volle_breedte(beheer, s3):
         log = con.execute("select details->>'vraag' as v from audit.log where actie = 'beeld.ai_zoeken'"
                           " and details->>'zoek' = %s", (zid,)).fetchone()["v"]
     assert z["breedte"] == 1280 and z["vraag"] == "kenteken (deel, ? = onbekend): VX12?B" == log
+
+
+def test_plaatjes_van_een_mislukte_stap_blijven_niet_in_de_opslag(beheer, s3):
+    """Gevonden in de e2e (25-12-2026): plaatjes die niet te lezen waren, of die een mislukte
+    beeldklus al uploadde, bleven in de opslag staan. Alleen het plaatje van een treffer mag blijven."""
+    from sak_api import beeld
+    from sak_api.db import pool
+    a, b = _bron(beheer, naam="Ingang Oost AI"), _bron(beheer, naam="Ingang West AI")
+    _aan(beheer)
+    begin, _ = _opnames(beheer, a)
+    _opnames(beheer, b)
+    pid, c = beheer["pid"], beheer["c"]
+    c.put(f"/api/sak/beeld/{pid}/ai", json={"aan": True})
+    vraag = {"soort": "zoek", "vraag": "rode jas", "reden": "vermissing", "bronIds": [a["id"], b["id"]],
+             "van": begin.isoformat(), "tot": (begin + timedelta(minutes=1)).isoformat()}
+    zid = c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag).json()["id"]
+    beeldklus = lambda: TestClient(beheer["app"]).get(f"/api/beeld/beeldklus?dienst={GEHEIM}").text.splitlines()
+    eerste, tweede = beeldklus(), beeldklus()
+    assert eerste[0] == tweede[0] == "klus" and eerste[1] != tweede[1]
+    TestClient(beheer["app"]).post(f"/api/beeld/beeldklus/{eerste[1]}/klaar?dienst={GEHEIM}")
+    TestClient(beheer["app"]).post(f"/api/beeld/beeldklus/{tweede[1]}/mislukt?dienst={GEHEIM}", json={"fout": "schijf vol"})
+    with pool().connection() as con:
+        rijen = con.execute("select nr, sleutel, taak_id from sak.beeld_zoek_beeld where zoek_id = %s order by nr", (zid,)).fetchall()
+    van_mislukt = {r["sleutel"] for r in rijen if str(r["taak_id"]) == tweede[1]}
+    goed = [r for r in rijen if str(r["taak_id"]) == eerste[1]]
+    raak, leeg = goed[0], goed[1]
+    assert van_mislukt
+    weg = []
+    from sak_api import beeld_ai
+    for _ in range(20):
+        if beeld_ai.ronde(model=Nep({raak["nr"]: "sterk"}), haal=lambda k: b"" if k == leeg["sleutel"] else b"\xff\xd8nep",
+                          verwijderaar=weg.append) == 0:
+            break
+    # Meteen: het onleesbare plaatje en wat de mislukte stap uploadde; het plaatje van de treffer blijft.
+    assert leeg["sleutel"] in weg and van_mislukt <= set(weg) and raak["sleutel"] not in weg
+    # En na een tijdje ruimt opruimen alles op wat nog geen 'weg' heet, behalve de treffer.
+    with pool().connection() as con:
+        con.execute("update sak.beeld_zoek set klaar_op = now() - interval '6 minutes' where id = %s", (zid,))
+    nog = []
+    beeld.opruimen(verwijderaar=nog.append)
+    assert raak["sleutel"] not in nog
+    with pool().connection() as con:
+        over = [r["sleutel"] for r in con.execute("select sleutel from sak.beeld_zoek_beeld where zoek_id = %s and stand <> 'weg'",
+                                                  (zid,)).fetchall()]
+    assert over == [raak["sleutel"]]

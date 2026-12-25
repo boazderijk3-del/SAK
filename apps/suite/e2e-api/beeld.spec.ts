@@ -91,7 +91,7 @@ function startMediadienst() {
 test.afterAll(() => { ff?.kill('SIGKILL'); mtx?.kill('SIGKILL'); knipper?.kill('SIGKILL'); zoeker?.kill('SIGKILL'); s3?.close(); nepAi?.close(); });
 
 test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode mediadienst', async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const fouten: string[] = [];
   page.on('pageerror', e => fouten.push(e.message));
   const b = maakAccount('Boaz Beheer', 'beheerder');
@@ -102,37 +102,49 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
   await page.locator('[data-link-beeld]').click();
   await expect(page).toHaveURL(new RegExp(`/sak/beeld\\?project=${sr}`));
 
-  // Standaard uit, en dat staat er in woorden.
+  // Standaard uit, en dat staat er in woorden. De schakelaar staat in Bediening, niet op Beeld.
+  await expect(page.getByRole('region', { name: 'Camerabeeld aan of uit' })).toHaveCount(0);
+  await page.locator('[data-naar-bediening]').click();
+  await expect(page).toHaveURL(new RegExp(`/sak/bediening\\?project=${sr}&deel=beeld`));
   const aan = page.getByRole('region', { name: 'Camerabeeld aan of uit' }).getByRole('checkbox');
   await expect(aan).toBeEnabled();
-  if (await aan.isChecked()) { await aan.uncheck(); await expect(aan).not.toBeChecked(); }
-  await expect(page.locator('[data-beeld-uit]')).toBeVisible();
+  if (await aan.isChecked()) {
+    await aan.uncheck(); await expect(aan).not.toBeChecked();
+    await page.locator('[data-terug-naar-beeld]').click();
+    await expect(page.locator('[data-beeld-uit]')).toContainText('Bediening');
+    await page.locator('[data-naar-bediening]').click();
+  }
   await aan.check();
   await expect(aan).toBeChecked();
+  await page.locator('[data-terug-naar-beeld]').click();
+  await expect(page).toHaveURL(new RegExp(`/sak/beeld\\?project=${sr}`));
 
   // Geen mediadienst die antwoordt: rood "Beeld kwijt", nooit een rustig leeg scherm.
   await expect(page.locator('[data-mediadienst="kwijt"]')).toContainText('Beeld kwijt');
 
   // Een bodycam: de sleutel staat er één keer.
   const naam = 'Bodycam B-' + randomUUID().slice(0, 4);
-  await page.getByLabel('Soort bron').selectOption('bodycam');
-  await page.getByLabel('Naam nieuwe bron').fill(naam);
-  await page.getByLabel('Positie').first().fill('Podium A');
-  await page.getByRole('button', { name: 'Bron toevoegen' }).click();
+  await page.locator('[data-camera-toevoegen]').click();
+  const dialoog = page.getByRole('dialog', { name: 'Camera toevoegen' });
+  await dialoog.locator('[data-manier="vast"]').click();
+  await dialoog.getByLabel('Soort bron').selectOption('bodycam');
+  await dialoog.getByLabel('Naam nieuwe bron').fill(naam);
+  await dialoog.getByLabel('Positie').fill('Podium A');
+  await dialoog.getByRole('button', { name: 'Bron toevoegen' }).click();
   const zend = page.locator('[data-zendgegevens]');
   await expect(zend).toContainText(`Zendgegevens voor ${naam}`);
   const sleutel = (await zend.locator('code').first().textContent())!.trim();
   expect(sleutel).toMatch(/^beeld_/);
   await expect(zend).toContainText('rtsp://sak:');
   await zend.getByRole('button', { name: 'Ik heb hem opgeslagen' }).click();
-  await expect(page.locator(`[data-bron="${naam}"]`)).toContainText('nog nooit live');
+  await expect(dialoog).toHaveCount(0);
+  await expect(page.locator(`[data-tegel="${naam}"]`)).toBeVisible();
   const bron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === naam);
 
   if (MTX) {
     startOpslag();
     startMediadienst();
-    await expect(page.locator('[data-dienst-stand="ok"]')).toBeVisible({ timeout: 25_000 });
-    await expect(page.locator('[data-mediadienst="kwijt"]')).toHaveCount(0);
+    await expect(page.locator('[data-mediadienst="kwijt"]')).toHaveCount(0, { timeout: 25_000 });
     // De bodycam gaat aan: een testbeeld via RTSP met de zendsleutel.
     ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=15',
       '-f', 'lavfi', '-i', 'sine=frequency=440',     // een bodycam die zelf geluid meestuurt
@@ -159,9 +171,11 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
     // Telefoon als camera (WHIP vanuit de browser), zonder inloggen: de link draagt de sleutel.
     await page.goto(`/sak/beeld?project=${sr}`);
     const tnaam = 'Telefoon ' + randomUUID().slice(0, 4);
-    await page.getByLabel('Soort bron').selectOption('telefoon');
-    await page.getByLabel('Naam nieuwe bron').fill(tnaam);
-    await page.getByRole('button', { name: 'Bron toevoegen' }).click();
+    await page.locator('[data-camera-toevoegen]').click();
+    await dialoog.locator('[data-manier="link"]').click();
+    await expect(dialoog.getByLabel('Soort bron')).toHaveCount(0);
+    await dialoog.getByLabel('Naam nieuwe bron').fill(tnaam);
+    await dialoog.getByRole('button', { name: 'Bron toevoegen' }).click();
     const link = await page.locator('[data-zendgegevens] a', { hasText: 'Telefoon als camera' }).getAttribute('href');
     expect(link).toContain('/sak/beeld/zenden#');
     // Voor een telefoon alleen de link; sleutel en adressen staan weggevouwen.
@@ -245,8 +259,9 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
 
     // QR-code: wie scant, typt een naam en zendt; intrekken haalt hem eraf.
     await page.goto(`/sak/beeld?project=${sr}`);
-    const qrv = page.getByRole('region', { name: 'QR-code voor dit evenement' });
-    await qrv.getByRole('button', { name: 'QR-code…' }).click();
+    await page.locator('[data-camera-toevoegen]').click();
+    await dialoog.locator('[data-manier="qr"]').click();
+    const qrv = dialoog.getByRole('region', { name: 'QR-code voor dit evenement' });
     const qnaam = 'Ingang ' + randomUUID().slice(0, 4);
     await qrv.getByLabel('Naam QR-code').fill(qnaam);
     const [qantw] = await Promise.all([
@@ -265,22 +280,63 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     await expect(qp.locator('[data-zend-stand="live"]')).toBeVisible({ timeout: 20_000 });
     const qbron = `Lisa (QR ${qnaam})`;
     await expect(page.locator(`[data-tegel="${qbron}"]`).first()).toHaveAttribute('data-live', 'true', { timeout: 20_000 });
-    await expect(page.locator(`[data-bron="${qbron}"] [data-via-qr]`)).toContainText('naam niet gecontroleerd');
     await qrv.getByRole('button', { name: 'Klaar' }).click();
     await qrv.locator(`[data-qr="${qnaam}"]`).getByRole('button', { name: 'Intrekken' }).click();
     await expect(qrv.locator(`[data-qr="${qnaam}"]`)).toHaveCount(0);
+    await dialoog.getByRole('button', { name: 'Sluiten' }).click();
+    await expect(dialoog).toHaveCount(0);
     // De mediadienst gooit hem eraf (volgende controle), en opnieuw verbinden mag niet meer.
     await expect.poll(async () => (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen
       .find((x: { naam: string }) => x.naam === qbron)?.live, { timeout: 30_000 }).toBe(false);
     await tel.close();
+
+    // Bediening (Boaz 25-12-2026): per camera een compacte rij, zoeken, en meerdere tegelijk uitzetten.
+    await page.locator('[data-naar-bediening]').click();
+    const cams = page.getByRole('region', { name: "Camera's" });
+    await expect(cams.locator(`[data-bediening-bron="${naam}"] [data-bron-stand="Live"]`)).toBeVisible({ timeout: 20_000 });
+    await expect(cams.locator(`[data-bediening-bron="${qbron}"] [data-via-qr]`)).toContainText('naam niet gecontroleerd');
+    await expect(page.locator('[data-dienst-stand="ok"]')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Beeld opslaan' })).toContainText('Beeld van dit evenement opslaan');
+    await cams.getByLabel('Zoek camera').fill(naam);
+    await expect(cams.locator('[data-bediening-bron]')).toHaveCount(1);
+    await cams.getByLabel('Zoek camera').fill('');
+    await cams.getByLabel(`Kies ${naam}`).check();
+    await cams.getByLabel(`Kies ${tnaam}`).check();
+    await expect(cams.locator('[data-kiesbalk="2"]')).toContainText("2 camera's gekozen");
+    await page.screenshot({ path: 'test-results/bediening-computer.png', fullPage: true });
+    await cams.locator('[data-kiesbalk]').getByRole('button', { name: 'Uit', exact: true }).click();
+    await expect(page.locator('[data-bediening-melding="ok"]')).toContainText("2 camera's uit");
+    await expect(cams.getByRole('switch', { name: `${naam}: Aan` })).toHaveAttribute('aria-checked', 'false');
+    await expect(cams.locator(`[data-bediening-bron="${naam}"] [data-bron-stand="Uit"]`)).toBeVisible();
+    // Een lopende uitzending gaat er meteen af; op Beeld staat de tegel op "Uit" in woorden.
+    await expect.poll(async () => (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen
+      .find((x: { naam: string }) => x.naam === naam)?.live, { timeout: 30_000 }).toBe(false);
+    await page.locator('[data-terug-naar-beeld]').click();
+    await expect(page.locator(`[data-tegel="${naam}"] [data-tegel-stand="uit"]`)).toContainText('uitgezet in Bediening');
+    await expect(page.locator('[data-uitgezet]')).toBeVisible();
+    await page.locator('[data-naar-bediening]').click();
+    await cams.getByRole('switch', { name: `${naam}: Aan` }).click();
+    await expect(cams.getByRole('switch', { name: `${naam}: Aan` })).toHaveAttribute('aria-checked', 'true');
+    await cams.getByRole('switch', { name: `${tnaam}: Aan` }).click();
+    await expect(cams.getByRole('switch', { name: `${tnaam}: Aan` })).toHaveAttribute('aria-checked', 'true');
+    // Op een telefoon (mobiele meldkamer): dezelfde rijen, onder elkaar.
+    const vp = page.viewportSize()!;
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.screenshot({ path: 'test-results/bediening-telefoon.png', fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
+    await page.locator('[data-terug-naar-beeld]').click();
+    await page.screenshot({ path: 'test-results/beeld-telefoon.png', fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
+    await page.setViewportSize(vp);
+    await page.screenshot({ path: 'test-results/beeld-computer.png', fullPage: true });
 
     // De bodycam stopt: "Geen beeld" in woorden.
     ff.kill('SIGKILL'); ff = null;
     await page.goto(`/sak/beeld?project=${sr}`);
     await expect(page.locator(`[data-tegel="${naam}"] [data-tegel-stand="geen beeld"]`)).toContainText('de bodycam neemt nu niet op', { timeout: 25_000 });
 
-    // Opgeslagen: per stuk in de objectopslag, te downloaden, met de termijn erbij.
-    await expect(page.getByRole('region', { name: 'Beeld opslaan' })).toContainText('Beeld van dit evenement opslaan');
+    // Opgeslagen: per stuk in de objectopslag, te downloaden.
+    await page.getByRole('region', { name: 'Opnames' }).getByLabel('Zoek een camera').fill(naam);
     const rij = page.locator(`[data-bron="${naam}"]`);
     await rij.getByRole('button', { name: 'Opnames' }).click();
     const klaar = rij.locator('[data-opname="klaar"]').first();
@@ -383,9 +439,15 @@ with pool().connection() as c:
     try {
       const paneel = page.locator('[data-beeld-ai]');
       await page.request.put(`/api/sak/beeld/${sr}/ai`, { data: { aan: false } });     // een eerdere run in dezelfde database
-      await expect(paneel.locator('[data-ai="uit"]')).toContainText('Staat uit', { timeout: 15_000 });
-      await paneel.getByRole('button', { name: 'Aanzetten…' }).click();
-      await paneel.getByRole('button', { name: 'Zet AI in beeld aan' }).click();
+      await page.reload();
+      await expect(paneel.locator('[data-ai="uit"]')).toContainText('Bediening', { timeout: 15_000 });
+      // Aanzetten gebeurt in Bediening, met dezelfde bevestiging als eerst.
+      await page.locator('[data-naar-bediening]').click();
+      const aiv = page.getByRole('region', { name: 'AI in beeld' });
+      await aiv.getByRole('button', { name: 'Aanzetten…' }).click();
+      await aiv.getByRole('button', { name: 'Zet AI in beeld aan' }).click();
+      await expect(aiv.locator('[data-ai="aan"]')).toBeVisible();
+      await page.locator('[data-terug-naar-beeld]').click();
       await expect(paneel.locator('[data-ai="aan"]')).toContainText('testmodel', { timeout: 30_000 });   // sleutels.py houdt waarden 15 s vast
       await expect(paneel.locator('[data-ai="aan"] [role="alert"]')).toHaveCount(0, { timeout: 30_000 });
       // Voertuig met (een deel van) een kenteken: de schatting rekent volle breedte; daarna terug naar persoon.
@@ -393,16 +455,17 @@ with pool().connection() as c:
       await paneel.getByLabel('Kenteken').fill('vx-12?-b');
       await expect(paneel.getByLabel('Kenteken')).toHaveValue('VX-12?-B');
       await paneel.getByRole('radio', { name: 'Persoon' }).check();
-      await paneel.getByLabel('Wie of wat zoek je').fill('volwassene, rode jas');
+      const jas = `volwassene, rode jas ${randomUUID().slice(0, 4)}`;     // eigen zoekopdracht, ook in een vuile database
+      await paneel.getByLabel('Wie of wat zoek je').fill(jas);
       await paneel.getByLabel('Broek', { exact: true }).selectOption('spijkerbroek');
       await paneel.getByLabel('Indruk').selectOption('vrouw');
       await paneel.getByRole('group', { name: "Camera's" }).getByLabel(naam).check();
       await expect(paneel.locator('[data-ai-schatting]')).toContainText('beelden (elke 5 s)');
       await page.screenshot({ path: 'test-results/beeld-ai-vraag.png' });
       await paneel.getByRole('button', { name: 'Zoek met AI' }).click();
-      const opdracht = paneel.locator('[data-zoekopdracht]').filter({ hasText: 'volwassene, rode jas' }).first();
+      const opdracht = paneel.locator('[data-zoekopdracht]').filter({ hasText: jas }).first();
       await expect(opdracht).toHaveAttribute('data-zoekopdracht', 'klaar', { timeout: 60_000 });
-      await expect(opdracht).toContainText('indruk: vrouw; broek: spijkerbroek; volwassene, rode jas');
+      await expect(opdracht).toContainText(`indruk: vrouw; broek: spijkerbroek; ${jas}`);
       const treffer = opdracht.locator('[data-treffer="open"]');
       await expect(treffer).toHaveCount(1);
       await expect(treffer).toContainText('midden in beeld: rode jas');
@@ -421,11 +484,12 @@ with pool().connection() as c:
       // geluid eruit als mp3, de herkenner schrijft uit, letterlijk zoeken, en terugluisteren in de app.
       await paneel.getByLabel('Wat wil je').selectOption('gesproken');
       await expect(paneel.getByRole('group', { name: "Camera's" }).getByLabel(naam)).toHaveCount(0);   // bodycam: geen geluid
-      await paneel.getByLabel('Welke woorden').fill('hulp, hek');
+      const extra = 'w' + randomUUID().slice(0, 6).replace(/[^a-z]/g, 'x');     // eigen zoekopdracht, ook in een vuile database
+      await paneel.getByLabel('Welke woorden').fill(`hulp, hek, ${extra}`);
       await paneel.getByRole('group', { name: "Camera's" }).getByLabel(tnaam).check();
       await expect(paneel.locator('[data-ai-schatting]')).toContainText('opnames van een minuut');
       await paneel.getByRole('button', { name: 'Zoek in wat er gezegd wordt' }).click();
-      const gezegd = paneel.locator('[data-zoekopdracht][data-soort="gesproken"]').filter({ hasText: 'Gezegd: hulp, hek' }).first();
+      const gezegd = paneel.locator('[data-zoekopdracht][data-soort="gesproken"]').filter({ hasText: `Gezegd: hulp, hek, ${extra}` }).first();
       await expect(gezegd).toHaveAttribute('data-zoekopdracht', 'klaar', { timeout: 60_000 });
       const gt = gezegd.locator('[data-treffer="open"]').first();
       await expect(gt).toContainText('hulp nodig bij het hek');
@@ -452,6 +516,9 @@ with pool().connection() as c: c.execute("delete from sak.sleutel where naam in 
     writeFileSync('/tmp/sak-e2e-telefoon.mp4', await (await page.request.get(`/api/sak/beeld/opnames/${tstuk!.id}/download`)).body());
     const tsporen = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', '/tmp/sak-e2e-telefoon.mp4']).toString().trim().split('\n').sort();
     expect(tsporen).toEqual(['audio', 'video']);
+    // Via Bediening (AI aanzetten) is de pagina opnieuw geladen: de opnames weer openklappen.
+    await page.getByRole('region', { name: 'Opnames' }).getByLabel('Zoek een camera').fill(naam);
+    if (await rij.getByRole('button', { name: 'Opnames' }).getAttribute('aria-expanded') === 'false') await rij.getByRole('button', { name: 'Opnames' }).click();
     await klaar.getByRole('button', { name: 'Langer bewaren' }).click();
     await expect(rij.locator('[data-opname="klaar"]').first()).toContainText('tot');
     await page.screenshot({ path: 'test-results/beeld-opnames.png' });
@@ -485,7 +552,7 @@ with pool().connection() as c: c.execute("delete from sak.sleutel where naam in 
   }
 
   // Opruimen: uit, zodat andere tests geen strook zien.
-  await page.goto(`/sak/beeld?project=${sr}`);
+  await page.goto(`/sak/bediening?project=${sr}&deel=beeld`);
   const aan2 = page.getByRole('region', { name: 'Camerabeeld aan of uit' }).getByRole('checkbox');
   await expect(aan2).toBeEnabled();
   await aan2.uncheck();

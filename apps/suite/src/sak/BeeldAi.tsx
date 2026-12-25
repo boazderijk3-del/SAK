@@ -4,6 +4,7 @@
 // beschrijving is een concept. Drie standen (regel 2): laden, leeg ("geen treffers" met wat dat
 // betekent) en stuk (de reden in rood).
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiFout } from './api';
 import { beeld, type AiStand, type Bron, type Schatting, type Zoekopdracht, type ZoekVraag } from './beeld-api';
 import { Afspelen } from './Beeld';
@@ -25,7 +26,8 @@ const lokaal = (d: Date) => {
 const dollar = (x: number) => `$${x.toFixed(x < 1 ? 3 : 2).replace('.', ',')}`;
 const LOOPT = ['beelden', 'kijkt'];
 
-export function BeeldAi({ pid, bronnen }: { pid: string; bronnen: Bron[] }) {
+// Op de pagina Beeld zoek je; aan- en uitzetten gebeurt in Bediening (`bediening` = de link erheen).
+export function BeeldAi({ pid, bronnen, bediening }: { pid: string; bronnen: Bron[]; bediening?: string }) {
   const beheerder = useSessie().gebruiker?.rollen.sak === 'beheerder';
   const [ai, setAi] = useState<AiStand | null>(null);
   const [lijst, setLijst] = useState<Zoekopdracht[] | null>(null);
@@ -40,11 +42,36 @@ export function BeeldAi({ pid, bronnen }: { pid: string; bronnen: Bron[] }) {
       <div style={KOP}>Zoeken met AI in opnames</div>
       {fout && <div role="alert" style={{ color: ROOD, fontSize: 12 }}>Zoeken met AI niet op te halen: {fout}</div>}
       {!ai && !fout && <div style={{ color: GRIJS, fontSize: 12 }}>Laden…</div>}
-      {ai && <AanUit ai={ai} beheerder={beheerder} zet={aan => beeld.zetAi(pid, aan).then(setAi).catch((e: ApiFout) => setFout(e.message))} />}
+      {ai && (bediening
+        ? <AiRegel ai={ai} bediening={bediening} />
+        : <AanUit ai={ai} beheerder={beheerder} zet={aan => beeld.zetAi(pid, aan).then(setAi).catch((e: ApiFout) => setFout(e.message))} />)}
       {ai?.aan && ai.ingesteld && ai.opslag && <Vraag pid={pid} bronnen={bronnen} klaar={laad} />}
       {lijst && lijst.map(z => <Opdracht key={z.id} z={z} klaar={laad} />)}
     </section>
   );
+}
+
+function AiRegel({ ai, bediening }: { ai: AiStand; bediening: string }) {
+  const naar = <Link to={bediening} style={{ color: GOUD }}>Bediening</Link>;
+  if (!ai.aan) return <div data-ai="uit" style={{ fontSize: 13, color: GRIJS }}>Staat uit voor dit evenement. De beheerder zet het aan in {naar}.</div>;
+  return (
+    <div data-ai="aan" style={{ fontSize: 12, color: GRIJS, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span>Aan · {ai.model || 'geen model'} · deze maand {dollar(ai.maandKosten)} van ${ai.maandLimiet.toFixed(0)} · welke camera's meedoen zet je in {naar}</span>
+      {!ai.ingesteld && <div role="alert" style={{ color: GOUD }}>Het taalmodel is niet ingesteld op Systeem: {ai.waarom}</div>}
+      {!ai.opslag && <div role="alert" style={{ color: GOUD }}>Er is geen objectopslag gekoppeld, dus geen opgeslagen beeld om in te zoeken.</div>}
+    </div>
+  );
+}
+
+/** De schakelaar voor AI in beeld, voor Bediening. Drie standen: laden, aan/uit, stuk. */
+export function AiSchakelaar({ pid }: { pid: string }) {
+  const beheerder = useSessie().gebruiker?.rollen.sak === 'beheerder';
+  const [ai, setAi] = useState<AiStand | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  useEffect(() => { beeld.ai(pid).then(x => { setAi(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message)); }, [pid]);
+  if (fout) return <div role="alert" style={{ color: ROOD, fontSize: 13 }}>AI in beeld niet op te halen: {fout}</div>;
+  if (!ai) return <div style={{ color: GRIJS, fontSize: 13 }}>Laden…</div>;
+  return <AanUit ai={ai} beheerder={beheerder} zet={aan => beeld.zetAi(pid, aan).then(setAi).catch((e: ApiFout) => setFout(e.message))} />;
 }
 
 function AanUit({ ai, beheerder, zet }: { ai: AiStand; beheerder: boolean; zet: (aan: boolean) => void }) {
