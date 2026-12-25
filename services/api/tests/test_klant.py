@@ -11,11 +11,11 @@ from test_opdrachten import _project, opzet, ingelogd  # noqa: F401  (fixture)
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL ontbreekt")
 
 
-def _als(app, email, nieuw):
+def _als(app, email, nieuw, onthouden=False):
     c = TestClient(app)
     assert c.post("/api/auth/inloggen", json={"email": email, "wachtwoord": nieuw["wachtwoord"]}).status_code == 200
     geheim = pyotp.parse_uri(nieuw["otpauth"]).secret
-    assert c.post("/api/auth/code", json={"code": pyotp.TOTP(geheim).now()}).status_code == 200
+    assert c.post("/api/auth/code", json={"code": pyotp.TOTP(geheim).now(), "onthouden": onthouden}).status_code == 200
     return c
 
 
@@ -31,7 +31,7 @@ def test_meekijker_ziet_alleen_lezen_zonder_namen_en_het_klantrapport(opzet):
     assert r.status_code == 200, r.text
     nieuw, gid = r.json()["nieuw"], r.json()["id"]
     assert nieuw["wachtwoord"] and nieuw["qr"].startswith("<svg")
-    klant = _als(app, email, nieuw)
+    klant = _als(app, email, nieuw, onthouden=True)
 
     # Een onveilige situatie op dezelfde plek, twee keer, één overgedragen.
     for tekst in ("nooduitgang trappen geblokkeerd, bel 0612345678", "weer kratten voor de nooduitgang"):
@@ -76,6 +76,8 @@ def test_meekijker_ziet_alleen_lezen_zonder_namen_en_het_klantrapport(opzet):
     r = bh.post(f"/api/sak/opdrachtgevers/{minerva['id']}/meekijkers/{gid}/intrekken")
     assert r.status_code == 200 and next(m for m in r.json()["meekijkers"] if m["id"] == gid)["ingetrokken"]
     assert klant.get("/api/klant/projecten").status_code == 401
+    # Ook een onthouden apparaat is weg: daarna weer wachtwoord + code.
+    assert klant.get("/api/auth/vertrouwd").json() == {"account": None}
 
 
 def test_medewerker_wordt_geen_meekijker(opzet):

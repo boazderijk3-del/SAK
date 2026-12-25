@@ -10,10 +10,12 @@ const CODEFOUT = {
 } as const;
 
 export function Tweestaps() {
-  const { codeBevestigen } = useSessie();
+  const { codeBevestigen, codeOnthouden, ditApparaatVergeten } = useSessie();
   const navigeer = useNavigate();
   const plek = useLocation();
-  const staat = plek.state as { email?: string; van?: string } | null;
+  // `onthouden`: het vinkje op Inloggen. `apparaat`: dit apparaat IS onthouden,
+  // er is geen wachtwoord ingevuld en alleen de code is nodig.
+  const staat = plek.state as { email?: string; van?: string; onthouden?: boolean; apparaat?: boolean; naam?: string } | null;
   const [code, setCode] = useState('');
   const [fout, setFout] = useState('');
 
@@ -21,8 +23,16 @@ export function Tweestaps() {
   // betekenis. Terug naar het begin in plaats van een half scherm tonen.
   if (!staat?.email) return <Navigate to="/inloggen" replace />;
 
+  const ander = { ander: true, van: staat.van };
+
   async function bevestig() {
-    const uit = await codeBevestigen(code);
+    const uit = staat?.apparaat ? await codeOnthouden(code) : await codeBevestigen(code, staat?.onthouden);
+    if (uit === 'vergeten') {
+      // Verlopen, ergens anders vergeten, of het wachtwoord is gewijzigd.
+      navigeer('/inloggen', { replace: true, state: { ...ander, email: staat?.email,
+        melding: 'Dit apparaat wordt niet meer onthouden. Log in met je wachtwoord.' } });
+      return;
+    }
     if (uit !== 'goed') { setFout(CODEFOUT[uit]); return; }
     setFout('');
     navigeer(staat?.van ?? '/', { replace: true });
@@ -32,7 +42,7 @@ export function Tweestaps() {
     <div className="auth-kolom">
       <div className="titelblok">
         <h1>Bevestig dat jij het bent</h1>
-        <p>Vul de 6-cijferige code uit je authenticator-app in.</p>
+        <p>{staat.apparaat && staat.naam ? `Welkom terug, ${staat.naam}. ` : ''}Vul de 6-cijferige code uit je authenticator-app in.</p>
       </div>
 
       {fout && <div className="vak-fout" role="alert">{fout}</div>}
@@ -59,9 +69,18 @@ export function Tweestaps() {
       <button className="knop-primair" onClick={bevestig}>Bevestigen</button>
 
       <div className="onderrij">
-        <button type="button" className="tekstknop" onClick={() => navigeer('/inloggen')}>← Ander account</button>
+        <button type="button" className="tekstknop" onClick={() => navigeer('/inloggen', { state: ander })}>← Ander account</button>
         <span className="mono">{staat.email}</span>
       </div>
+      {staat.apparaat && (
+        <div className="onderrij">
+          <span>Onthouden op dit apparaat.</span>
+          <button type="button" className="tekstknop"
+                  onClick={async () => { await ditApparaatVergeten(); navigeer('/inloggen', { replace: true, state: { ...ander, email: '' } }); }}>
+            Dit apparaat vergeten
+          </button>
+        </div>
+      )}
     </div>
   );
 }

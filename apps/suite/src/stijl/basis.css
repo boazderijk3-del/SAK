@@ -86,6 +86,17 @@ body {
 }
 
 .velden { display: flex; flex-direction: column; gap: 14px; }
+/* Een mededeling, geen fout en geen bevestiging: neutraal. */
+.vak-info {
+  font-size: var(--font-size-base); color: var(--color-text-secondary);
+  border: 1px solid var(--color-line-control); border-radius: var(--radius-button);
+  padding: 10px 12px; line-height: 1.45;
+}
+/* "Onthoud mij op dit apparaat" */
+.vinkje { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: var(--font-size-md); color: var(--color-text-secondary); }
+.vinkje input { margin: 2px 0 0; width: 16px; height: 16px; flex: none; accent-color: var(--color-text-primary); cursor: pointer; }
+.vinkje span { display: flex; flex-direction: column; gap: 3px; line-height: 1.4; }
+.vinkje small { font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .veld { display: flex; flex-direction: column; gap: 6px; }
 .veld-label { font-size: var(--font-size-md); color: var(--color-text-secondary); }
 .veld-label-rij { display: flex; justify-content: space-between; font-size: var(--font-size-md); color: var(--color-text-secondary); }
