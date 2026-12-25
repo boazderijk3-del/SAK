@@ -117,7 +117,7 @@ export function AiVoorstellenStrook({ project, ververs, kies, openGesprek, groot
   if (!d.aan) {
     return (
       <div data-ai-strook="uit" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderBottom: '1px solid #232a31', fontSize: 12, color: '#8a949e' }}>
-        <Icoon n="auto_awesome" s={14} />AI-voorstellen staan uit voor dit evenement (aanzetten: Systeem › AI-agent › Inleren).
+        <Icoon n="auto_awesome" s={14} />AI-voorstellen staan uit voor dit evenement (aanzetten: Bediening › AI, door de beheerder).
       </div>
     );
   }

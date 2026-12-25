@@ -67,6 +67,12 @@ test('portoverkeer · herkenner kiezen, kastje aansluiten, live uitgeschreven, a
   await page.locator('[data-link-porto]').click();
   await expect(page).toHaveURL(new RegExp(`/sak/portoverkeer\\?project=${sr}`));
   await expect(page.getByText('Uitgeschreven door eigen/whisper-1')).toBeVisible();
+  // Opnemen en kastjes staan sinds 25-12-2026 op Bediening, niet meer naast het log.
+  await expect(page.getByRole('region', { name: 'Opnemen' })).toHaveCount(0);
+  await page.locator('[data-link-bediening]').click();
+  await expect(page).toHaveURL(new RegExp(`/sak/bediening\\?project=${sr}&deel=porto&van=porto`));
+  await expect(page.getByRole('heading', { name: /^Portolog/ })).toBeVisible();
+  await expect(page.getByText('Uitgeschreven door eigen/whisper-1')).toBeVisible();
   const opnemen = page.getByRole('region', { name: 'Opnemen' }).getByRole('checkbox');
   await expect(opnemen).toBeEnabled();
   if (!(await opnemen.isChecked())) await opnemen.check();
@@ -95,8 +101,12 @@ test('portoverkeer · herkenner kiezen, kastje aansluiten, live uitgeschreven, a
     data: wav(2),
   });
   expect(r.status()).toBe(200);
-  await expect(page.getByRole('alert').filter({ hasText: naam })).toHaveCount(0);
-  await expect(page.locator(`[data-kastje="${naam}"]`)).toContainText('Verbonden · geluid 31%');
+  await expect(page.getByRole('alert').filter({ hasText: naam })).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator(`[data-kastje="${naam}"]`)).toContainText('Verbonden · geluid 31%', { timeout: 10_000 });
+  // Terug naar het log, waar de uitzending binnenkomt.
+  await page.getByRole('link', { name: 'Terug naar Portoverkeer' }).click();
+  await expect(page).toHaveURL(new RegExp(`/sak/portoverkeer\\?project=${sr}`));
+  await expect(page.locator('[data-porto-stand]')).toHaveText(/^Opnemen staat aan/);
 
   // 4. Live in de log: goud, met de herkende roepnaam (als die in dit evenement bestaat).
   const regel = page.locator(`[data-uitzending="${id}"]`);
@@ -119,7 +129,8 @@ test('portoverkeer · herkenner kiezen, kastje aansluiten, live uitgeschreven, a
   await expect(regel).toContainText('Nagelezen door Boaz Beheer');
   await expect(regel).not.toContainText('Voorstel, nog niet nagelezen');
 
-  // 7. Intrekken: SAK weigert het kastje daarna.
+  // 7. Intrekken (op Bediening): SAK weigert het kastje daarna.
+  await page.locator('[data-link-bediening]').click();
   const kastje = page.locator(`[data-kastje="${naam}"]`);
   await kastje.getByRole('button', { name: 'Intrekken…' }).click();
   await kastje.getByRole('button', { name: 'Intrekken', exact: true }).click();

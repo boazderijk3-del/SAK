@@ -282,8 +282,11 @@ def _te_doen_porto(con, project=None) -> list[dict]:
 def _porto_regels(con, project_id, tot) -> list[dict]:
     return con.execute(
         "select * from (select id, begin_op, kanaal, coalesce(nagelezen, tekst) as tekst, roepnamen"
-        "  from sak.porto_uitzending where project_id = %s and tekst_stand = 'klaar'"
+        "  from sak.porto_uitzending u where project_id = %s and tekst_stand = 'klaar'"
         "   and length(trim(coalesce(nagelezen, tekst, ''))) > 0 and begin_op <= %s"
+        # Wat de meldkamer zelf al bij een melding hing (porto.py), krijgt geen voorstel meer.
+        "   and not exists (select 1 from sak.melding_log l where l.actie = 'portolog'"
+        "                   and coalesce(l.details->'uitzendingen', '[]'::jsonb) ? u.id::text)"
         "   and begin_op > %s::timestamptz - %s::interval"
         "   and begin_op > coalesce((select max(v.tot) from sak.ai_voorstel v where v.bron = 'porto' and v.project_id = %s),"
         "                           '-infinity'::timestamptz)"
