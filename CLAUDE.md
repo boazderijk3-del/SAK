@@ -100,6 +100,7 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | ik nam aan dat een opname van de telefoon net als die van de bodycam beeld bevatte | de bodycam in de e2e zond H.264, de telefoon (Chrome, WHIP) VP8; MediaMTX neemt in fMP4 geen VP8 op en liet het beeld stil weg: de opname had alleen geluid. Gevangen toen de e2e voor geluid ook de telefoonopname met ffprobe las. Nu kiest de telefoon H.264, en de e2e controleert beeld én geluid in de telefoonopname |
 | ik nam aan dat de eerste opname in de lijst die van de eerste start was | de lijst staat nieuwste eerst; toen de e2e langer doorliep (personeelsknop erbij) pakte hij een stuk van de herstart zónder geluid en zag geen geluidsspoor. Gevangen door de test zelf. Nu zoekt de test de oudste |
 | ik nam aan dat de uitslag van "Wis al het beeld" bleef staan | na het wissen was de lijst leeg, en de lege stand van Opnames tekende een ander stuk scherm: de melding "beeld gewist" verdween meteen. Gevangen door `beeld.spec`. Nu staat het wisvak in beide standen op dezelfde plek (vaste `key`) |
+| ik nam aan dat een knop die zijn eigen tekst wisselt niemand stoorde | de geluidsknop in de kop van de meldkamer wordt bij de eerste klik op de pagina van "Klik voor geluid" "Geluid aan"; korter, dus de kop past op één regel en alles eronder schuift 39 px omhoog tussen indrukken en loslaten. Die eerste klik viel naast zijn doel: "Maak melding" op een portolog-voorstel deed niets (`portoverkeer.spec`, ook rood op main), en de nieuwe knop Bediening ook. Gevonden met `elementFromPoint` na `mouse.down()`. Nu heeft de knop een vaste breedte (die van de langste tekst); `bediening.spec` klikt als eerste op de pagina en controleert dat de tekst past |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -150,6 +151,7 @@ docs/native.md         waarom native, en wat er zonder Apple-account kan
 docs/beslissingen.md   wat besloten is en wat bewust OPEN staat
 apps/suite/src/voorpagina  verkoopsite op "/" (niet ingelogd): demo's alleen in de browser, artikelen, aanvraagformulier
 apps/website           publieke website (missie, meldkaart, contact), zie docs/website.md
+apps/suite/src/sak/Bediening.tsx  per evenement aan/uit (beeld, portolog, AI, meldingen); de werkpagina's zijn om te werken, sleutels blijven op Systeem
 tools/porto-kastje     het kastje dat portoverkeer naar SAK stuurt (alleen standaard-Python), zie de README
 tools/mediadienst      MediaMTX + Caddy voor camerabeeld en bodycams, op een eigen server; het beeld gaat nooit via SAK (beeld.py), zie de README
 apps/suite/src/handboek  handboek (markdown) + rondleiding op de telefoon; verandert een scherm, werk dan de tekst bij

@@ -488,7 +488,7 @@ type Leren = { instructie: { tekst: string; bijgewerkt: string; door: string | n
 
 // AI-voorstellen in de meldkamer aan of uit, per evenement (17-12-2026). Standaard uit.
 type VoorstellenStand = { aan: boolean; maandKosten: number; maandLimiet: number; klaar: number; gebruikt: number; zonderWijziging: number };
-function AiVoorstellenAan({ project, opGewijzigd }: { project: Project; opGewijzigd: () => void }) {
+export function AiVoorstellenAan({ project, opGewijzigd }: { project: Project; opGewijzigd: () => void }) {
   const [v, setV] = useState<VoorstellenStand | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   useEffect(() => {

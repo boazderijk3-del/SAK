@@ -52,6 +52,10 @@ export function ingangen(rol: string, ruimte: RuimteStand | null, superadmin: bo
     ] },
   ];
   const instellingen: Ingang[] = [];
+  // Bediening per evenement (Bediening.tsx): beeld, portolog, AI, meldingen. Zelfde grens als porto.py en beeld.py.
+  if (superadmin || rol === 'beheerder' || rol === 'centralist') {
+    instellingen.push({ naam: 'Bediening', onder: 'Beeld, portolog, AI en meldingen aan of uit', pad: '/sak/bediening', icoon: 'tune' });
+  }
   // Systeem en website gelden voor de hele installatie (ruimte.py): alleen de
   // superadmin en de beheerders van de hoofdruimte.
   if (ruimte?.systeem) {
