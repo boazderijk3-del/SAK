@@ -177,3 +177,106 @@ def test_beschrijving_is_een_concept_met_tijden(beheer, s3):
     z = next(x for x in c.get(f"/api/sak/beeld/{pid}/zoeken").json()["zoekopdrachten"] if x["id"] == zid)
     assert z["stand"] == "klaar" and len(model.vragen) == 1 and len(weg) == 30
     assert z["beschrijving"] == [{"tijd": begin.isoformat(), "tekst": "Twee personen lopen het beeld in."}]
+
+
+def test_zoeken_op_wat_er_gezegd_wordt(beheer, s3, monkeypatch):
+    """Alleen bronnen waar geluid mag; het geluid wordt uitgeschreven (één keer per opname, daarna uit
+    de cache), letterlijk doorzocht, het mp3'tje gaat altijd weg, en de tekst gaat mee met de opname."""
+    from sak_api import beeld, beeld_ai, spraak
+    from sak_api.db import pool
+    br = _bron(beheer, soort="telefoon", naam="Telefoon Geluid", geluid=True)
+    stil = _bron(beheer, naam="Bodycam Stil")              # geen geluid toegestaan: telt niet mee
+    _aan(beheer)
+    begin, ids = _opnames(beheer, br)
+    _opnames(beheer, stil)
+    pid, c = beheer["pid"], beheer["c"]
+    c.put(f"/api/sak/beeld/{pid}/ai", json={"aan": True})
+    vraag = {"soort": "gesproken", "vraag": "hulp, mes", "reden": "incident", "bronIds": [br["id"], stil["id"]],
+             "van": begin.isoformat(), "tot": (begin + timedelta(minutes=2)).isoformat()}
+    monkeypatch.setattr(spraak, "instelling", lambda: None)
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag).json()["detail"]["fout"].startswith("Er is geen spraakherkenner")
+    monkeypatch.setattr(spraak, "instelling", lambda: {"soort": "openai", "model": "whisper-1"})
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "vraag": ", ;"}).status_code == 422
+    s = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "alleenSchatting": True}).json()
+    assert s["beelden"] == 2 and s["schatting"] == 0.012          # 2 minuten x $0,006
+    zid = c.post(f"/api/sak/beeld/{pid}/zoeken", json=vraag).json()["id"]
+
+    klus = TestClient(beheer["app"]).get(f"/api/beeld/beeldklus?dienst={GEHEIM}").text.splitlines()
+    geluid = [x.split() for x in klus if x.startswith("geluid ")]
+    assert len(geluid) == 2 and not any(x.startswith("beeld ") for x in klus) and ".mp3" in geluid[0][2]
+    TestClient(beheer["app"]).post(f"/api/beeld/beeldklus/{klus[1]}/klaar?dienst={GEHEIM}")
+
+    teksten = iter(["Kan iemand helpen? Ik heb HULP nodig bij de ingang!", "Hij heeft een mes, bel de politie."])
+    uitgeschreven = []
+    def nep(audio, mime, woorden, c=None, inleiding=""):
+        uitgeschreven.append(mime)
+        return next(teksten), "openai/whisper-1"
+    monkeypatch.setattr(spraak, "schrijf_uit", nep)
+    weg = []
+    for _ in range(10):
+        if beeld_ai.ronde(model=None, haal=lambda k: b"ID3nep", verwijderaar=weg.append) == 0:
+            break
+    z = next(x for x in c.get(f"/api/sak/beeld/{pid}/zoeken").json()["zoekopdrachten"] if x["id"] == zid)
+    assert z["stand"] == "klaar" and uitgeschreven == ["audio/mpeg", "audio/mpeg"], z
+    assert [(t["mate"], t["opnameId"]) for t in z["treffers"]] == [("mogelijk", ids[0]), ("mogelijk", ids[1])]
+    assert "hulp nodig" in z["treffers"][0]["waarom"] and "een mes" in z["treffers"][1]["waarom"]
+    assert z["kosten"] == pytest.approx(0.012) and len(weg) == 2 and all(k.endswith(".mp3") for k in weg)
+
+    # Opnieuw zoeken op dezelfde opnames: uit de cache, kost niets, geen nieuwe herkenning.
+    s = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "vraag": "politie", "alleenSchatting": True}).json()
+    assert s["schatting"] == 0
+    zid2 = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "vraag": "politie"}).json()["id"]
+    klus = TestClient(beheer["app"]).get(f"/api/beeld/beeldklus?dienst={GEHEIM}").text.splitlines()
+    TestClient(beheer["app"]).post(f"/api/beeld/beeldklus/{klus[1]}/klaar?dienst={GEHEIM}")
+    for _ in range(10):
+        if beeld_ai.ronde(model=None, haal=lambda k: None, verwijderaar=weg.append) == 0:
+            break
+    z = next(x for x in c.get(f"/api/sak/beeld/{pid}/zoeken").json()["zoekopdrachten"] if x["id"] == zid2)
+    assert z["stand"] == "klaar" and [t["opnameId"] for t in z["treffers"]] == [ids[1]] and z["kosten"] == 0
+    assert len(uitgeschreven) == 2
+
+    # De tekst gaat mee met de opname.
+    with pool().connection() as con:
+        con.execute("update sak.beeld_opname set stand = 'verwijderd' where id = %s", (ids[0],))
+    beeld.opruimen(verwijderaar=lambda k: None)
+    with pool().connection() as con:
+        over = [str(r["opname_id"]) for r in con.execute("select opname_id from sak.beeld_transcript where opname_id = any(%s)",
+                                                          ([uuid.UUID(i) for i in ids],)).fetchall()]
+    assert over == [ids[1]]
+
+
+def test_letterlijk_zoeken_zonder_hoofdletters_en_accenten():
+    from sak_api.beeld_ai import _termen, treffer_in
+    assert _termen("Hulp, mes;  politie\n x") == ["hulp", "mes", "politie"]
+    assert treffer_in("Ik zie een MES!", ["mes"])[0] == "sterk"
+    assert treffer_in("messing", ["mes"]) is None                  # korte woorden: alleen heel
+    assert treffer_in("Café de Zwaan", ["cafe"]) is not None
+    assert treffer_in("ambulance graag", ["ambulance", "mes"])[0] == "mogelijk"
+
+
+def test_zoeken_op_een_kenteken_leest_op_volle_breedte(beheer, s3):
+    """Gericht op één (deel van een) kenteken: beelden op 1280 breed (op 768 is een kenteken niet te
+    lezen), dus een hogere schatting; minstens twee zekere tekens; het staat in de vraag en het logboek."""
+    from sak_api.db import pool
+    br = _bron(beheer, naam="Parkeerplaats AI")
+    _aan(beheer)
+    begin, _ = _opnames(beheer, br, minuten=1)
+    pid, c = beheer["pid"], beheer["c"]
+    c.put(f"/api/sak/beeld/{pid}/ai", json={"aan": True})
+    vraag = {"soort": "zoek", "vraag": "voertuig: soort voertuig: bestelbus; kleur: wit", "reden": "incident", "bronIds": [br["id"]],
+             "van": begin.isoformat(), "tot": (begin + timedelta(minutes=1)).isoformat()}
+    gewoon = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "alleenSchatting": True}).json()["schatting"]
+    scherp = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "kenteken": "vx-12?-b", "alleenSchatting": True}).json()["schatting"]
+    assert scherp > 1.5 * gewoon
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "kenteken": "?-?"}).status_code == 422
+    assert c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "kenteken": "AB'; drop"}).status_code == 422
+    # Alleen een kenteken mag ook.
+    zid = c.post(f"/api/sak/beeld/{pid}/zoeken", json={**vraag, "vraag": "", "kenteken": "vx-12?-b"}).json()["id"]
+    klus = TestClient(beheer["app"]).get(f"/api/beeld/beeldklus?dienst={GEHEIM}").text.splitlines()
+    beelden = [x.split() for x in klus if x.startswith("beeld ")]
+    assert beelden and all(b[4] == "1280" for b in beelden)
+    with pool().connection() as con:
+        z = con.execute("select vraag, breedte from sak.beeld_zoek where id = %s", (zid,)).fetchone()
+        log = con.execute("select details->>'vraag' as v from audit.log where actie = 'beeld.ai_zoeken'"
+                          " and details->>'zoek' = %s", (zid,)).fetchone()["v"]
+    assert z["breedte"] == 1280 and z["vraag"] == "kenteken (deel, ? = onbekend): VX12?B" == log

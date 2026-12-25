@@ -20,11 +20,19 @@ let mtx: ChildProcess | null = null, ff: ChildProcess | null = null, knipper: Ch
 // de rest niet. Het kijkt niet echt; de test gaat over de keten en het scherm, niet over het model.
 let nepAi: Server | null = null;
 const aiVragen: { beelden: number; plaatjes: number }[] = [];
+const spraakVragen: string[] = [];
 function startNepAi(): Promise<string> {
   nepAi = createServer((req, res) => {
     let lijf = '';
     req.on('data', d => { lijf += d; });
     req.on('end', () => {
+      // Nep-spraakherkenner (OpenAI-vorm): zoeken op wat er gezegd wordt.
+      if (req.url!.endsWith('/audio/transcriptions')) {
+        spraakVragen.push(lijf.includes('audio/mpeg') ? 'mp3' : 'anders');
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ text: 'Kan iemand komen? Ik heb hulp nodig bij het hek.' }));
+        return;
+      }
       const v = JSON.parse(lijf);
       const delen: { type: string; text?: string }[] = v.messages[1].content;
       const nrs = delen.filter(d => d.type === 'text' && d.text!.startsWith('Beeld ')).map(d => Number(d.text!.split(' ')[1]));
@@ -50,7 +58,7 @@ function startOpslag() {
       req.on('data', d => delen.push(d));
       req.on('end', () => { opslag.set(u.pathname, Buffer.concat(delen)); res.end(); });
     } else if (req.method === 'GET' && opslag.has(u.pathname)) {
-      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Type', u.searchParams.get('response-content-type') ?? 'video/mp4');
       const cd = u.searchParams.get('response-content-disposition');
       if (cd) res.setHeader('Content-Disposition', cd);
       res.end(opslag.get(u.pathname));
@@ -295,6 +303,25 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     const opn = (await (await page.request.get(`/api/sak/beeld/bronnen/${bron.id}/opnames`)).json()).opnames.find((o: { id: string }) => href!.includes(o.id));
     // De mp4 bewaart hele seconden.
     expect(Math.abs(Date.parse(gemaakt) - Date.parse(opn.begin))).toBeLessThan(1000);
+    // Bekijken in de app, zonder te downloaden (Boaz: "we kunnen de beelden niet bekijken in de app").
+    await klaar.getByRole('button', { name: 'Bekijk' }).click();
+    const speler = rij.locator('video[data-afspelen]');
+    await expect(speler).toBeVisible();
+    await expect.poll(() => speler.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+    expect(await speler.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    await expect(rij.locator('[data-afspelen="stuk"]')).toHaveCount(0);
+    // Zoomen en een foto van het moment waar je staat.
+    await rij.getByRole('button', { name: 'Inzoomen' }).click();
+    await expect(rij.locator('[data-zoom="2"]')).toBeVisible();
+    await rij.locator('[data-zoom]').click({ position: { x: 20, y: 20 } });
+    expect(await speler.evaluate((v: HTMLVideoElement) => v.style.transformOrigin)).not.toBe('50% 50%');
+    await rij.getByRole('button', { name: 'Uitzoomen' }).click();
+    await expect(rij.locator('[data-zoom="1"]')).toBeVisible();
+    await rij.getByRole('button', { name: 'Foto van dit moment' }).click();
+    await expect(rij.locator('[data-foto-stand="ok"]')).toBeVisible();
+    await expect(rij.locator('[data-knippen] [data-knipsel="klaar"][data-soort="foto"]').first()).toBeVisible({ timeout: 30_000 });
+    await klaar.getByRole('button', { name: 'Sluit' }).click();
+    await expect(speler).toHaveCount(0);
     // De hele opname als één bestand, en een foto; de beeldserver maakt ze (knippen.sh).
     const knip = rij.locator('[data-knippen]');
     await knip.getByRole('button', { name: 'Hele opname' }).click();
@@ -307,11 +334,23 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     const heleDuur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', '/tmp/sak-e2e-hele.mp4']).toString().trim());
     expect(heleDuur).toBeGreaterThan(8);          // meer dan twee stukken van 4 s, aan elkaar
     expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=creation_time', '-of', 'csv=p=0', '/tmp/sak-e2e-hele.mp4']).toString().trim()).not.toBe('');
+    // Rustige kopie: de beeldserver stabiliseert (vidstab) een eigen kopie; het origineel blijft.
+    await knip.getByRole('button', { name: 'Maak rustige kopie' }).click();
+    const kr = knip.locator('[data-knipsel="klaar"][data-soort="rustig"]').first();
+    await expect(kr).toBeVisible({ timeout: 60_000 });
+    await expect(kr).toContainText('Rustige kopie');
+    const rd = await page.request.get((await kr.getByRole('link', { name: 'Download' }).getAttribute('href'))!);
+    expect(rd.headers()['content-disposition']).toMatch(/_rustig\.mp4"/);
+    writeFileSync('/tmp/sak-e2e-rustig.mp4', await rd.body());
+    expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'csv=p=0', '/tmp/sak-e2e-rustig.mp4']).toString()).toContain('rustige kopie');
+    expect(Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', '/tmp/sak-e2e-rustig.mp4']).toString().trim())).toBeGreaterThan(8);
     await knip.getByRole('button', { name: 'Foto op het begintijdstip' }).click();
     const kf = knip.locator('[data-knipsel="klaar"][data-soort="foto"]').first();
     await expect(kf).toBeVisible({ timeout: 30_000 });
     const foto = await (await page.request.get((await kf.getByRole('link', { name: 'Download' }).getAttribute('href'))!)).body();
     expect(foto.subarray(0, 2).toString('hex')).toBe('ffd8');       // een echte jpg
+    await kf.getByRole('button', { name: 'Bekijk' }).click();
+    await expect.poll(() => kf.locator('img[data-knipsel-foto]').evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 10_000 }).toBeGreaterThan(0);
     writeFileSync('test-results/beeld-foto.jpg', foto);
     await expect(knip.locator('[data-knipsel="mislukt"]')).toHaveCount(0);
 
@@ -323,7 +362,8 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
 from sak_api.db import pool
 import sys
 with pool().connection() as c:
-    for naam, w in (("AI_AANBIEDER", "eigen"), ("AI_MODEL", "testmodel"), ("AI_EIGEN_ADRES", sys.argv[1])):
+    for naam, w in (("AI_AANBIEDER", "eigen"), ("AI_MODEL", "testmodel"), ("AI_EIGEN_ADRES", sys.argv[1]),
+                    ("SPRAAK_AANBIEDER", "eigen"), ("SPRAAK_ADRES", sys.argv[1])):
         n, g, v = versleutel(naam, w)
         c.execute("insert into sak.sleutel (naam, nonce, versleuteld, hoofdsleutel, laatste, lengte) values (%s, %s, %s, %s, '', %s)"
                   " on conflict (naam) do update set nonce = excluded.nonce, versleuteld = excluded.versleuteld, hoofdsleutel = excluded.hoofdsleutel",
@@ -334,20 +374,29 @@ with pool().connection() as c:
       await expect(paneel.locator('[data-ai="uit"]')).toContainText('Staat uit', { timeout: 15_000 });
       await paneel.getByRole('button', { name: 'Aanzetten…' }).click();
       await paneel.getByRole('button', { name: 'Zet AI in beeld aan' }).click();
-      await expect(paneel.locator('[data-ai="aan"]')).toContainText('testmodel', { timeout: 15_000 });
+      await expect(paneel.locator('[data-ai="aan"]')).toContainText('testmodel', { timeout: 30_000 });   // sleutels.py houdt waarden 15 s vast
       await expect(paneel.locator('[data-ai="aan"] [role="alert"]')).toHaveCount(0, { timeout: 30_000 });
+      // Voertuig met (een deel van) een kenteken: de schatting rekent volle breedte; daarna terug naar persoon.
+      await paneel.getByRole('radio', { name: 'Voertuig' }).check();
+      await paneel.getByLabel('Kenteken').fill('vx-12?-b');
+      await expect(paneel.getByLabel('Kenteken')).toHaveValue('VX-12?-B');
+      await paneel.getByRole('radio', { name: 'Persoon' }).check();
       await paneel.getByLabel('Wie of wat zoek je').fill('volwassene, rode jas');
+      await paneel.getByLabel('Broek', { exact: true }).selectOption('spijkerbroek');
+      await paneel.getByLabel('Indruk').selectOption('vrouw');
       await paneel.getByRole('group', { name: "Camera's" }).getByLabel(naam).check();
       await expect(paneel.locator('[data-ai-schatting]')).toContainText('beelden (elke 5 s)');
       await page.screenshot({ path: 'test-results/beeld-ai-vraag.png' });
       await paneel.getByRole('button', { name: 'Zoek met AI' }).click();
       const opdracht = paneel.locator('[data-zoekopdracht]').filter({ hasText: 'volwassene, rode jas' }).first();
       await expect(opdracht).toHaveAttribute('data-zoekopdracht', 'klaar', { timeout: 60_000 });
+      await expect(opdracht).toContainText('indruk: vrouw; broek: spijkerbroek; volwassene, rode jas');
       const treffer = opdracht.locator('[data-treffer="open"]');
       await expect(treffer).toHaveCount(1);
       await expect(treffer).toContainText('midden in beeld: rode jas');
-      // Het plaatje is echt uitgelezen uit de opname: een jpg, verkleind.
-      await expect.poll(() => treffer.locator('img').evaluate(i => (i as HTMLImageElement).naturalWidth), { timeout: 10_000 }).toBe(768);
+      // Het plaatje is echt uitgelezen uit de opname: een jpg, hooguit 768 breed (nooit opgeblazen).
+      await expect.poll(() => treffer.locator('img').evaluate(i => (i as HTMLImageElement).naturalWidth), { timeout: 10_000 }).toBeGreaterThan(300);
+      expect(await treffer.locator('img').evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeLessThanOrEqual(768);
       expect(aiVragen.length).toBeGreaterThan(0);
       expect(aiVragen.every(v => v.beelden === v.plaatjes && v.beelden <= 10)).toBe(true);
       await page.screenshot({ path: 'test-results/beeld-ai-treffer.png' });
@@ -355,10 +404,30 @@ with pool().connection() as c:
       await expect(opdracht.locator('[data-treffer="klopt"]')).toBeVisible();
       // Plaatjes zonder treffer zijn weg uit de opslag; alleen de treffer staat er nog.
       expect([...opslag.keys()].filter(k => k.includes('/ai/'))).toHaveLength(1);
+
+      // Zoeken op wat er gezegd wordt: alleen camera's waar geluid mag (de telefoon), de beeldserver haalt het
+      // geluid eruit als mp3, de herkenner schrijft uit, letterlijk zoeken, en terugluisteren in de app.
+      await paneel.getByLabel('Wat wil je').selectOption('gesproken');
+      await expect(paneel.getByRole('group', { name: "Camera's" }).getByLabel(naam)).toHaveCount(0);   // bodycam: geen geluid
+      await paneel.getByLabel('Welke woorden').fill('hulp, hek');
+      await paneel.getByRole('group', { name: "Camera's" }).getByLabel(tnaam).check();
+      await expect(paneel.locator('[data-ai-schatting]')).toContainText('opnames van een minuut');
+      await paneel.getByRole('button', { name: 'Zoek in wat er gezegd wordt' }).click();
+      const gezegd = paneel.locator('[data-zoekopdracht][data-soort="gesproken"]').filter({ hasText: 'Gezegd: hulp, hek' }).first();
+      await expect(gezegd).toHaveAttribute('data-zoekopdracht', 'klaar', { timeout: 60_000 });
+      const gt = gezegd.locator('[data-treffer="open"]').first();
+      await expect(gt).toContainText('hulp nodig bij het hek');
+      expect(spraakVragen.length).toBeGreaterThan(0);
+      expect(spraakVragen.every(x => x === 'mp3')).toBe(true);
+      await gt.getByRole('button', { name: 'Luister terug' }).click();
+      await expect.poll(() => gt.locator('video[data-afspelen]').evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+      await page.screenshot({ path: 'test-results/beeld-gezegd.png' });
+      // Het geluidsbestandje is na het uitschrijven weg.
+      expect([...opslag.keys()].filter(k => k.endsWith('.mp3'))).toHaveLength(0);
     } finally {
       await page.request.put(`/api/sak/beeld/${sr}/ai`, { data: { aan: false } });
       python(`from sak_api.db import pool
-with pool().connection() as c: c.execute("delete from sak.sleutel where naam in ('AI_AANBIEDER', 'AI_MODEL', 'AI_EIGEN_ADRES')")`);
+with pool().connection() as c: c.execute("delete from sak.sleutel where naam in ('AI_AANBIEDER', 'AI_MODEL', 'AI_EIGEN_ADRES', 'SPRAAK_AANBIEDER', 'SPRAAK_ADRES')")`);
     }
     // De telefoon deelde zijn microfoon en de bron mag geluid: daar staat het geluid wél in de opslag.
     const tbron = (await (await page.request.get(`/api/sak/beeld/${sr}`)).json()).bronnen.find((x: { naam: string }) => x.naam === tnaam);

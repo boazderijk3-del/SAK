@@ -16,7 +16,7 @@ export type Mediadienst =
   | { stand: 'kwijt'; adres: string; sinds: string | null; uitleg: string }
   | { stand: 'ok'; adres: string; gecontroleerd: string; schijfVrijMb?: number; schijf?: 'krap' };
 export type Knipsel = {
-  id: string; soort: 'video' | 'foto'; van: string; tot: string; stand: 'wacht' | 'bezig' | 'klaar' | 'mislukt';
+  id: string; soort: 'video' | 'foto' | 'rustig'; van: string; tot: string; stand: 'wacht' | 'bezig' | 'klaar' | 'mislukt';
   fout: string | null; bytes: number; gemaakt: string; bewarenTot: string; door: string | null;
 };
 export type BeeldQr = { id: string; naam: string; maxZenders: number; tot: string; ingetrokken: string | null; geldig: boolean; zenders: number; live: number };
@@ -48,14 +48,14 @@ async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
 
 // Zoeken met AI in opgeslagen beeld (beeld_ai.py). Een treffer is goud tot een mens oordeelt.
 export type AiStand = { aan: boolean; ingesteld: boolean; waarom: string; model: string; maandKosten: number; maandLimiet: number; opslag: boolean };
-export type Treffer = { id: string; bronId: string; bron: string; tijd: string; opnameId: string; mate: 'sterk' | 'mogelijk'; waarom: string; oordeel: 'klopt' | 'klopt niet' | null; oordeelDoor: string | null };
+export type Treffer = { id: string; bronId: string; bron: string; tijd: string; opnameId: string; opnameBegin: string; mate: 'sterk' | 'mogelijk'; waarom: string; oordeel: 'klopt' | 'klopt niet' | null; oordeelDoor: string | null };
 export type Zoekopdracht = {
-  id: string; soort: 'zoek' | 'beschrijf'; vraag: string; reden: 'vermissing' | 'incident'; van: string; tot: string;
+  id: string; soort: 'zoek' | 'beschrijf' | 'gesproken'; vraag: string; reden: 'vermissing' | 'incident'; van: string; tot: string;
   stand: 'beelden' | 'kijkt' | 'klaar' | 'mislukt' | 'limiet' | 'gestopt'; fout: string; model: string; kosten: number; schatting: number;
   beelden: number; gedaan: number; gemaakt: string; door: string | null; beschrijving: { tijd: string; tekst: string }[] | null; twijfel: string;
   treffers: Treffer[];
 };
-export type ZoekVraag = { soort: 'zoek' | 'beschrijf'; vraag: string; reden: 'vermissing' | 'incident'; bronIds: string[]; van: string; tot: string };
+export type ZoekVraag = { soort: 'zoek' | 'beschrijf' | 'gesproken'; vraag: string; kenteken?: string; reden: 'vermissing' | 'incident'; bronIds: string[]; van: string; tot: string };
 export type Schatting = { beelden: number; schatting: number; model: string; max: number; maandOver: number };
 
 export type Gewist = { gewist: number; knipsels: number; overgeslagenMelding: number };
@@ -77,6 +77,8 @@ export const beeld = {
   zetOpslag: (pid: string, o: Omit<Opslag, 'ingesteld'>) =>
     vraag<Beeld>(`/api/sak/beeld/${pid}/opslag`, { method: 'PUT', body: JSON.stringify(o) }),
   download: (oid: string) => `/api/sak/beeld/opnames/${oid}/download`,
+  // Bekijken in de app: dezelfde opname, inline (beeld.bekeken in het logboek).
+  bekijk: (oid: string) => `/api/sak/beeld/opnames/${oid}/download?bekijken=1`,
   ai: (pid: string) => vraag<AiStand>(`/api/sak/beeld/${pid}/ai`),
   zetAi: (pid: string, aan: boolean) => vraag<AiStand>(`/api/sak/beeld/${pid}/ai`, { method: 'PUT', body: JSON.stringify({ aan }) }),
   zoekopdrachten: (pid: string) => vraag<{ zoekopdrachten: Zoekopdracht[]; ai: AiStand }>(`/api/sak/beeld/${pid}/zoeken`),
@@ -99,10 +101,11 @@ export const beeld = {
   uitnodigen: (pid: string, u: { id: string; contact?: string; telefoon?: string; naam?: string; minuten: number; geluid: boolean }) =>
     vraag<{ bron: Bron; status: string }>(`/api/sak/beeld/${pid}/uitnodigen`, { method: 'POST', body: JSON.stringify(u) }),
   // Knippen en foto's: de beeldserver maakt ze (knippen.sh); downloaden staat in het logboek.
-  knippen: (bid: string, k: { soort: 'video' | 'foto'; van: string; tot?: string }) =>
+  knippen: (bid: string, k: { soort: 'video' | 'foto' | 'rustig'; van: string; tot?: string }) =>
     vraag<Knipsel>(`/api/sak/beeld/bronnen/${bid}/knippen`, { method: 'POST', body: JSON.stringify(k) }),
   knipsels: (bid: string) => vraag<{ knipsels: Knipsel[] }>(`/api/sak/beeld/bronnen/${bid}/knipsels`),
   knipselDownload: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download`,
+  knipselBekijk: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download?bekijken=1`,
   qrLijst: (pid: string) => vraag<{ qr: BeeldQr[] }>(`/api/sak/beeld/${pid}/qr`),
   qrMaken: (pid: string, q: { naam: string; uren: number; maxZenders: number }) =>
     vraag<BeeldQr & { link: string; svg: string }>(`/api/sak/beeld/${pid}/qr`, { method: 'POST', body: JSON.stringify(q) }),

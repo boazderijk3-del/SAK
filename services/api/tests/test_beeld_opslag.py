@@ -93,6 +93,17 @@ def test_een_stuk_krijgt_een_uploadlink_en_is_daarna_te_downloaden(beheer, s3):
         n = con.execute("select count(*) as n from audit.log where actie = 'beeld.gedownload'"
                         " and details->>'opname' = %s", (oid,)).fetchone()["n"]
     assert n == 1
+    # Bekijken in de app (ook op de telefoon): inline, met vaste soort (Safari speelt geen
+    # octet-stream), langer geldig voor de stukjes die een speler opvraagt, en eigen regel in het logboek.
+    k = beheer["c"].get(f"/api/sak/beeld/opnames/{oid}/download?bekijken=1", follow_redirects=False)
+    assert k.status_code == 302
+    q = parse_qs(urlsplit(k.headers["location"]).query)
+    assert q["response-content-disposition"] == ['inline; filename="Telefoon-Jan_2026-12-24_03-10-00.mp4"']
+    assert q["response-content-type"] == ["video/mp4"] and q["X-Amz-Expires"] == ["1800"]
+    with pool().connection() as con:
+        acties = [x["actie"] for x in con.execute("select actie from audit.log where details->>'opname' = %s"
+                                                   " and actie like 'beeld.%%' order by tijd", (oid,)).fetchall()]
+    assert acties[-2:] == ["beeld.gedownload", "beeld.bekeken"]
 
 
 def test_een_upload_die_blijft_hangen_heet_mislukt(beheer, s3):
@@ -267,6 +278,9 @@ def test_knippen_over_minuten_heen_en_een_foto(beheer, s3):
     assert d.status_code == 302
     assert parse_qs(urlsplit(d.headers["location"]).query)["response-content-disposition"] == [
         'attachment; filename="Telefoon-Knip_2026-12-24_03-10-30_tot_03-12-00.mp4"']
+    q = parse_qs(urlsplit(c.get(f"/api/sak/beeld/knipsels/{knip['id']}/download?bekijken=1",
+                                follow_redirects=False).headers["location"]).query)
+    assert q["response-content-type"] == ["video/mp4"] and q["response-content-disposition"][0].startswith("inline;")
     # Foto: één stuk, het moment erin.
     f = mk(soort="foto", van="2026-12-24T02:11:45Z").json()
     klus = TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text.splitlines()
@@ -278,7 +292,7 @@ def test_knippen_over_minuten_heen_en_een_foto(beheer, s3):
     with pool().connection() as con:
         acties = [x["actie"] for x in con.execute("select actie from audit.log where details->>'export' = %s order by tijd",
                                                    (knip["id"],)).fetchall()]
-    assert acties == ["beeld.knip_gevraagd", "beeld.knip_gedownload"]
+    assert acties == ["beeld.knip_gevraagd", "beeld.knip_gedownload", "beeld.knip_bekeken"]
     with pool().connection() as con:      # niets laten klaarstaan voor de beeldserver van de e2e
         con.execute("update sak.beeld_export set stand = 'mislukt' where stand in ('wacht', 'bezig')")
     # Opruimen: over de termijn gaat een knipsel ook uit de opslag.
@@ -368,3 +382,30 @@ def test_beheerder_wist_zelf_per_opname_camera_en_evenement_beeld_bij_een_meldin
     assert [("evenement" in x["details"], x["details"].get("bron"), x["details"].get("opname")) for x in regels] == [
         (True, None, None), (False, a_bron["id"], None), (False, None, a1)]
     assert regels[1]["details"]["overgeslagen_melding"] == 1 and all(x["gebruiker_id"] for x in regels)
+
+
+def test_rustige_kopie_hooguit_vijf_minuten_en_een_eigen_naam(beheer, s3):
+    """Achteraf stabiliseren (knippen.sh, vidstab): een eigen soort knipsel, hooguit 5 minuten, het
+    origineel blijft staan; de download heet _rustig."""
+    from sak_api.db import pool
+    with pool().connection() as con:
+        con.execute("update sak.beeld_export set stand = 'mislukt' where stand in ('wacht', 'bezig')")
+    br = _bron(beheer, soort="telefoon", naam="Telefoon Rustig")
+    _aan(beheer)
+    app, c = beheer["app"], beheer["c"]
+    oid = _stuk(app, br["pad"], bestand="2026-12-24_04-00-00-000000_+0100.mp4", duur="1m0s").text.splitlines()[1]
+    TestClient(app).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+    mk = lambda **k: c.post(f"/api/sak/beeld/bronnen/{br['id']}/knippen", json={"soort": "rustig", **k})
+    r = mk(van="2026-12-24T03:00:00Z", tot="2026-12-24T03:06:00Z")
+    assert r.status_code == 422 and "5 minuten" in r.json()["detail"]["fout"]
+    assert mk(van="2026-12-24T03:00:10Z", tot="2026-12-24T03:00:10Z").status_code == 422
+    k = mk(van="2026-12-24T03:00:10Z", tot="2026-12-24T03:00:40Z").json()
+    assert k["soort"] == "rustig" and k["stand"] == "wacht"
+    klus = TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text.splitlines()
+    assert klus[1] == k["id"] and klus[2] == "rustig" and float(klus[3]) == 10.0 and float(klus[4]) == 30.0
+    assert klus[7].split("?")[0].endswith(".mp4")
+    TestClient(app).post(f"/api/beeld/klus/{k['id']}/klaar?dienst={GEHEIM}&bytes=99")
+    d = c.get(f"/api/sak/beeld/knipsels/{k['id']}/download", follow_redirects=False)
+    assert parse_qs(urlsplit(d.headers["location"]).query)["response-content-disposition"] == [
+        'attachment; filename="Telefoon-Rustig_2026-12-24_04-00-10_tot_04-00-40_rustig.mp4"']
+    assert _rij(oid)["stand"] == "klaar"           # het origineel blijft
