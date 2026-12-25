@@ -24,6 +24,10 @@ export type ApparaatSessie = { id: string; apparaat: string; meta: string; huidi
 
 export type InlogFout = 'leeg' | 'onjuist' | 'storing';
 
+/** "Onthoud mij op dit apparaat": wie hier onthouden is (alleen naam en adres). */
+export type Onthouden = { naam: string; email: string };
+export type OnthoudenApparaat = { id: string; apparaat: string; meta: string; huidig: boolean };
+
 export type Sessie = {
   gebruiker: Gebruiker | null;
   /** null = nog niet bepaald. Belangrijk: dat is iets anders dan "niet
@@ -35,7 +39,22 @@ export type Sessie = {
    *  Die laatste twee NIET samenvoegen: een storing mag er nooit uitzien als
    *  "je wachtwoord klopt niet" (regel 2 uit CLAUDE.md). */
   inloggen: (email: string, wachtwoord: string) => Promise<'twofa' | 'klaar' | InlogFout>;
-  codeBevestigen: (code: string) => Promise<'goed' | InlogFout>;
+  /** `onthouden`: na deze volledige login alleen nog de code op dit apparaat. */
+  codeBevestigen: (code: string, onthouden?: boolean) => Promise<'goed' | InlogFout>;
+  /** Wie op dit apparaat onthouden is, of null. Een storing geeft ook null:
+   *  dan gewoon inloggen met het wachtwoord, dat werkt altijd. */
+  onthouden: () => Promise<Onthouden | null>;
+  /** Inloggen op een onthouden apparaat: alleen de code. 'vergeten' = het
+   *  apparaat telt niet meer (verlopen, vergeten, wachtwoord gewijzigd). */
+  codeOnthouden: (code: string) => Promise<'goed' | 'vergeten' | InlogFout>;
+  /** Dit apparaat vergeten, ook zonder in te loggen. */
+  ditApparaatVergeten: () => Promise<void>;
+  /** Accountscherm. Gooit bij een storing (drie standen). */
+  apparaten: () => Promise<OnthoudenApparaat[]>;
+  /** Eén apparaat vergeten, of 'alle'. */
+  apparaatVergeten: (id: string) => Promise<void>;
+  /** Voorbeeldadres in het veld: alleen in de nepversie (spec, S2). */
+  voorbeeldEmail: string;
   /** SSO-knop alleen tonen als SSO is ingesteld (suite/00-suite-start.md). */
   ssoBeschikbaar: boolean;
   ssoInloggen: () => Promise<void>;
@@ -81,6 +100,13 @@ export function SessieProvider({ children }: { children: ReactNode }) {
   return GEBRUIK_API ? <ApiSessie>{children}</ApiSessie> : <NepSessie>{children}</NepSessie>;
 }
 
+/** Nepversie van een onthouden apparaat: in localStorage, zodat de schermen
+ *  ook zonder API te zien en te testen zijn. De echte staat in een HttpOnly-koekje. */
+const NEP_ONTHOUDEN = 'sak-nep-onthouden';
+function nepOnthouden(): Onthouden | null {
+  try { return JSON.parse(localStorage.getItem(NEP_ONTHOUDEN) ?? 'null'); } catch { return null; }
+}
+
 function NepSessie({ children }: { children: ReactNode }) {
   const [gebruiker, setGebruiker] = useState<Gebruiker | null>(null);
   const [wacht, setWacht] = useState<Gebruiker | null>(null);
@@ -88,6 +114,21 @@ function NepSessie({ children }: { children: ReactNode }) {
   const waarde: Sessie = {
     gebruiker,
     bezig: false,
+    voorbeeldEmail: 'm.devries@voorbeeld.nl',
+    async onthouden() { return nepOnthouden(); },
+    async codeOnthouden(code) {
+      const o = nepOnthouden();
+      if (!o) return 'vergeten';
+      if (!/^\d{6}$/.test(code)) return 'leeg';
+      setGebruiker({ ...NEP_GEBRUIKER, email: o.email, rollen: tweakRollen() ?? NEP_GEBRUIKER.rollen });
+      return 'goed';
+    },
+    async ditApparaatVergeten() { localStorage.removeItem(NEP_ONTHOUDEN); },
+    async apparaten() {
+      const o = nepOnthouden();
+      return o ? [{ id: 'nep', apparaat: 'Deze browser', meta: 'dit apparaat · nog 30 dagen', huidig: true }] : [];
+    },
+    async apparaatVergeten() { localStorage.removeItem(NEP_ONTHOUDEN); },
     ssoBeschikbaar: true,
     async inloggen(email, wachtwoord) {
       if (!/^\S+@\S+\.\S+$/.test(email) || !wachtwoord) return 'leeg';
@@ -96,9 +137,11 @@ function NepSessie({ children }: { children: ReactNode }) {
                  rollen: tweakRollen() ?? NEP_GEBRUIKER.rollen });
       return 'twofa';
     },
-    async codeBevestigen(code) {
+    async codeBevestigen(code, onthouden) {
       if (!/^\d{6}$/.test(code)) return 'leeg';
-      setGebruiker(wacht ?? NEP_GEBRUIKER);
+      const g = wacht ?? NEP_GEBRUIKER;
+      if (onthouden) localStorage.setItem(NEP_ONTHOUDEN, JSON.stringify({ naam: g.naam, email: g.email }));
+      setGebruiker(g);
       setWacht(null);
       return 'goed';
     },
@@ -114,6 +157,14 @@ function NepSessie({ children }: { children: ReactNode }) {
 
 type ApiGebruiker = { naam: string; email: string; rollen: Gebruiker['rollen']; wachtwoordGewijzigd: string | null; superadmin?: boolean };
 type ApiSessieRij = { id: string; apparaat: string; ip: string; laatstActief: string; huidig: boolean };
+type ApiApparaat = { id: string; apparaat: string; ip: string; sinds: string; verloopt: string; laatstGebruikt: string | null; huidig: boolean };
+
+/** "nog 29 dagen", "nog 3 uur": hoe lang een onthouden apparaat nog telt. */
+export function nogGeldig(iso: string, nu = Date.now()): string {
+  const s = Math.max(0, (new Date(iso).getTime() - nu) / 1000);
+  if (s < 86400) { const u = Math.max(1, Math.floor(s / 3600)); return `nog ${u} uur`; }
+  const d = Math.floor(s / 86400); return `nog ${d} ${d === 1 ? 'dag' : 'dagen'}`;
+}
 
 /** "nu", "12 min geleden", "2 uur geleden", "3 dagen geleden". */
 export function geleden(iso: string, nu = Date.now()): string {
@@ -171,9 +222,54 @@ function ApiSessie({ children }: { children: ReactNode }) {
       .finally(() => setBezig(false));
   }, []);
 
+  function binnen(g: ApiGebruiker) {
+    setGebruiker(naarGebruiker(g));
+    // Opnieuw ingelogd na een verlopen sessie: de wachtrij van dezelfde persoon blijft staan.
+    if (laatste()?.email !== g.email) wisToestel();
+    localStorage.setItem(LAATSTE, JSON.stringify(naarGebruiker(g)));
+  }
+
   const waarde: Sessie = {
     gebruiker,
     bezig,
+    voorbeeldEmail: '',
+    async onthouden() {
+      try {
+        const r = await fetch('/api/auth/vertrouwd', { credentials: 'same-origin' });
+        if (!r.ok) return null;
+        return (await r.json() as { account: Onthouden | null }).account;
+      } catch { return null; }
+    },
+    async codeOnthouden(code) {
+      if (!/^\d{6}$/.test(code)) return 'leeg';
+      const r = await post('/api/auth/vertrouwd/code', { code });
+      if (!r) return 'storing';
+      if (r.status === 401) {
+        const d = await r.json().catch(() => null) as { detail?: { vergeten?: boolean } } | null;
+        return d?.detail?.vergeten ? 'vergeten' : 'onjuist';
+      }
+      if (!r.ok) return 'storing';
+      binnen((await r.json() as { gebruiker: ApiGebruiker }).gebruiker);
+      return 'goed';
+    },
+    async ditApparaatVergeten() {
+      await fetch('/api/auth/vertrouwd', { method: 'DELETE', credentials: 'same-origin' }).catch(() => undefined);
+    },
+    async apparaten() {
+      const r = await fetch('/api/auth/apparaten', { credentials: 'same-origin' });
+      if (!r.ok) throw new Error(`apparaten: ${r.status}`);
+      const d = await r.json() as { apparaten: ApiApparaat[] };
+      return d.apparaten.map(x => ({
+        id: x.id, apparaat: x.apparaat, huidig: x.huidig,
+        meta: [x.huidig ? 'dit apparaat' : '', x.ip,
+               x.laatstGebruikt ? `gebruikt ${geleden(x.laatstGebruikt)}` : `onthouden ${geleden(x.sinds)}`,
+               nogGeldig(x.verloopt)].filter(Boolean).join(' · '),
+      }));
+    },
+    async apparaatVergeten(id) {
+      const r = await fetch(`/api/auth/apparaten/${id}`, { method: 'DELETE', credentials: 'same-origin' });
+      if (!r.ok) throw new Error(`vergeten: ${r.status}`);
+    },
     ssoBeschikbaar: false,
     async inloggen(email, wachtwoord) {
       if (!/^\S+@\S+\.\S+$/.test(email) || !wachtwoord) return 'leeg';
@@ -183,17 +279,13 @@ function ApiSessie({ children }: { children: ReactNode }) {
       if (!r.ok) return 'storing';
       return 'twofa';
     },
-    async codeBevestigen(code) {
+    async codeBevestigen(code, onthouden) {
       if (!/^\d{6}$/.test(code)) return 'leeg';
-      const r = await post('/api/auth/code', { code });
+      const r = await post('/api/auth/code', { code, onthouden: !!onthouden });
       if (!r) return 'storing';
       if (r.status === 401) return 'onjuist';
       if (!r.ok) return 'storing';
-      const d = await r.json() as { gebruiker: ApiGebruiker };
-      setGebruiker(naarGebruiker(d.gebruiker));
-      // Opnieuw ingelogd na een verlopen sessie: de wachtrij van dezelfde persoon blijft staan.
-      if (laatste()?.email !== d.gebruiker.email) wisToestel();
-      localStorage.setItem(LAATSTE, JSON.stringify(naarGebruiker(d.gebruiker)));
+      binnen((await r.json() as { gebruiker: ApiGebruiker }).gebruiker);
       return 'goed';
     },
     async ssoInloggen() { /* geen SSO ingesteld; de knop staat er dan ook niet */ },

@@ -291,5 +291,7 @@ def intrekken(oid: uuid.UUID, gid: uuid.UUID, request: Request, g: dict = Depend
         if r is None:
             raise HTTPException(404, {"fout": "Deze meekijker heeft geen toegang (meer)."})
         con.execute("delete from auth.sessie where gebruiker_id = %s", (gid,))
+        # Ook een onthouden apparaat: daarna weer wachtwoord + code (auth.py).
+        con.execute("delete from auth.vertrouwd_apparaat where gebruiker_id = %s", (gid,))
         _audit(con, g["id"], "klant.ingetrokken", _ip(request), opdrachtgever=str(oid), wie=str(gid))
         return {"meekijkers": _meekijkers(con, oid)}

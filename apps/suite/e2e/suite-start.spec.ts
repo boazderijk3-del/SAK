@@ -107,6 +107,59 @@ test('S7 · uitloggen maakt de sessie ongeldig; terug in de browser geeft geen t
   await expect(page.getByRole('heading', { name: 'Inloggen' })).toBeVisible();
 });
 
+// Boaz 25-12-2026: "een vinkje waarmee je je accountnaam kan onthouden en misschien
+// je wachtwoord, dan hoef je alleen nog de authenticator erbij te pakken".
+test('onthoud mij · standaard uit; aangevinkt daarna alleen de code, en weer te vergeten', async ({ page }) => {
+  await page.goto('/inloggen');
+  const vinkje = page.getByRole('checkbox', { name: /Onthoud mij op dit apparaat/ });
+  await expect(vinkje).not.toBeChecked();
+  await expect(page.getByText('Niet aanvinken op een gedeelde computer.', { exact: false })).toBeVisible();
+  // De wachtwoordkluis van de browser herkent de velden.
+  await expect(page.getByLabel('E-mailadres')).toHaveAttribute('autocomplete', 'username');
+  await expect(page.getByLabel('Wachtwoord')).toHaveAttribute('autocomplete', 'current-password');
+
+  await vinkje.check();
+  await logIn(page);
+  await page.getByRole('button', { name: /M\. de Vries/ }).click();
+  await page.getByRole('button', { name: 'Uitloggen' }).click();
+
+  // Terug op Inloggen: meteen het codescherm, zonder e-mail of wachtwoord.
+  await expect(page).toHaveURL(/\/inloggen\/code$/);
+  await expect(page.getByText('Welkom terug, M. de Vries.', { exact: false })).toBeVisible();
+  await expect(page.locator('input[type=password]')).toHaveCount(0);
+  await page.getByPlaceholder('000000').fill('123456');
+  await page.getByRole('button', { name: 'Bevestigen' }).click();
+  await expect(page.locator('.initialen')).toBeVisible();
+
+  // Op Account staat het, en daar is het te vergeten. (Binnen de app: de
+  // nepsessie overleeft geen herladen.)
+  await page.getByRole('button', { name: /M\. de Vries/ }).click();
+  await page.getByRole('button', { name: 'Account en beveiliging' }).click();
+  const lijst = page.getByRole('region', { name: 'Onthouden apparaten' });
+  await expect(lijst.getByText('Deze browser')).toBeVisible();
+  await lijst.getByRole('button', { name: 'Vergeten' }).click();
+  await expect(lijst.getByText('Geen apparaat onthouden.', { exact: false })).toBeVisible();
+});
+
+test('onthoud mij · "Dit apparaat vergeten" op het codescherm geeft weer het gewone inloggen', async ({ page }) => {
+  await page.goto('/inloggen');
+  await page.getByRole('checkbox', { name: /Onthoud mij/ }).check();
+  await logIn(page);
+  await page.getByRole('button', { name: /M\. de Vries/ }).click();
+  await page.getByRole('button', { name: 'Uitloggen' }).click();
+  await expect(page).toHaveURL(/\/inloggen\/code$/);
+  // "Ander account" gaat naar het gewone formulier en springt niet terug.
+  await page.getByRole('button', { name: '← Ander account' }).click();
+  await expect(page.locator('input[type=password]')).toBeVisible();
+  // Een volgende keer (hier: een beveiligde pagina openen) weer het codescherm.
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/inloggen\/code$/);
+  await page.getByRole('button', { name: 'Dit apparaat vergeten' }).click();
+  await expect(page).toHaveURL(/\/inloggen$/);
+  await page.reload();
+  await expect(page.locator('input[type=password]')).toBeVisible();
+});
+
 test('de initialen komen uit de naam, niet uit het e-mailadres', async ({ page }) => {
   await page.goto('/inloggen');
   await logIn(page);

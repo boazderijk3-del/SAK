@@ -15,6 +15,7 @@ import pyotp
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from .db import pool
@@ -44,6 +45,10 @@ class _Begrensd:
 ph = _Begrensd()
 
 KOEKJE = "sak_sessie"
+# "Onthoud mij op dit apparaat": een eigen koekje, alleen voor /api/auth.
+VERTROUWD = "sak_vertrouwd"
+VERTROUWD_DUUR = timedelta(days=30)
+MAX_VERTROUWD = 10
 SESSIEDUUR = timedelta(hours=12)
 TWOFA_DUUR = timedelta(minutes=5)
 MAX_MISLUKT = 5
@@ -108,6 +113,8 @@ class Inlog(BaseModel):
 
 class Code(BaseModel):
     code: str
+    # Alleen na wachtwoord + code: dit apparaat onthouden (zie vertrouwd_*).
+    onthouden: bool = False
 
 
 FOUT = {"fout": "E-mailadres of wachtwoord klopt niet."}
@@ -173,7 +180,8 @@ def code(body: Code, request: Request, response: Response, sak_sessie: str | Non
         raise HTTPException(401, {"fout": "Log opnieuw in."})
     th = _hash_token(sak_sessie)
     with pool().connection() as con:
-        s = con.execute("select s.*, g.totp_geheim, g.mislukt, g.geblokkeerd_tot, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd, g.superadmin"
+        s = con.execute("select s.*, g.totp_geheim, g.mislukt, g.geblokkeerd_tot, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd,"
+                        " g.superadmin, g.soort"
                         " from auth.sessie s join auth.gebruiker g on g.id = s.gebruiker_id"
                         " where s.token_hash = %s and s.stap = 'twofa' and s.verloopt > now()",
                         (th,)).fetchone()
@@ -189,15 +197,176 @@ def code(body: Code, request: Request, response: Response, sak_sessie: str | Non
         # Nieuw token na de tweede stap: wie het eerste token heeft
         # afgeluisterd, heeft daarmee niet de volledige sessie.
         con.execute("delete from auth.sessie where token_hash = %s", (th,))
-        token = secrets.token_urlsafe(32)
-        con.execute("insert into auth.sessie (token_hash, gebruiker_id, stap, verloopt, apparaat, ip)"
-                    " values (%s, %s, 'klaar', %s, %s, %s)",
-                    (_hash_token(token), s["gebruiker_id"], nu() + SESSIEDUUR, s["apparaat"], ip))
-        con.execute("update auth.gebruiker set mislukt = 0, geblokkeerd_tot = null where id = %s",
-                    (s["gebruiker_id"],))
-        _audit(con, s["gebruiker_id"], "inloggen.gelukt", ip)
+        vertrouwd = None
+        if body.onthouden and s["soort"] == "vast":
+            vertrouwd = _onthoud(con, s["gebruiker_id"], s["apparaat"], ip)
+        token = _klaar(con, s["gebruiker_id"], s["apparaat"], ip, _hash_token(vertrouwd) if vertrouwd else None)
+        _audit(con, s["gebruiker_id"], "inloggen.gelukt", ip, onthouden=bool(vertrouwd))
     _zet_koekje(response, request, token, SESSIEDUUR)
-    return {"gebruiker": gebruiker_publiek(s)}
+    if vertrouwd:
+        _zet_vertrouwd(response, request, vertrouwd)
+    return {"gebruiker": gebruiker_publiek(s), "onthouden": bool(vertrouwd)}
+
+
+def _klaar(con, gid, apparaat: str, ip: str, vertrouwd_hash: str | None = None) -> str:
+    """De volledige sessie na de tweede stap. Geeft het token voor het koekje."""
+    token = secrets.token_urlsafe(32)
+    con.execute("insert into auth.sessie (token_hash, gebruiker_id, stap, verloopt, apparaat, ip, vertrouwd)"
+                " values (%s, %s, 'klaar', %s, %s, %s, %s)",
+                (_hash_token(token), gid, nu() + SESSIEDUUR, apparaat, ip, vertrouwd_hash))
+    con.execute("update auth.gebruiker set mislukt = 0, geblokkeerd_tot = null where id = %s", (gid,))
+    return token
+
+
+# ── Onthoud mij op dit apparaat ─────────────────────────────────────────────
+#
+# Boaz (25-12-2026): vaste accounts willen niet elke dienst e-mail én wachtwoord
+# typen; alleen de code uit de authenticator. Het wachtwoord bewaren we daarvoor
+# NIET, ook niet in de browser: het apparaat krijgt na één volledige login een
+# eigen token (HttpOnly, alleen naar /api/auth). Met dat token + een geldige
+# code ben je binnen. Zonder de telefoon met de authenticator kom je er dus nog
+# steeds niet in, en een apparaat vergeten kan altijd (inlogscherm, Account).
+#
+# Een onthouden apparaat telt alleen als:
+# - het account vast is (geen projectaccount) en tweestaps heeft;
+# - het account niet is ingetrokken;
+# - het wachtwoord sindsdien niet is gewijzigd (dan vervalt elk onthouden apparaat);
+# - de 30 dagen niet om zijn (vast vanaf de volledige login, niet verschuivend).
+
+_VERTROUWD_GELDIG = (
+    " v.verloopt > now() and g.soort = 'vast' and g.totp_geheim is not null and g.ingetrokken is null"
+    " and (g.wachtwoord_gewijzigd is null or g.wachtwoord_gewijzigd <= v.aangemaakt)")
+
+VERGETEN = {"fout": "Dit apparaat wordt niet meer onthouden. Log in met je wachtwoord.", "vergeten": True}
+
+
+def _onthoud(con, gid, apparaat: str, ip: str) -> str:
+    token = secrets.token_urlsafe(32)
+    con.execute("insert into auth.vertrouwd_apparaat (token_hash, gebruiker_id, verloopt, apparaat, ip)"
+                " values (%s, %s, %s, %s, %s)", (_hash_token(token), gid, nu() + VERTROUWD_DUUR, apparaat, ip))
+    # Verlopen rijen weg, en hooguit tien per persoon: de oudste vallen eraf.
+    con.execute("delete from auth.vertrouwd_apparaat where gebruiker_id = %s and (verloopt <= now() or token_hash not in"
+                " (select token_hash from auth.vertrouwd_apparaat where gebruiker_id = %s"
+                "  order by aangemaakt desc limit %s))", (gid, gid, MAX_VERTROUWD))
+    _audit(con, gid, "apparaat.onthouden", ip, apparaat=_apparaat(apparaat))
+    return token
+
+
+def _zet_vertrouwd(response: Response, request: Request, token: str) -> None:
+    response.set_cookie(VERTROUWD, token, max_age=int(VERTROUWD_DUUR.total_seconds()), httponly=True,
+                        secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
+                        samesite="strict", path="/api/auth")
+
+
+def _vergeet_koekje(response: Response) -> None:
+    response.delete_cookie(VERTROUWD, path="/api/auth")
+
+
+def _vertrouwd(con, token: str | None) -> dict | None:
+    if not token:
+        return None
+    return con.execute("select v.token_hash, v.gebruiker_id, g.naam, g.email, g.rollen, g.wachtwoord_gewijzigd,"
+                       " g.superadmin, g.soort, g.totp_geheim, g.mislukt, g.geblokkeerd_tot"
+                       " from auth.vertrouwd_apparaat v join auth.gebruiker g on g.id = v.gebruiker_id"
+                       " where v.token_hash = %s and" + _VERTROUWD_GELDIG, (_hash_token(token),)).fetchone()
+
+
+@router.get("/vertrouwd")
+def vertrouwd(response: Response, sak_vertrouwd: str | None = Cookie(default=None)):
+    """Wie onthouden is op dit apparaat. Alleen wie het koekje heeft, ziet dit."""
+    with pool().connection() as con:
+        v = _vertrouwd(con, sak_vertrouwd)
+    if v is None:
+        if sak_vertrouwd:
+            _vergeet_koekje(response)
+        return {"account": None}
+    return {"account": {"naam": v["naam"], "email": v["email"]}}
+
+
+@router.post("/vertrouwd/code")
+def vertrouwd_code(body: Code, request: Request, response: Response,
+                   sak_vertrouwd: str | None = Cookie(default=None)):
+    """Inloggen op een onthouden apparaat: alleen de code. Dezelfde blokkade na
+    vijf fouten als bij het wachtwoord, en hij telt mee met die teller."""
+    ip = _ip(request)
+    with pool().connection() as con:
+        v = _vertrouwd(con, sak_vertrouwd)
+        if v is None:
+            if sak_vertrouwd:
+                _audit(con, None, "inloggen.vertrouwd_ongeldig", ip)
+            con.commit()
+            # Geen exceptie: het koekje moet bij deze weigering juist weg.
+            weg = JSONResponse({"detail": VERGETEN}, status_code=401)
+            _vergeet_koekje(weg)
+            return weg
+        g = {"id": v["gebruiker_id"], "mislukt": v["mislukt"]}
+        if v["geblokkeerd_tot"] and v["geblokkeerd_tot"] > nu():
+            _audit(con, v["gebruiker_id"], "inloggen.geblokkeerd", ip, vertrouwd=True)
+            _weiger(con, 401, {"fout": "Deze code klopt niet."})
+        if not pyotp.TOTP(v["totp_geheim"]).verify(body.code.strip(), valid_window=1):
+            _mislukt(con, g, ip, "tweestaps.fout")
+            _weiger(con, 401, {"fout": "Deze code klopt niet."})
+        ua = request.headers.get("user-agent", "")[:200]
+        con.execute("update auth.vertrouwd_apparaat set laatst_gebruikt = now() where token_hash = %s", (v["token_hash"],))
+        token = _klaar(con, v["gebruiker_id"], ua, ip, v["token_hash"])
+        _audit(con, v["gebruiker_id"], "inloggen.gelukt", ip, vertrouwd=True)
+    _zet_koekje(response, request, token, SESSIEDUUR)
+    return {"gebruiker": gebruiker_publiek(v)}
+
+
+@router.delete("/vertrouwd")
+def vertrouwd_vergeten(request: Request, response: Response, sak_vertrouwd: str | None = Cookie(default=None)):
+    """"Dit apparaat vergeten", ook zonder in te loggen (inlogscherm)."""
+    if sak_vertrouwd:
+        with pool().connection() as con:
+            r = con.execute("delete from auth.vertrouwd_apparaat where token_hash = %s returning gebruiker_id",
+                            (_hash_token(sak_vertrouwd),)).fetchone()
+            if r:
+                _audit(con, r["gebruiker_id"], "apparaat.vergeten", _ip(request), waar="dit apparaat")
+    _vergeet_koekje(response)
+    return {"ok": True}
+
+
+@router.get("/apparaten")
+def apparaten(sak_sessie: str | None = Cookie(default=None), sak_vertrouwd: str | None = Cookie(default=None)):
+    """De onthouden apparaten van wie is ingelogd, voor het accountscherm."""
+    g = huidige_gebruiker(sak_sessie)
+    if not g:
+        raise HTTPException(401, {"fout": "Log opnieuw in."})
+    eigen = _hash_token(sak_vertrouwd) if sak_vertrouwd else None
+    with pool().connection() as con:
+        rijen = con.execute("select v.token_hash, v.apparaat, v.ip, v.aangemaakt, v.verloopt, v.laatst_gebruikt"
+                            " from auth.vertrouwd_apparaat v join auth.gebruiker g on g.id = v.gebruiker_id"
+                            " where v.gebruiker_id = %s and" + _VERTROUWD_GELDIG +
+                            " order by coalesce(v.laatst_gebruikt, v.aangemaakt) desc", (g["id"],)).fetchall()
+    return {"apparaten": [{"id": r["token_hash"][:16], "apparaat": _apparaat(r["apparaat"]), "ip": r["ip"],
+                           "sinds": r["aangemaakt"].isoformat(), "verloopt": r["verloopt"].isoformat(),
+                           "laatstGebruikt": r["laatst_gebruikt"].isoformat() if r["laatst_gebruikt"] else None,
+                           "huidig": r["token_hash"] == eigen} for r in rijen]}
+
+
+@router.delete("/apparaten/{aid}")
+def apparaat_vergeten(aid: str, request: Request, response: Response,
+                      sak_sessie: str | None = Cookie(default=None), sak_vertrouwd: str | None = Cookie(default=None)):
+    """Eén apparaat vergeten, of "alle". Wie met dat apparaat nog is ingelogd,
+    blijft ingelogd tot het einde van zijn sessie; afmelden doet Sessies."""
+    g = huidige_gebruiker(sak_sessie)
+    if not g:
+        raise HTTPException(401, {"fout": "Log opnieuw in."})
+    if aid != "alle" and (len(aid) != 16 or not all(c in "0123456789abcdef" for c in aid)):
+        raise HTTPException(404, {"fout": "onbekend apparaat"})
+    with pool().connection() as con:
+        if aid == "alle":
+            weg = con.execute("delete from auth.vertrouwd_apparaat where gebruiker_id = %s returning token_hash",
+                              (g["id"],)).fetchall()
+        else:
+            weg = con.execute("delete from auth.vertrouwd_apparaat where gebruiker_id = %s and left(token_hash, 16) = %s"
+                              " returning token_hash", (g["id"], aid)).fetchall()
+        if weg:
+            _audit(con, g["id"], "apparaat.vergeten", _ip(request), waar=aid, aantal=len(weg))
+    if sak_vertrouwd and _hash_token(sak_vertrouwd) in {r["token_hash"] for r in weg}:
+        _vergeet_koekje(response)
+    return {"ok": bool(weg), "aantal": len(weg)}
 
 
 def huidige_gebruiker(sak_sessie: str | None) -> dict | None:
@@ -267,8 +436,16 @@ def sessie_afmelden(sid: str, request: Request, sak_sessie: str | None = Cookie(
     if len(sid) != 16 or not all(c in "0123456789abcdef" for c in sid):
         raise HTTPException(404, {"fout": "onbekende sessie"})
     with pool().connection() as con:
-        n = con.execute("delete from auth.sessie where gebruiker_id = %s and left(token_hash, 16) = %s"
-                        " and token_hash <> %s", (g["id"], sid, _hash_token(sak_sessie))).rowcount
-        if n:
-            _audit(con, g["id"], "sessie.afgemeld", _ip(request), sessie=sid)
-    return {"ok": bool(n)}
+        weg = con.execute("delete from auth.sessie where gebruiker_id = %s and left(token_hash, 16) = %s"
+                          " and token_hash <> %s returning vertrouwd", (g["id"], sid, _hash_token(sak_sessie))).fetchall()
+        # Een ander toestel afmelden is het ook echt afmelden: was dat toestel
+        # onthouden, dan vraagt het daarna weer het wachtwoord. Anders kon wie
+        # het toestel heeft met alleen een code weer naar binnen.
+        vergeten = 0
+        for r in weg:
+            if r["vertrouwd"]:
+                vergeten += con.execute("delete from auth.vertrouwd_apparaat where token_hash = %s and gebruiker_id = %s",
+                                        (r["vertrouwd"], g["id"])).rowcount
+        if weg:
+            _audit(con, g["id"], "sessie.afgemeld", _ip(request), sessie=sid, apparaat_vergeten=bool(vergeten))
+    return {"ok": bool(weg)}
