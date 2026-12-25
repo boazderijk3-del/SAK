@@ -223,7 +223,7 @@ function TrefferKaart({ t, klaar, gesproken }: { t: Zoekopdracht['treffers'][num
   const zet = (o: 'klopt' | 'klopt niet' | null) => beeld.oordeel(t.id, o).then(klaar);
   return (
     <div data-treffer={t.oordeel ?? 'open'} style={{ border: `1px solid ${kleur}`, display: 'flex', flexDirection: 'column', fontSize: 12 }}>
-      {kijk ? <Afspelen src={beeld.bekijk(t.opnameId)} bron={t.bronId} begin={t.opnameBegin} naam={`${t.bron}, ${tijd(t.opnameBegin)}`} />
+      {kijk ? <Afspelen src={beeld.bekijk(t.opnameId)} opname={t.opnameId} bron={t.bronId} begin={t.opnameBegin} naam={`${t.bron}, ${tijd(t.opnameBegin)}`} />
         : gesproken ? null
         : fout ? <div style={{ aspectRatio: '16/9', display: 'grid', placeItems: 'center', color: GRIJS }}>Beeld niet te laden</div>
         : <img src={beeld.trefferBeeld(t.id)} alt={`Treffer ${t.bron} ${tijd(t.tijd)}`} onError={() => setFout(true)} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', background: '#000' }} />}

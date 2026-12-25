@@ -103,6 +103,9 @@ export const beeld = {
   // Knippen en foto's: de beeldserver maakt ze (knippen.sh); downloaden staat in het logboek.
   knippen: (bid: string, k: { soort: 'video' | 'foto' | 'rustig'; van: string; tot?: string }) =>
     vraag<Knipsel>(`/api/sak/beeld/bronnen/${bid}/knippen`, { method: 'POST', body: JSON.stringify(k) }),
+  // Rustig beeld bij het bekijken: één gestabiliseerde kopie per opname, de beeldserver maakt hem.
+  rustig: (oid: string) => vraag<Knipsel>(`/api/sak/beeld/opnames/${oid}/rustig`, { method: 'POST' }),
+  knipsel: (eid: string) => vraag<Knipsel>(`/api/sak/beeld/knipsels/${eid}`),
   knipsels: (bid: string) => vraag<{ knipsels: Knipsel[] }>(`/api/sak/beeld/bronnen/${bid}/knipsels`),
   knipselDownload: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download`,
   knipselBekijk: (eid: string) => `/api/sak/beeld/knipsels/${eid}/download?bekijken=1`,

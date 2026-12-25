@@ -43,6 +43,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks
 from typing import Literal
 
@@ -1166,11 +1167,56 @@ def knippen(bid: uuid.UUID, body: Knip, request: Request, g: dict = Depends(meld
     return _export(r)
 
 
+@router.post("/api/sak/beeld/opnames/{oid}/rustig")
+def rustig_bij_bekijken(oid: uuid.UUID, request: Request, g: dict = Depends(meldkamer)):
+    """De rustige kopie van één opname: bestaat hij al (of wordt hij gemaakt), dan die; anders vraagt
+    SAK hem nu aan. De speler toont intussen het origineel en schakelt over als hij klaar is."""
+    if objectopslag.instelling() is None:
+        raise HTTPException(409, {"fout": "Er is geen objectopslag gekoppeld."})
+    with pool().connection() as con:
+        r = con.execute("select * from sak.beeld_export where opname_id = %s and soort = 'rustig'"
+                        " and stand in ('wacht', 'bezig', 'klaar') and bewaren_tot > now()", (oid,)).fetchone()
+        if r is not None:
+            return _export(r)
+        o = con.execute("select o.*, b.project_id from sak.beeld_opname o join sak.beeld_bron b on b.id = o.bron_id"
+                        " where o.id = %s", (oid,)).fetchone()
+        if o is None or o["stand"] != "klaar" or o["bewaren_tot"] <= datetime.now(timezone.utc):
+            raise HTTPException(404, {"fout": "Deze opname is er niet (meer)."})
+        eid = uuid.uuid4()
+        van = o["begin_op"]
+        tot = van + timedelta(milliseconds=o["duur_ms"])
+        sleutel = f"export/{o['project_id']}/{o['bron_id']}/{van:%Y-%m-%d}/{eid.hex}.mp4"
+        try:
+            con.execute("insert into sak.beeld_export (id, bron_id, project_id, soort, van, tot, sleutel, gevraagd_door,"
+                        " bewaren_tot, opname_id) values (%s, %s, %s, 'rustig', %s, %s, %s, %s, %s, %s)",
+                        (eid, o["bron_id"], o["project_id"], van, tot, sleutel, g["id"], o["bewaren_tot"], oid))
+        except psycopg.errors.UniqueViolation:     # twee kijkers tegelijk: die van de ander
+            con.rollback()
+            r = con.execute("select * from sak.beeld_export where opname_id = %s and soort = 'rustig'"
+                            " and stand in ('wacht', 'bezig', 'klaar')", (oid,)).fetchone()
+            return _export(r)
+        _audit(con, g["id"], "beeld.rustig_gevraagd", _ip(request), project=str(o["project_id"]), opname=str(oid),
+               export=str(eid))
+        r = con.execute("select * from sak.beeld_export where id = %s", (eid,)).fetchone()
+    return _export(r)
+
+
+@router.get("/api/sak/beeld/knipsels/{eid}")
+def knipsel(eid: uuid.UUID, g: dict = Depends(meldkamer)):
+    with pool().connection() as con:
+        r = con.execute("select * from sak.beeld_export where id = %s", (eid,)).fetchone()
+    if r is None:
+        raise HTTPException(404, {"fout": "Onbekend knipsel."})
+    return _export(r)
+
+
 @router.get("/api/sak/beeld/bronnen/{bid}/knipsels")
 def knipsels(bid: uuid.UUID, g: dict = Depends(meldkamer)):
     with pool().connection() as con:
         rijen = con.execute("select e.*, u.naam as door from sak.beeld_export e left join auth.gebruiker u on u.id = e.gevraagd_door"
-                            " where e.bron_id = %s and e.stand <> 'verwijderd' and e.bewaren_tot > now() order by e.gemaakt desc limit 50", (bid,)).fetchall()
+                            " where e.bron_id = %s and e.stand <> 'verwijderd' and e.bewaren_tot > now()"
+                            " and e.opname_id is null"      # rustig bij bekijken: hoort bij de speler, niet in deze lijst
+                            " order by e.gemaakt desc limit 50", (bid,)).fetchall()
     return {"knipsels": [_export(r) for r in rijen]}
 
 
@@ -1213,7 +1259,8 @@ def klus(dienst: str | None = None):
         con.execute("update sak.beeld_export set stand = 'mislukt', fout = 'de beeldserver maakte hem niet af'"
                     " where stand = 'bezig' and begonnen < now() - %s", (KLUS_VAST,))
         r = con.execute("select e.*, b.naam from sak.beeld_export e join sak.beeld_bron b on b.id = e.bron_id"
-                        " where e.stand = 'wacht' order by e.gemaakt limit 1 for update of e skip locked").fetchone()
+                        # Foto's en uitsneden eerst: daar wacht iemand op; stabiliseren duurt langer.
+                        " where e.stand = 'wacht' order by (e.soort = 'rustig'), e.gemaakt limit 1 for update of e skip locked").fetchone()
         if r is None:
             return "niets\n"
         einde = r["van"] + FOTO_SPEELRUIMTE if r["soort"] == "foto" else r["tot"]

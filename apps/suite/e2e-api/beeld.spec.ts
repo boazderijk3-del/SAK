@@ -310,6 +310,18 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Podi
     await expect.poll(() => speler.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThan(0);
     expect(await speler.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
     await expect(rij.locator('[data-afspelen="stuk"]')).toHaveCount(0);
+    // Rustig beeld: de speler vraagt zelf een gestabiliseerde kopie, speelt intussen het origineel,
+    // en schakelt over zodra hij klaar is. Het origineel blijft te kiezen.
+    await expect(rij.locator('[data-rustig-stand="klaar"]')).toBeVisible({ timeout: 60_000 });
+    await expect(speler).toHaveAttribute('data-beeld', 'rustig');
+    await expect.poll(() => speler.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+    expect(await speler.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    await rij.getByRole('group', { name: 'Rustig of origineel' }).getByRole('button', { name: 'Origineel' }).click();
+    await expect(speler).toHaveAttribute('data-beeld', 'origineel');
+    await rij.getByRole('group', { name: 'Rustig of origineel' }).getByRole('button', { name: 'Rustig' }).click();
+    await expect(speler).toHaveAttribute('data-beeld', 'rustig');
+    // Niet in de lijst met knipsels: de kopie hoort bij de speler.
+    await expect(rij.locator('[data-knippen] [data-soort="rustig"]')).toHaveCount(0);
     // Zoomen en een foto van het moment waar je staat.
     await rij.getByRole('button', { name: 'Inzoomen' }).click();
     await expect(rij.locator('[data-zoom="2"]')).toBeVisible();

@@ -538,7 +538,7 @@ function Opnames({ b }: { b: Bron }) {
   </>);
   const gekozen = lijst.find(o => o.id === kijk && o.stand === 'klaar');
   return (<>
-    {gekozen && <Afspelen key={gekozen.id} src={beeld.bekijk(gekozen.id)} bron={b.id} begin={gekozen.begin} naam={`${b.naam}, ${datum(gekozen.begin)} ${tijd(gekozen.begin)}`} />}
+    {gekozen && <Afspelen key={gekozen.id} src={beeld.bekijk(gekozen.id)} opname={gekozen.id} bron={b.id} begin={gekozen.begin} naam={`${b.naam}, ${datum(gekozen.begin)} ${tijd(gekozen.begin)}`} />}
     <div data-opnames={b.naam} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 260, overflowY: 'auto', fontSize: 12 }}>
       {lijst.map(o => (
         <div key={o.id} data-opname={o.stand} data-id={o.id} style={{ display: 'grid', gridTemplateColumns: beheerder ? 'auto 1fr auto auto auto auto' : 'auto 1fr auto auto auto', rowGap: 4, gap: 8, alignItems: 'center', padding: '3px 0', borderTop: '1px solid #1a2026' }}>
@@ -683,9 +683,32 @@ function Knippen({ b, lijst }: { b: Bron; lijst: Opname[] }) {
 // iPhone hem op volledig scherm buiten de app). Spoelen met de gewone knoppen; zoomen tot 4x op
 // de plek waar je tikt; "Foto van dit moment" laat de beeldserver een foto maken op de tijd waar
 // je staat (knippen.sh), met datum en tijd erop. Drie standen: laden, speelt, stuk (regel 2).
-export function Afspelen({ src, naam, bron, begin }: { src: string; naam: string; bron: string; begin: string }) {
+export function Afspelen({ src, naam, bron, begin, opname }: { src: string; naam: string; bron: string; begin: string; opname?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [stuk, setStuk] = useState(false);
+  // Rustig beeld (Boaz 25-12-2026): bij een opname vraagt de speler meteen een gestabiliseerde kopie
+  // (beeldserver, laagste voorrang). Intussen speelt het origineel; is de kopie klaar, dan schakelt
+  // de speler over op dezelfde plek, tenzij je zelf Origineel koos. Het origineel blijft te kiezen.
+  const [rustig, setRustig] = useState<{ stand: 'vraagt' | 'wacht' | 'klaar' | 'mislukt'; id?: string; fout?: string } | null>(opname ? { stand: 'vraagt' } : null);
+  const [keuze, setKeuze] = useState<'rustig' | 'origineel' | null>(null);
+  const plek = useRef<{ t: number; speelt: boolean; src: string }>({ t: 0, speelt: true, src: '' });
+  useEffect(() => {
+    if (!opname) return;
+    let weg = false, t: ReturnType<typeof setTimeout> | undefined;
+    const kijk = (k: Knipsel) => {
+      if (weg) return;
+      if (k.stand === 'klaar') setRustig({ stand: 'klaar', id: k.id });
+      else if (k.stand === 'mislukt') setRustig({ stand: 'mislukt', fout: k.fout ?? '' });
+      else { setRustig({ stand: 'wacht', id: k.id }); t = setTimeout(() => beeld.knipsel(k.id).then(kijk).catch(() => { t = setTimeout(() => kijk(k), 5000); }), 3000); }
+    };
+    beeld.rustig(opname).then(kijk).catch((e: ApiFout) => !weg && setRustig({ stand: 'mislukt', fout: e.message }));
+    return () => { weg = true; clearTimeout(t); };
+  }, [opname]);
+  const toonRustig = rustig?.stand === 'klaar' && keuze !== 'origineel';
+  const bron_src = toonRustig ? beeld.knipselBekijk(rustig!.id!) : src;
+  const wissel = (k: 'rustig' | 'origineel') => setKeuze(k);
+  // Bij wisselen (zelf of automatisch) dezelfde plek in het beeld: de laatst bekende tijd onthouden,
+  // en na het laden van de andere bron daarheen. De rustige kopie heeft dezelfde tijdlijn.
   const [zoom, setZoom] = useState(1);
   const [punt, setPunt] = useState({ x: 50, y: 50 });
   const [speelt, setSpeelt] = useState(false);
@@ -712,8 +735,15 @@ export function Afspelen({ src, naam, bron, begin }: { src: string; naam: string
   return (
     <div data-speler style={{ gridColumn: '1 / -1', flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div data-zoom={zoom} onPointerDown={richt} style={{ overflow: 'hidden', background: '#000', touchAction: zoom > 1 ? 'none' : 'auto', cursor: zoom > 1 ? 'crosshair' : 'default' }}>
-        <video ref={video} data-afspelen src={src} controls={zoom === 1} playsInline autoPlay muted preload="metadata"
-          onError={() => setStuk(true)} onPlay={() => setSpeelt(true)} onPause={() => setSpeelt(false)}
+        <video ref={video} data-afspelen data-beeld={toonRustig ? 'rustig' : 'origineel'} src={bron_src} controls={zoom === 1} playsInline autoPlay muted preload="metadata"
+          onError={() => { if (toonRustig) { setKeuze('origineel'); setRustig({ stand: 'mislukt', fout: 'de rustige kopie speelt niet af' }); } else setStuk(true); }}
+          onLoadedMetadata={e => {
+            const p = plek.current, v = e.currentTarget;
+            if (p.src && p.src !== bron_src) { v.currentTime = p.t; if (!p.speelt) v.pause(); }
+            p.src = bron_src;
+          }}
+          onTimeUpdate={e => { if (plek.current.src === bron_src) plek.current.t = e.currentTarget.currentTime; }}
+          onPlay={() => { setSpeelt(true); plek.current.speelt = true; }} onPause={() => { setSpeelt(false); if (plek.current.src === bron_src) plek.current.speelt = false; }}
           aria-label={`Opname van ${naam}`}
           style={{ width: '100%', maxHeight: 360, display: 'block', transform: `scale(${zoom})`, transformOrigin: `${punt.x}% ${punt.y}%`, transition: 'transform .15s' }} />
       </div>
@@ -723,8 +753,21 @@ export function Afspelen({ src, naam, bron, begin }: { src: string; naam: string
         <button aria-label="Uitzoomen" disabled={zoom <= 1} onClick={() => { setZoom(z => Math.max(1, z / 2)); if (zoom <= 2) setPunt({ x: 50, y: 50 }); }} style={knop()}>{ms('zoom_out', 16)}</button>
         <span style={{ color: GRIJS, fontSize: 12 }}>{zoom > 1 ? `${zoom}x · tik in het beeld om te kiezen waar` : 'Zoom tot 4x'}</span>
         <div style={{ flex: 1 }} />
+        {rustig && (
+          <div role="group" aria-label="Rustig of origineel" style={{ display: 'flex', gap: 4 }}>
+            <button aria-pressed={toonRustig} disabled={rustig.stand !== 'klaar'} onClick={() => wissel('rustig')} style={knop(toonRustig)}>Rustig</button>
+            <button aria-pressed={!toonRustig} onClick={() => wissel('origineel')} style={knop(!toonRustig)}>Origineel</button>
+          </div>
+        )}
         <button data-foto-moment onClick={maakFoto} disabled={foto?.stand === 'bezig'} style={knop(true)}>Foto van dit moment</button>
       </div>
+      {rustig && (
+        <div data-rustig-stand={rustig.stand} style={{ fontSize: 12, color: rustig.stand === 'mislukt' ? ROOD : GRIJS }}>
+          {rustig.stand === 'klaar' ? (toonRustig ? 'Rustig beeld: een gestabiliseerde kopie. Het origineel staat ongewijzigd in de opnames.' : 'Je kijkt het origineel. Rustig beeld staat klaar.')
+            : rustig.stand === 'mislukt' ? `Rustig beeld lukte niet${rustig.fout ? ` (${rustig.fout})` : ''}; je kijkt het origineel.`
+            : 'Rustig beeld wordt gemaakt op de beeldserver (ongeveer een minuut); je kijkt intussen het origineel.'}
+        </div>
+      )}
       {foto && <div role="status" data-foto-stand={foto.stand} style={{ fontSize: 12, color: foto.stand === 'fout' ? ROOD : GRIJS }}>{foto.tekst}</div>}
     </div>
   );
