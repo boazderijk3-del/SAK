@@ -7,6 +7,8 @@
 // blijven op Systeem: dat is voor de hele omgeving, dit is per evenement.
 // Ontwerp: https://claude.ai/artifact/HXMkysN4B3pMdU6Je37Fud (artboard Bediening).
 //
+// Beeld: BeeldBediening.tsx (draad Beeld, PR 76).
+//
 // /sak/bediening?project=…&deel=beeld|porto|ai|berichten|meldingen&van=meldkamer|mobiel|beeld|porto
 import { KOP } from './stijl';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
@@ -15,6 +17,7 @@ import { api, ApiFout, type Opdrachtgever } from './api';
 import { useSessie } from '../sessie/sessie';
 import { PortoBediening, paneel, invoer, knop } from './PortoBediening';
 import { AiVoorstellenAan } from './Systeem';
+import { BeeldBediening } from './BeeldBediening';
 
 const GOUD = '#f2b33d', ROOD = '#ff5f57', GRIJS = '#8a949e';
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
@@ -108,7 +111,7 @@ export function Bediening() {
               {DELEN.find(d => d.id === deel)!.naam}{project && deel !== 'meldingen' ? <span style={{ color: GRIJS, fontWeight: 400 }}> · {project.naam}</span> : null}
             </h1>
             {!pid && deel !== 'meldingen' ? <div style={{ color: GRIJS, fontSize: 13 }}>{ogs ? 'Geen evenement om in te stellen.' : 'Laden…'}</div>
-              : deel === 'beeld' ? <BeeldDeel project={pid!} />
+              : deel === 'beeld' ? <BeeldBediening key={pid} project={pid!} />
               : deel === 'porto' ? <PortoBediening key={pid} project={pid!} />
               : deel === 'ai' ? <AiDeel project={project ?? { id: pid!, naam: '' }} beheerder={rol === 'beheerder'} />
               : deel === 'berichten' ? <BerichtenDeel project={pid!} />
@@ -122,18 +125,6 @@ export function Bediening() {
 
 function Uitleg({ children }: { children: ReactNode }) {
   return <div style={{ fontSize: 13, color: GRIJS }}>{children}</div>;
-}
-
-// Beeld: de schakelaars per camera komen uit de draad Beeld (BeeldBediening).
-// Tot die er is, staan ze nog op de pagina Beeld; geen tweede kopie hier.
-function BeeldDeel({ project }: { project: string }) {
-  return (
-    <section aria-label="Beeld" style={paneel}>
-      <div style={KOP}>Camera's en bodycams</div>
-      <Uitleg>Camera's toevoegen, beeld per evenement aan of uit, opslaan en geluid per bron staan nog op de pagina Beeld. Ze verhuizen hierheen in de volgende versie; dan is Beeld alleen nog om te kijken.</Uitleg>
-      <Link to={`/sak/beeld?project=${project}`} style={{ ...knop(), alignSelf: 'flex-start', textDecoration: 'none' }}>Naar Beeld</Link>
-    </section>
-  );
 }
 
 function AiDeel({ project, beheerder }: { project: { id: string; naam: string }; beheerder: boolean }) {

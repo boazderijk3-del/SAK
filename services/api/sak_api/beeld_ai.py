@@ -273,6 +273,10 @@ def zoeken(pid: uuid.UUID, body: Zoek, request: Request, g: dict = Depends(meldk
                         (pid, body.bronIds)).fetchone()["n"]
         if n != len(set(body.bronIds)):
             raise HTTPException(422, {"fout": "Een van die camera's hoort niet bij dit evenement."})
+        niet = [r["naam"] for r in con.execute("select naam from sak.beeld_bron where id = any(%s) and not ai_mee order by naam",
+                                                (body.bronIds,)).fetchall()]
+        if niet:
+            raise HTTPException(422, {"fout": f"Doet niet mee met AI (Bediening): {', '.join(niet)}."})
         plan = _plan(con, body, interval)
         if body.soort == "gesproken":
             sp = spraak.instelling() or {}
@@ -467,13 +471,17 @@ def ronde(model: tm.Taalmodel | None = None, haal=None, verwijderaar=None) -> in
     if s3 is None and haal is None:
         return 0
     haal = haal or (lambda k: _haal(s3, k))
+    opruim: list[str] = []
     with pool().connection() as con:
         # Alle taken klaar of mislukt en niets meer gepland: klaar (of mislukt als er niets lukte).
         for z in con.execute("select z.id from sak.beeld_zoek z where z.stand in ('beelden', 'kijkt') and not exists"
                              " (select 1 from sak.beeld_zoek_taak t where t.zoek_id = z.id and t.stand in ('wacht', 'bezig'))"
                              " and not exists (select 1 from sak.beeld_zoek_beeld b join sak.beeld_zoek_taak t on t.id = b.taak_id"
                              " where b.zoek_id = z.id and b.stand = 'gepland' and t.stand = 'klaar')").fetchall():
-            con.execute("update sak.beeld_zoek_beeld set stand = 'mislukt' where zoek_id = %s and stand = 'gepland'", (z["id"],))
+            # Ook wat een mislukte taak al wel uploadde: niet laten staan (privacy, zoals bij "bekeken zonder treffer").
+            opruim += [r["sleutel"] for r in con.execute(
+                "update sak.beeld_zoek_beeld set stand = 'mislukt' where zoek_id = %s and stand = 'gepland' returning sleutel",
+                (z["id"],)).fetchall()]
             gelukt = con.execute("select count(*) as n from sak.beeld_zoek_beeld where zoek_id = %s and stand in ('bekeken', 'weg')",
                                  (z["id"],)).fetchone()["n"]
             fout = con.execute("select string_agg(distinct fout, '; ') as f from sak.beeld_zoek_taak where zoek_id = %s"
@@ -485,6 +493,9 @@ def ronde(model: tm.Taalmodel | None = None, haal=None, verwijderaar=None) -> in
                         " where b.zoek_id = z.id and b.stand = 'gepland' and t.stand = 'klaar')"
                         " order by z.gemaakt limit 1 for update skip locked").fetchone()
         if z is None:
+            if opruim and (s3 is not None or verwijderaar is not None):
+                con.commit()
+                _weg(s3, opruim, verwijderaar)
             return 0
         over = MAAND_LIMIET - maand_kosten(con)
         if over <= 0:
@@ -547,7 +558,8 @@ def ronde(model: tm.Taalmodel | None = None, haal=None, verwijderaar=None) -> in
                           " and not exists (select 1 from sak.beeld_treffer t where t.zoek_id = b.zoek_id and t.nr = b.nr)"
                           " returning b.sleutel", (z["id"],)).fetchall()
     if s3 is not None or verwijderaar is not None:
-        _weg(s3, [w["sleutel"] for w in weg], verwijderaar)
+        # Ook wat niet te lezen was (leeg of half geüpload): weg, niet laten staan.
+        _weg(s3, [w["sleutel"] for w in weg] + [b["sleutel"] for b in mis], verwijderaar)
     return len(beelden)
 
 

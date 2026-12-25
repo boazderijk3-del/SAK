@@ -409,3 +409,36 @@ def test_rustige_kopie_hooguit_vijf_minuten_en_een_eigen_naam(beheer, s3):
     assert parse_qs(urlsplit(d.headers["location"]).query)["response-content-disposition"] == [
         'attachment; filename="Telefoon-Rustig_2026-12-24_04-00-10_tot_04-00-40_rustig.mp4"']
     assert _rij(oid)["stand"] == "klaar"           # het origineel blijft
+
+
+def test_rustig_bij_bekijken_een_kopie_per_opname_en_foto_s_gaan_voor(beheer, s3):
+    """Opent iemand een opname, dan vraagt de speler een rustige kopie van die minuut. Eén per opname
+    (de tweede kijker krijgt dezelfde), niet in de lijst met knipsels, en een foto die daarna gevraagd
+    wordt, maakt de beeldserver eerst (daar wacht iemand op)."""
+    from sak_api.db import pool
+    from test_beheer import ingelogd
+    with pool().connection() as con:
+        con.execute("update sak.beeld_export set stand = 'mislukt' where stand in ('wacht', 'bezig')")
+    br = _bron(beheer, soort="telefoon", naam="Telefoon Kijk")
+    _aan(beheer)
+    app, c = beheer["app"], beheer["c"]
+    oid = _stuk(app, br["pad"], bestand="2026-12-24_05-00-00-000000_+0100.mp4", duur="1m0s").text.splitlines()[1]
+    assert c.post(f"/api/sak/beeld/opnames/{oid}/rustig").status_code == 404        # nog niet klaar
+    TestClient(app).post(f"/api/beeld/opname/{oid}/klaar?dienst={GEHEIM}")
+    k = c.post(f"/api/sak/beeld/opnames/{oid}/rustig").json()
+    assert k["soort"] == "rustig" and k["stand"] == "wacht"
+    assert k["van"] == "2026-12-24T04:00:00+00:00" and k["tot"] == "2026-12-24T04:01:00+00:00"
+    centralist = ingelogd(app, {"sak": "centralist"})
+    assert centralist.post(f"/api/sak/beeld/opnames/{oid}/rustig").json()["id"] == k["id"]
+    assert c.get(f"/api/sak/beeld/bronnen/{br['id']}/knipsels").json()["knipsels"] == []
+    foto = c.post(f"/api/sak/beeld/bronnen/{br['id']}/knippen", json={"soort": "foto", "van": "2026-12-24T04:00:30Z"}).json()
+    eerst = TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text.splitlines()
+    assert eerst[1] == foto["id"]
+    dan = TestClient(app).get(f"/api/beeld/klus?dienst={GEHEIM}").text.splitlines()
+    assert dan[1] == k["id"] and dan[2] == "rustig" and float(dan[3]) == 0.0 and float(dan[4]) == 60.0
+    TestClient(app).post(f"/api/beeld/klus/{k['id']}/klaar?dienst={GEHEIM}&bytes=10")
+    assert c.get(f"/api/sak/beeld/knipsels/{k['id']}").json()["stand"] == "klaar"
+    with pool().connection() as con:
+        n = con.execute("select count(*) as n from audit.log where actie = 'beeld.rustig_gevraagd' and details->>'opname' = %s",
+                        (oid,)).fetchone()["n"]
+    assert n == 1

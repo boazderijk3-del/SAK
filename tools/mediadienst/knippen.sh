@@ -47,7 +47,10 @@ while true; do
     uit="$werk/uit.jpg"; type=image/jpeg
     tekst="drawtext=textfile=$werk/tekst.txt:x=12:y=h-th-12:fontsize=h/28:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=8"
     [ -n "$font" ] && tekst="$tekst:fontfile=$font"
-    ffmpeg -nostdin -v error -y -ss "$begin" -i "$werk/1.stuk" -frames:v 1 -vf "$tekst" -q:v 2 "$uit" 2>/dev/null ||
+    # Net voorbij het laatste beeld van een stuk geeft -ss niets (geen fout, wel geen bestand):
+    # dan het laatste beeld van dat stuk (-sseof).
+    { ffmpeg -nostdin -v error -y -ss "$begin" -i "$werk/1.stuk" -frames:v 1 -vf "$tekst" -q:v 2 "$uit" 2>/dev/null && [ -s "$uit" ]; } ||
+      { ffmpeg -nostdin -v error -y -sseof -0.3 -i "$werk/1.stuk" -frames:v 1 -vf "$tekst" -q:v 2 "$uit" 2>/dev/null && [ -s "$uit" ]; } ||
       ffmpeg -nostdin -v error -y -ss "$begin" -i "$werk/1.stuk" -frames:v 1 -q:v 2 "$uit" ||   # zonder tekst: de tijd staat in de naam
       { mislukt "$id" "foto maken mislukt (ffmpeg)"; continue; }
   fi
