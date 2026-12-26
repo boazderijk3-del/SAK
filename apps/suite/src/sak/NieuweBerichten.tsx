@@ -3,7 +3,7 @@
 //
 // Een nieuw bericht in een gesprek (WhatsApp of de meldpagina) geeft:
 // - een geluid (twee tikjes, zelfde knop als het andere meldkamergeluid);
-// - een goud kaartje rechtsonder met wie, de tekst en "Openen", tot iemand het
+// - een goud kaartje bovenaan Binnen met wie, de tekst en "Openen", tot iemand het
 //   gesprek opent of op "Later" drukt (goud = hier moet een mens naar kijken);
 // - een teller en knipperende titel in het tabblad als de meldkamer niet in beeld is;
 // - als de centralist dat aanzet: een melding van de computer zelf, ook als de
@@ -109,24 +109,26 @@ export function useNieuweBerichten({ projecten, ververs, speel, geluidAan, open 
   return { kaartjes, later, knipper, bureaublad, wisselBureaublad, ongelezenPer, totaal: ongelezenPer(null) };
 }
 
-/** De gouden kaartjes rechtsonder. Hooguit drie, de rest als "+ n meer". */
-export function BerichtKaartjes({ kaartjes: alle, projectId, projectNaam, open, later, paneelOpen, rechts }: {
+/** De gouden kaartjes. Hooguit twee, de rest als "+ n meer".
+ *  Sinds de herindeling (25-12-2026) staan ze bovenaan Binnen, waar alles binnenkomt, en
+ *  niet meer zwevend over de melding: daar lagen ze over de tabs en de knoppen waarmee je werkt. */
+export function BerichtKaartjes({ kaartjes: alle, projectId, projectNaam, open, later, paneelOpen }: {
   kaartjes: Gesprek[]; projectId: string | null; projectNaam: (id: string) => string;
   open: (g: Gesprek) => void; later: (g: Gesprek) => void;
   /** Staat Gesprekken open, dan staan die van dit evenement daar al in goud: geen kaartje erover. */
-  paneelOpen: boolean; rechts: number;
+  paneelOpen: boolean;
 }) {
   const kaartjes = paneelOpen ? alle.filter(g => g.projectId !== projectId) : alle;
   if (!kaartjes.length) return null;
-  const toon = kaartjes.slice(0, 3);
+  const toon = kaartjes.slice(0, 2);
   return (
     <div role="region" aria-label="Nieuwe berichten" aria-live="polite"
-      style={{ position: 'fixed', right: rechts, bottom: 16, zIndex: 40, width: 340, maxWidth: 'calc(100vw - 32px)', display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
+      style={{ padding: '8px 10px', borderBottom: '1px solid #232a31', display: 'flex', flexDirection: 'column', gap: 6 }}>
       {toon.map(g => {
         const ander = g.projectId && g.projectId !== projectId;
         return (
           <div key={g.id} data-bericht-kaartje={g.id} className="sak-nieuw-kaartje"
-            style={{ pointerEvents: 'auto', background: '#14181c', border: `1px solid ${GOUD}`, borderLeft: `4px solid ${GOUD}`, boxShadow: '0 6px 24px rgba(0,0,0,.55)', padding: '10px 12px', color: '#e6e9ec' }}>
+            style={{ background: '#14181c', border: `1px solid ${GOUD}`, borderLeft: `4px solid ${GOUD}`, padding: '10px 12px', color: '#e6e9ec' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: GOUD }}>
               <Icoon n={g.kanaal === 'whatsapp' ? 'chat' : 'language'} s={15} st={{ color: g.kanaal === 'whatsapp' ? WA : GOUD }} />
               <span style={{ flex: 1 }}>{g.kanaal === 'whatsapp' ? 'Nieuw WhatsApp-bericht' : 'Nieuw bericht van de melder'}{g.ongelezen > 1 ? ` (${g.ongelezen})` : ''}</span>
@@ -135,7 +137,7 @@ export function BerichtKaartjes({ kaartjes: alle, projectId, projectNaam, open, 
             <div style={{ fontSize: 13, fontWeight: 600, marginTop: 5 }}>{kanaalNaam(g)}</div>
             {ander && <div style={{ fontSize: 12, color: GOUD, marginTop: 2 }}>Bij {projectNaam(g.projectId!)}, niet het evenement dat nu gekozen is</div>}
             <div style={{ fontSize: 13, lineHeight: 1.4, color: '#c3cad1', marginTop: 5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
-              display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{g.laatsteIn!.tekst}</div>
+              display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{g.laatsteIn!.tekst}</div>
             <div style={{ display: 'flex', gap: 6, marginTop: 9 }}>
               <button onClick={() => open(g)}
                 style={{ border: `1px solid ${GOUD}`, background: GOUD, color: '#0a0c0e', padding: '5px 12px', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>

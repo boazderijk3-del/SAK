@@ -76,8 +76,8 @@ test('portolog · regels aanvinken, er een melding van maken, en een regel bij d
   // In de meldkamer: de melding draagt de portolog, met de tijden van de uitzendingen.
   await page.locator(`[data-uitzending="${ids[2]}"] [data-bij-melding="${nummer}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/sak/meldkamer\\?project=${pid}&m=`));
-  await expect(page.getByText(/Uit de portolog: 2 uitzending\(en\)/)).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText(/Uit de portolog: 1 uitzending\(en\)/)).toBeVisible();
+  // Vanuit het log open je de melding meteen op de tab Porto: alle drie de regels staan erbij.
+  await expect(page.locator('[data-porto-regel][data-gekoppeld="true"]')).toHaveCount(3, { timeout: 10_000 });
   expect(fouten).toEqual([]);
 });
 

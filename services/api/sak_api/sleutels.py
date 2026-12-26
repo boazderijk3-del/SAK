@@ -37,16 +37,18 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import psycopg
 import pyotp
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
+from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 from .auth import _audit, _hash_token, _ip, _mislukt, _weiger, nu
-from .db import pool
+from .db import database_url, pool
 from .meldkamer import sak_gebruiker
 
 router = APIRouter()
@@ -202,11 +204,13 @@ def vergeet() -> None:
 
 def _stand() -> dict:
     with _slot:
-        t = time.monotonic()
-        if t < _cache["tot"]:
+        if time.monotonic() < _cache["tot"]:
             return _cache
         try:
-            with pool().connection() as con:
+            # NIET uit de pool: wie hier komt houdt vaak al een verbinding vast (een scherm
+            # dat gesprekken laadt). Met een volle pool wachtte dan iedereen op elkaar en
+            # stond de meldkamer stil (25-12-2026). Eén eigen verbinding, kort open.
+            with psycopg.connect(database_url(), row_factory=dict_row, connect_timeout=3) as con:
                 rijen = con.execute("select naam, nonce, versleuteld, hoofdsleutel from sak.sleutel").fetchall()
             waarden, onleesbaar = {}, set()
             for r in rijen:
@@ -220,7 +224,7 @@ def _stand() -> dict:
             # Database even weg (of de migratie draait nog): wat we hadden blijft,
             # en wat we niet hadden komt uit de omgeving. Nooit een storing hierdoor.
             pass
-        _cache["tot"] = t + VERS
+        _cache["tot"] = time.monotonic() + VERS
         return _cache
 
 

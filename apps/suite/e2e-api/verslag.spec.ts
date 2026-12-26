@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno, eigenAfzender } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, eigenAfzender, meldingTab } from './helpers';
 
 // Wensen Boaz 09-12-2026: verslag met personen en foto's direct bij een
 // uitgezette melding, "niets aan de hand, vervolg", gevonden voorwerpen op de
@@ -81,14 +81,17 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   // ---- meldkamer: verslag en herkomst
   await page.goto(`/sak/meldkamer?project=${pid}`);
   await page.getByRole('button', { name: new RegExp(`vechtpartij bar ${k}`) }).first().click();
+  await meldingTab(page, 'Verloop');
   const verslag = page.locator('[data-verslag]').first();
   await expect(verslag).toContainText('Uit elkaar gehaald');
   await expect(verslag).toContainText(`Kees ${k}`);
   await expect(verslag).toContainText('EHBO moet nog naar het oog kijken');
+  await meldingTab(page, 'Sturen');
   await page.getByRole('textbox', { name: 'Notitie' }).fill('Barman zag het begin');
   await page.getByLabel('Hoe kwam dit binnen').selectOption('Mondeling');
   await page.getByRole('button', { name: 'Toevoegen' }).click();
   await expect(page.getByText(/Barman zag het begin/).first()).toBeVisible();
+  await meldingTab(page, 'Verloop');
   await page.getByRole('button', { name: 'Herkomst van de informatie' }).click();
   const herkomst = page.getByRole('region', { name: 'Herkomst' });
   await expect(herkomst).toContainText('Meldpagina');

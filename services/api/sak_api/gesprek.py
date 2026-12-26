@@ -274,10 +274,14 @@ STATUS_MELDER = {"Nieuw": "Ontvangen", "In behandeling": "De beveiliging is erme
 @router.get("/api/publiek/gesprek")
 def melder_lezen(x_gesprek: str | None = Header(default=None)):
     with pool().connection() as con:
-        gs = _web_gesprek(con, x_gesprek)
-        return {"nummer": f"M-{gs['nummer']:04d}" if gs["nummer"] else None,
-                "status": STATUS_MELDER.get(gs["mstatus"], "Ontvangen"), "open": not _dicht(con, gs),
-                "berichten": _berichten(con, gs["id"], voor_melder=True)}
+        return _melder_ziet(con, x_gesprek)
+
+
+def _melder_ziet(con, x_gesprek) -> dict:
+    gs = _web_gesprek(con, x_gesprek)
+    return {"nummer": f"M-{gs['nummer']:04d}" if gs["nummer"] else None,
+            "status": STATUS_MELDER.get(gs["mstatus"], "Ontvangen"), "open": not _dicht(con, gs),
+            "berichten": _berichten(con, gs["id"], voor_melder=True)}
 
 
 class MelderBericht(BaseModel):
@@ -293,7 +297,7 @@ def melder_schrijven(body: MelderBericht, x_gesprek: str | None = Header(default
     with pool().connection() as con:
         gs = _web_gesprek(con, x_gesprek)
         if con.execute("select 1 from sak.gesprek_bericht where id = %s", (body.id,)).fetchone():
-            return melder_lezen(x_gesprek)       # opnieuw verstuurd: hetzelfde bericht
+            return _melder_ziet(con, x_gesprek)       # opnieuw verstuurd: hetzelfde bericht
         if _dicht(con, gs):
             raise HTTPException(409, {"fout": "Dit gesprek is gesloten. Is er iets nieuws? Doe dan een nieuwe melding."})
         if _te_vaak(str(gs["id"])):

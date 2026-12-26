@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno, eigenAfzender } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, eigenAfzender, meldingTab } from './helpers';
 
 // Wensen Boaz 09-12-2026: einde-shift knop (tijden in het beveiligersrapport,
 // niet naar de klant), melding afronden door de beveiliger met een afloop
@@ -146,7 +146,8 @@ test('melder chat via de meldpagina, meldkamer antwoordt met een vaste tekst met
   await page.goto(`/sak/meldkamer?project=${pid}&filter=alle`);
   await expect(page.locator(`[data-melding="${j.nummer}"] [data-ongelezen]`)).toBeVisible();
   await page.locator(`[data-melding="${j.nummer}"]`).click();
-  await expect(page.getByText(`Hij draagt een groene pet ${k}`)).toBeVisible();
+  await meldingTab(page, 'Gesprek');
+  await expect(page.getByRole('tabpanel').getByText(`Hij draagt een groene pet ${k}`)).toBeVisible();
   await page.getByRole('group', { name: 'Vaste teksten' }).getByRole('button', { name: 'Ben je nu veilig?' }).click();
   await expect(page.locator('[data-richting="uit"]').last()).toContainText('Ben je nu veilig?');
   await expect(page.locator(`[data-melding="${j.nummer}"] [data-ongelezen]`)).toHaveCount(0);
@@ -165,15 +166,15 @@ test('melder chat via de meldpagina, meldkamer antwoordt met een vaste tekst met
   await shot(page, 'meldkamer-gesprekken');
 
   // Boaz 10-12: de meldkamer sluit af, de melder hoort het vanzelf (geen los antwoord).
-  await page.goto(`/sak/meldkamer?project=${pid}&filter=alle&m=${mid}`);
+  await page.goto(`/sak/meldkamer?project=${pid}&filter=alle&m=${mid}&tab=gesprek`);
   // Afsluiten is sinds de werkstroom (10-12) een menu bovenaan: één klik op de afloop sluit.
   await page.getByRole('button', { name: 'Afsluiten' }).click();
   await page.getByRole('group', { name: 'Hoe liep het af' }).getByRole('button').first().click();
   await expect(chat).toContainText(`Je melding ${j.nummer} is afgehandeld`, { timeout: 15_000 });
   await expect(page.locator('[data-automatisch="afgehandeld"]')).toContainText('Automatisch', { timeout: 15_000 });
+  // Het hele verloop staat op de tab Verloop; de binnenkomst staat verder terug.
+  await meldingTab(page, 'Verloop');
   await expect(page.getByText('Automatische update aan de melder')).toBeVisible();
-  // De tijdlijn toont de laatste drie regels; de binnenkomst staat verder terug.
-  await page.getByRole('button', { name: /Hele tijdlijn/ }).click();
   await expect(page.getByText(/Melding gedaan/).first()).toBeVisible();
   await expect(page.getByText(/Publiek · via website/)).toBeVisible();
   await shot(page, 'meldkamer-automatische-update');
