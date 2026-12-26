@@ -13,6 +13,8 @@ import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type BeeldQr, type B
 import { kijk } from './whep';
 import { useSessie } from '../sessie/sessie';
 import { BeeldAi } from './BeeldAi';
+import { BoloPaneel, BoloStrook, laatstGezien } from './BeeldBolo';
+import type { Bolo } from './beeld-api';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
   <span aria-hidden="true" style={{ fontFamily: "'Material Symbols Sharp'", fontSize: s, lineHeight: 1, fontFeatureSettings: "'liga'", ...st }}>{n}</span>;
@@ -60,7 +62,10 @@ export function Beeld() {
   const uitgezet = bronnen.filter(b => !b.aan).length;
   const dienst = stand?.mediadienst;
   const kanKijken = !!stand?.aan && stand.project.actief && dienst?.stand === 'ok';
-  const bekijk = (id: string) => { setOpen(s => new Set(s).add(id)); setGroot(id); };
+  const bekijk = useCallback((id: string) => { setOpen(s => new Set(s).add(id)); setGroot(id); }, []);
+  // BOLO: de tegel van een camera waar iemand net mogelijk gezien is, staat in goud (volgen).
+  const [bolo, setBolo] = useState<Bolo[] | null>(null);
+  const gezien = useMemo(() => laatstGezien(bolo), [bolo]);
   // Alle schakelaars staan in Bediening (Boaz 25-12-2026: "door dit zo op de pagina te doen wordt alles onoverzichtelijk").
   const bediening = pid ? `/sak/bediening?project=${pid}&deel=beeld${vanMobiel ? '&van=mobiel' : ''}` : '/sak/bediening?deel=beeld';
   const naarBediening = <Link to={bediening} style={{ color: GOUD }}>Bediening</Link>;
@@ -114,6 +119,7 @@ export function Beeld() {
         </div>
       ))}
 
+      {muur && pid && <div style={{ padding: '6px 10px 0' }}><BoloStrook project={pid} muur /></div>}
       {/* Op een telefoon (mobiele meldkamer) schuiven opnames en zoeken onder het beeld. */}
       <main data-muur={muur} style={{ padding: muur ? 10 : 'clamp(8px, 2vw, 16px)', display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
         <section aria-label="Beeld" style={{ ...paneel, flex: '3 1 560px' }}>
@@ -133,13 +139,13 @@ export function Beeld() {
             : (
               <>
                 {groot && bronnen.some(b => b.id === groot) && (
-                  <Tegel b={bronnen.find(b => b.id === groot)!} groot kanKijken={kanKijken} kwijt={dienst?.stand === 'kwijt'} kijken={open.has(groot)}
+                  <Tegel b={bronnen.find(b => b.id === groot)!} groot kanKijken={kanKijken} kwijt={dienst?.stand === 'kwijt'} kijken={open.has(groot)} gezien={gezien.get(groot)?.tijd}
                     zetKijken={k => setOpen(s => { const n = new Set(s); if (k) n.add(groot); else n.delete(groot); return n; })}
                     klein={() => setGroot(null)} />
                 )}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
                   {bronnen.filter(b => b.id !== groot && b.live && b.aan).map(b => (
-                    <Tegel key={b.id} b={b} kanKijken={kanKijken} kwijt={dienst?.stand === 'kwijt'} kijken={open.has(b.id)} groter={() => setGroot(b.id)}
+                    <Tegel key={b.id} b={b} kanKijken={kanKijken} kwijt={dienst?.stand === 'kwijt'} kijken={open.has(b.id)} gezien={gezien.get(b.id)?.tijd} groter={() => setGroot(b.id)}
                       zetKijken={k => setOpen(s => { const n = new Set(s); if (k) n.add(b.id); else n.delete(b.id); return n; })} />
                   ))}
                 </div>
@@ -180,6 +186,8 @@ export function Beeld() {
         </section>
 
         {!muur && <aside style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: '1 1 320px', minWidth: 0 }}>
+          {/* BOLO bovenaan: een treffer vraagt meteen een mens. */}
+          {stand && pid && <BoloPaneel key={`bolo-${pid}`} pid={pid} bronnen={bronnen} bediening={bediening} volg={bekijk} opStand={setBolo} />}
           {stand && <OpnamesPaneel bronnen={bronnen} opslag={stand.opslag} bediening={naarBediening} />}
           {stand && pid && <BeeldAi key={`ai-${pid}`} pid={pid} bronnen={bronnen.filter(b => b.ai)} bediening={bediening} />}
         </aside>}
@@ -291,10 +299,11 @@ function CameraToevoegen({ pid, kan, stand, personeel, sluit, klaar }: {
   );
 }
 
-function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }: {
+function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein, gezien }: {
   b: Bron; groot?: boolean; kanKijken: boolean; kwijt: boolean; kijken: boolean; zetKijken: (k: boolean) => void; groter?: () => void; klein?: () => void;
+  gezien?: string;   // BOLO: hier is iemand mogelijk gezien, om deze tijd
 }) {
-  const goud = b.live && !b.gezien && b.soort !== 'vast';
+  const goud = (b.live && !b.gezien && b.soort !== 'vast') || !!gezien;
   return (
     <div data-tegel={b.naam} data-live={b.live} style={{ border: `1px solid ${goud ? GOUD : '#232a31'}`, background: '#0a0c0e', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', fontSize: 13 }}>
@@ -305,6 +314,7 @@ function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein }:
         {groter && <button aria-label={`${b.naam} groot`} onClick={groter} style={knop()}>{ms('open_in_full', 14)}</button>}
         {klein && <button aria-label={`${b.naam} klein`} onClick={klein} style={knop()}>{ms('close_fullscreen', 14)}</button>}
       </div>
+      {gezien && <div data-tegel-bolo style={{ padding: '2px 8px 6px', fontSize: 12, color: GOUD }}>{ms('person_search', 14, { verticalAlign: -2, marginRight: 4 })}BOLO: mogelijk gezien om {tijd(gezien)}</div>}
       <div style={{ aspectRatio: '16 / 9', background: '#000', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', maxHeight: groot ? '60vh' : undefined }}>
         {kwijt ? (
           // Zonder mediadienst weet SAK niet of deze bron zendt: dat zeggen, niet "geen beeld".

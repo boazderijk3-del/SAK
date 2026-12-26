@@ -119,6 +119,12 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
     if not _dienst_ok(dienst):
         raise HTTPException(401, {"fout": "Onbekende mediadienst."})
     sleutel = body.token or body.password or _uit_query(body.query, "sleutel")
+    if body.action == "read" and body.user == "sak" and (body.ip or "") in ("127.0.0.1", "::1"):
+        # De beeldserver zelf leest één live beeld voor een BOLO (bolo.sh, beeld_bolo.py): alleen vanaf
+        # de eigen machine, met de dienstsleutel. Elke BOLO staat zelf in het logboek (beeld.bolo_gestart).
+        if hmac.compare_digest(body.password, instelling()["sleutel"]):
+            return {"ok": True}
+        raise HTTPException(401, {"fout": "Nee."})
     if body.action == "api" and body.user == "sak":
         # SAK zelf vraagt elke 10 s welke paden live zijn (ronde()).
         if hmac.compare_digest(body.password, instelling()["sleutel"]):
@@ -670,6 +676,9 @@ def opruimen(verwijderaar=None) -> int:
             continue
         with pool().connection() as con:
             con.execute("update sak.beeld_zoek_beeld set stand = 'weg' where zoek_id = %s and nr = %s", (r["zoek_id"], r["nr"]))
+    from .beeld_bolo import opruimen as bolo_opruimen
+    with pool().connection() as con:
+        bolo_opruimen(con, s3, verwijderaar)
     return len(rijen) + len(knip)
 
 

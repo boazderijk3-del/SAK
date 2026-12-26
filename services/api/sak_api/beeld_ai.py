@@ -80,8 +80,10 @@ def _maak() -> tm.Taalmodel:
 
 
 def maand_kosten(con) -> float:
-    return float(con.execute("select coalesce(sum(kosten), 0) as k from sak.beeld_zoek"
-                             " where gemaakt >= date_trunc('month', now())").fetchone()["k"])
+    # Zoeken in opnames en BOLO's op live beeld (beeld_bolo.py) delen één plafond.
+    return float(con.execute("select (select coalesce(sum(kosten), 0) from sak.beeld_zoek where gemaakt >= date_trunc('month', now()))"
+                             " + (select coalesce(sum(kosten), 0) from sak.beeld_bolo where gemaakt >= date_trunc('month', now())) as k"
+                             ).fetchone()["k"])
 
 
 # ------------------------------------------------------------------ wat het model krijgt
@@ -102,6 +104,9 @@ herkenningspunten kun je zoeken; beoordeel ze op dezelfde manier.
 teken dat je niet zeker kunt lezen ("kenteken gelezen: 12-?B-3?"). "sterk" alleen als alle gezochte tekens \
 leesbaar zijn en kloppen; een deel leesbaar en niets tegenstrijdig is "mogelijk". Noem nooit kentekens die niet \
 gezocht worden.
+- Zwart-wit beeld (infrarood, 's nachts): kleuren zijn dan niet te zien. Beoordeel soort kleding, vorm, licht of \
+donker, tas, haar en postuur; laat een treffer nooit afhangen van een kleur die je niet kunt zien, en begin "waarom" \
+met "zwart-wit beeld, kleur niet te zien:". Zonder kleur is het hooguit "mogelijk".
 - Huidskleur, afkomst, geloof of gezondheid gebruik je nooit, ook niet als de omschrijving erom vraagt. Lengte in \
 centimeters schat je niet.
 - "sterk": meerdere kenmerken uit de omschrijving zijn duidelijk te zien bij dezelfde persoon. "mogelijk": een deel \

@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import klaarzetten, getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider, sleutels, whatsapp_taken, ai_beheer, ai_leren, ai_testset, ai_voorstel, roepnamen, ruimte, porto, beeld, beeld_ai, telefoon
+from . import klaarzetten, getikt, media, havens, contact, kaart, dienst, onveilig, verslag, anonimiseren, auth, klant, oefening, berichten, dashboard, gevonden, hulp, db, incidenten, opdrachtgevers, rapport, sancties, klanten, materiaal, meldkamer, opdrachten, personeelsbeheer, publiek, push, shift, telling, gesprek, whatsapp, androidapp, verdieping, standaardtaken, teamleider, sleutels, whatsapp_taken, ai_beheer, ai_leren, ai_testset, ai_voorstel, roepnamen, ruimte, porto, beeld, beeld_ai, beeld_bolo, telefoon
 
 
 @asynccontextmanager
@@ -47,6 +47,8 @@ async def levensduur(app: FastAPI):
     beeld_lus = asyncio.create_task(beeld.lus(stop))
     # Zoeken met AI in opgeslagen beeld: alleen wat de meldkamer vroeg (beeld_ai.py).
     beeld_ai_lus = asyncio.create_task(beeld_ai.lus(stop))
+    # BOLO op live beeld: alleen zolang er een loopt (beeld_bolo.py).
+    beeld_bolo_lus = asyncio.create_task(beeld_bolo.lus(stop))
     # De telefoonlijn live uitschrijven, met dezelfde herkenner (telefoon.py).
     telefoon_lus = asyncio.create_task(telefoon.lus(stop))
     yield
@@ -60,6 +62,7 @@ async def levensduur(app: FastAPI):
     await porto_lus
     await beeld_lus
     await beeld_ai_lus
+    await beeld_bolo_lus
     await telefoon_lus
     db.sluit()
 
@@ -78,6 +81,7 @@ app.include_router(roepnamen.router)
 app.include_router(porto.router)
 app.include_router(beeld.router)
 app.include_router(beeld_ai.router)
+app.include_router(beeld_bolo.router)
 app.include_router(telefoon.router)
 app.include_router(klaarzetten.router)
 app.include_router(materiaal.router)
