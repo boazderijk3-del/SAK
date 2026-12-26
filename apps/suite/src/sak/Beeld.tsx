@@ -14,6 +14,7 @@ import { kijk } from './whep';
 import { useSessie } from '../sessie/sessie';
 import { BeeldAi } from './BeeldAi';
 import { BoloPaneel, BoloStrook, laatstGezien } from './BeeldBolo';
+import { KastjeCamera } from './CameraKastje';
 import type { Bolo } from './beeld-api';
 
 const ms = (n: string, s: number, st: CSSProperties = {}) =>
@@ -30,6 +31,11 @@ const STIL_MS = 5000;   // zo lang geen nieuw beeldje: stuk
 
 const tijd = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const wie = (b: Bron) => [b.roepnaam, b.drager].filter(Boolean).join(' · ');
+/** Een vaste camera via het kastje die niet zendt door een storing: waarom, in woorden. Anders null. */
+const kastjeNaam = (n: string | null) => (/^kastje/i.test(n ?? '') ? n! : `Kastje ${n ?? ''}`);
+const kastjeStoring = (b: Bron): string | null => !b.kastje || b.live ? null
+  : !b.kastje.online ? `${kastjeNaam(b.kastje.naam)} ${b.kastje.gezien ? `stil sinds ${tijd(b.kastje.gezien).slice(0, 5)}` : 'nog nooit verbonden'}`
+  : b.kastjeStand?.stand === 'fout' ? `Kastje krijgt geen beeld: ${b.kastjeStand.fout}` : null;
 
 export function Beeld() {
   const [zoek, setZoek] = useSearchParams();
@@ -158,6 +164,8 @@ export function Beeld() {
                     <details data-zonder-beeld={stil.length} open={muur || kwijt || stil.length <= 12} style={{ fontSize: 13 }}>
                       <summary style={{ cursor: 'pointer', color: GRIJS, padding: '4px 0' }}>
                         {kwijt ? 'Overige camera\'s, stand onbekend' : 'Zonder beeld'} · {stil.length} {stil.length === 1 ? 'camera' : "camera's"}{kwijt || bronnen.some(b => b.live && b.aan) ? '' : ': nu zendt niemand'}
+                        {/* Ook dichtgeklapt: een camera die niet zendt door een storing is geen rust (regel 2). */}
+                        {!kwijt && stil.some(b => kastjeStoring(b)) && <span data-stil-storing style={{ color: ROOD }}> · {stil.filter(b => kastjeStoring(b)).length} met een storing bij het kastje</span>}
                       </summary>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '4px 12px', paddingTop: 4 }}>
                         {stil.map(b => (
@@ -170,6 +178,8 @@ export function Beeld() {
                               ? <span data-tegel-stand="stuk" style={{ color: ROOD, fontSize: 12, whiteSpace: 'nowrap' }}>Onbekend: de mediadienst antwoordt niet</span>
                               : !b.aan
                               ? <span data-tegel-stand="uit" title="Uit: deze camera is uitgezet in Bediening. Zenden en live kijken kan niet; opnames blijven te bekijken." style={{ color: GRIJS, fontSize: 12, whiteSpace: 'nowrap' }}>Uit (uitgezet in Bediening)</span>
+                              : kastjeStoring(b)
+                              ? <span data-tegel-kastje={b.kastje!.online ? 'fout' : 'stil'} title={kastjeStoring(b)!} style={{ color: ROOD, fontSize: 12, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{kastjeStoring(b)}</span>
                               : <span data-tegel-stand="geen beeld" style={{ color: GRIJS, fontSize: 12, whiteSpace: 'nowrap' }}>
                                   {b.soort === 'bodycam' ? 'de bodycam neemt nu niet op' : 'zendt nu niet'}{b.gestopt ? `, sinds ${tijd(b.gestopt).slice(0, 5)}` : ''}
                                 </span>}
@@ -242,12 +252,13 @@ function OpnameRij({ b }: { b: Bron }) {
 }
 
 // Camera toevoegen in zo min mogelijk stappen: eerst kiezen hoe, dan één formulier.
-type Manier = 'whatsapp' | 'qr' | 'link' | 'vast';
+type Manier = 'whatsapp' | 'qr' | 'link' | 'kastje' | 'vast';
 const MANIEREN: { id: Manier; icoon: string; naam: string; uitleg: string }[] = [
   { id: 'whatsapp', icoon: 'chat', naam: 'Telefoon via WhatsApp', uitleg: 'Stuur iemand een link; die filmt met één tik.' },
   { id: 'qr', icoon: 'qr_code_2', naam: 'QR-code', uitleg: 'Eén code voor meerdere mensen, zonder account.' },
   { id: 'link', icoon: 'smartphone', naam: 'Telefoon met een link', uitleg: 'Een link om te kopiëren of te delen.' },
-  { id: 'vast', icoon: 'videocam', naam: 'Vaste camera, bodycam of drone', uitleg: 'Zendgegevens voor de camera of het kastje.' },
+  { id: 'kastje', icoon: 'router', naam: 'Vaste camera via het kastje', uitleg: 'Reolink, Hikvision, Dahua: vul adres en wachtwoord in, het kastje doet de rest.' },
+  { id: 'vast', icoon: 'videocam', naam: 'Camera, bodycam of drone die zelf zendt', uitleg: 'Zendgegevens om in de camera te zetten.' },
 ];
 
 function CameraToevoegen({ pid, kan, stand, personeel, sluit, klaar }: {
@@ -290,6 +301,7 @@ function CameraToevoegen({ pid, kan, stand, personeel, sluit, klaar }: {
           </div>
         ) : manier === 'whatsapp' ? <CameraVragen pid={pid} kan={kan} klaar={klaar} los />
           : manier === 'qr' ? <CameraQrPaneel pid={pid} kan={kan} klaar={klaar} los />
+          : manier === 'kastje' ? <KastjeCamera pid={pid} klaar={klaar} sluit={sluit} />
           : nieuw ? <Zendgegevens n={nieuw} sluit={sluit} />
           : <NieuweBronForm key={manier} personeel={personeel} bezig={bezig} maak={maak} alleen={manier === 'link' ? 'telefoon' : undefined} />}
         {fout && <div role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</div>}
@@ -328,6 +340,9 @@ function Tegel({ b, groot, kanKijken, kwijt, kijken, zetKijken, groter, klein, g
         ) : !b.live ? (
           <span data-tegel-stand="geen beeld" style={{ color: GRIJS, fontSize: 13, padding: 10, textAlign: 'center' }}>
             Geen beeld: {b.soort === 'bodycam' ? 'de bodycam neemt nu niet op' : 'deze bron zendt nu niet'}{b.gestopt ? ` (gestopt om ${tijd(b.gestopt)})` : ''}.
+            {/* Via het kastje: zeg waarom, een storing mag er niet uitzien als rust (regel 2). */}
+            {b.kastje && !b.kastje.online && <span data-tegel-kastje="stil" style={{ display: 'block', color: ROOD, marginTop: 4 }}>{kastjeNaam(b.kastje.naam)} {b.kastje.gezien ? `is stil sinds ${tijd(b.kastje.gezien)}` : 'is nog nooit verbonden'}.</span>}
+            {b.kastje?.online && b.kastjeStand?.stand === 'fout' && <span data-tegel-kastje="fout" style={{ display: 'block', color: ROOD, marginTop: 4 }}>Het kastje krijgt geen beeld van de camera: {b.kastjeStand.fout}</span>}
           </span>
         ) : !kanKijken ? <span style={{ color: GRIJS, fontSize: 13 }}>Kijken kan nu niet.</span>
           : kijken ? <Speler b={b} />

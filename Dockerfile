@@ -25,6 +25,8 @@ COPY services/api/sak_api sak_api
 COPY services/api/klanten klanten
 # De testset voor de stille test van de AI (ai_proef.TESTSET); de uitslagmap niet.
 COPY services/api/ai/testset.json ai/testset.json
+# Het camerakastje haalt zijn script bij SAK op (camera_kastje.script): zo draait op locatie altijd de versie van deze SAK.
+COPY tools/camera-kastje/kastje.py kastje/kastje.py
 COPY --from=web /bron/apps/suite/dist /app/web
 COPY --from=web /bron/apps/sak-public/dist /app/publiek
 RUN useradd --system --no-create-home sak

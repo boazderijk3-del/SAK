@@ -31,6 +31,8 @@ export default defineConfig({
       BEELD_API: 'http://127.0.0.1:8015',
       BEELD_PLAYBACK: 'http://127.0.0.1:8017',
       BEELD_SLEUTEL: 'e2e-beeld-geheim',
+      // Camerakastje (kastje.spec): SRT met wachtwoord naar de MediaMTX van die test, op 18890.
+      BEELD_SRT_WACHTWOORD: 'e2e-srt-wachtwoord', BEELD_SRT_ADRES: '127.0.0.1:18890',
       // Nep-objectopslag op 8016 (beeld.spec): bewaart de opgenomen stukken in het geheugen.
       BEELD_S3_ADRES: 'http://127.0.0.1:8016', BEELD_S3_BAK: 'sak-beeld', BEELD_S3_REGIO: 'test',
       BEELD_S3_SLEUTEL: 'e2e', BEELD_S3_GEHEIM: 'e2e-geheim',

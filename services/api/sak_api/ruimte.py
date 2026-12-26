@@ -239,6 +239,11 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("POST", "/api/sak/beeld/zoeken/{zid}/stoppen"): "beeldzoek:zid",
     ("POST", "/api/sak/beeld/treffers/{tid}/oordeel"): "beeldtreffer:tid",
     ("GET", "/api/sak/beeld/treffers/{tid}/beeld"): "beeldtreffer:tid",
+    ("GET", "/api/sak/beeld/{pid}/kastjes"): "project:pid",
+    ("POST", "/api/sak/beeld/{pid}/kastjes"): "project:pid",
+    ("POST", "/api/sak/beeld/kastjes/{kid}/intrekken"): "beeldkastje:kid",
+    ("PUT", "/api/sak/beeld/bronnen/{bid}/lan"): "beeldbron:bid",
+    ("POST", "/api/sak/beeld/bronnen/{bid}/test"): "beeldbron:bid",
     ("GET", "/api/sak/beeld/{pid}/bolo"): "project:pid",
     ("POST", "/api/sak/beeld/{pid}/bolo"): "project:pid",
     ("POST", "/api/sak/beeld/bolo/{bid}/stoppen"): "beeldbolo:bid",
@@ -326,6 +331,7 @@ _ZOEK = {
                      " join ssot.project p on p.id = z.project_id join ssot.opdrachtgever o on o.id = p.opdrachtgever_id"
                      " where x.id = %s"),
     "beeldbolo": _VIA_PROJECT.format(t="sak.beeld_bolo"),
+    "beeldkastje": _VIA_PROJECT.format(t="sak.beeld_kastje"),
     "bolotreffer": ("select o.ruimte_id from sak.beeld_bolo_treffer x join sak.beeld_bolo z on z.id = x.bolo_id"
                     " join ssot.project p on p.id = z.project_id join ssot.opdrachtgever o on o.id = p.opdrachtgever_id"
                     " where x.id = %s"),

@@ -12,6 +12,9 @@ services:
       BEELD_SLEUTEL: ${BEELD_SLEUTEL}
       MTX_AUTHHTTPADDRESS: ${SAK_ADRES}/api/beeld/toegang?dienst=${BEELD_SLEUTEL}
       MTX_WEBRTCADDITIONALHOSTS: ${PUBLIEK_IP}
+      # SRT alleen met wachtwoord (AES): het camerakastje zendt zo versleuteld. Leeg = SRT onversleuteld
+      # en dan zendt het kastje niet. Hetzelfde als BEELD_SRT_WACHTWOORD op Render.
+      MTX_PATHDEFAULTS_SRTPUBLISHPASSPHRASE: ${SRT_WACHTWOORD:-}
     volumes:
       - opnames:/opnames      # wachtruimte voor stukken die nog naar de objectopslag moeten
   caddy:

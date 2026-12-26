@@ -12,7 +12,20 @@ export type Bron = {
   aan: boolean;   // uit = gepauzeerd in Bediening: zenden en live kijken weigert
   ai: boolean;    // doet mee met AI in beeld (als dat voor het evenement aan staat)
   opslag: 'ok' | 'stokt' | null;   // live en wordt bewaard, of: live maar er komt geen nieuw stuk bij       // via de QR-code: naam zelf ingevuld, niet gecontroleerd     // cameralink via WhatsApp: tot wanneer, naar welk nummer (laatste 4)
+  // Vaste camera via het camerakastje (camera_kastje.py). Het wachtwoord komt nooit terug, alleen óf het er is.
+  kastje: { id: string; naam: string | null; gezien: string | null; online: boolean } | null;
+  lan?: { merk: Merk; adres: string; poort: number; pad: string; gebruiker: string | null; wachtwoord: boolean };
+  kastjeStand?: { stand: 'zendt' | 'fout' | 'wacht' | 'uit'; fout: string } | null;
+  kastjeStandOp?: string | null;
+  test?: { gevraagd: string | null; op: string | null;
+    uitslag: { ok: boolean; fout: string; codec: string; breed: number | null; hoog: number | null; geluid: string; let_op?: string } | null };
 };
+export type Merk = 'reolink' | 'hikvision' | 'dahua' | 'anders';
+export type MerkInfo = { naam: string; poort: number; paden: { pad: string; naam: string }[]; stappen: string[] };
+export type Kastje = { id: string; naam: string; actief: boolean; versie: string; gezien: string | null; online: boolean; cameras: number };
+export type Kastjes = { kastjes: Kastje[]; merken: Record<Merk, MerkInfo>; klaar: { srt: boolean; hoofdsleutel: boolean; mediadienst: boolean } };
+export type NieuwKastje = { id: string; naam: string; sleutel: string; sak: string; ophalen: string; starten: string };
+export type Lan = { kastjeId: string; merk: Merk; adres: string; poort: number; pad: string; gebruiker: string; wachtwoord?: string };
 export type Mediadienst =
   | { stand: 'niet ingesteld'; uitleg: string }
   | { stand: 'kwijt'; adres: string; sinds: string | null; uitleg: string }
@@ -34,6 +47,7 @@ export type Opname = {
 export type NieuweBron = {
   id: string; naam: string; soort: Soort; pad: string; sleutel: string;
   zenden: { whip?: string; rtsp?: string; srt?: string; rtmp?: string };
+  kastje?: boolean;
 };
 
 async function vraag<T>(pad: string, init?: RequestInit): Promise<T> {
@@ -86,13 +100,18 @@ export const SOORTICOON: Record<Soort, string> = { vast: 'videocam', bodycam: 'v
 export const beeld = {
   overzicht: (pid: string) => vraag<Beeld>(`/api/sak/beeld/${pid}`),
   aan: (pid: string, aan: boolean) => vraag<Beeld>(`/api/sak/beeld/${pid}/aan`, { method: 'PUT', body: JSON.stringify({ aan }) }),
-  nieuw: (pid: string, b: { naam: string; soort: Soort; positie: string; dragerId: string | null; geluid: boolean }) =>
+  nieuw: (pid: string, b: { naam: string; soort: Soort; positie: string; dragerId: string | null; geluid: boolean; lan?: Lan }) =>
     vraag<NieuweBron>(`/api/sak/beeld/${pid}/bronnen`, { method: 'POST', body: JSON.stringify(b) }),
   wijzig: (bid: string, b: { naam: string; positie: string; dragerId: string | null; geluid: boolean }) =>
     vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}`, { method: 'PUT', body: JSON.stringify(b) }),
   // Bediening: één of meer camera's tegelijk (elke camera een eigen regel in het logboek).
   zet: (pid: string, ids: string[], x: { aan?: boolean; geluid?: boolean; ai?: boolean }) =>
     vraag<Beeld>(`/api/sak/beeld/${pid}/bronnen`, { method: 'PUT', body: JSON.stringify({ ids, ...x }) }),
+  kastjes: (pid: string) => vraag<Kastjes>(`/api/sak/beeld/${pid}/kastjes`),
+  nieuwKastje: (pid: string, naam: string) => vraag<NieuwKastje>(`/api/sak/beeld/${pid}/kastjes`, { method: 'POST', body: JSON.stringify({ naam }) }),
+  kastjeIntrekken: (kid: string) => vraag<Kastjes>(`/api/sak/beeld/kastjes/${kid}/intrekken`, { method: 'POST' }),
+  zetLan: (bid: string, lan: Lan) => vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}/lan`, { method: 'PUT', body: JSON.stringify(lan) }),
+  testVerbinding: (bid: string) => vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}/test`, { method: 'POST' }),
   intrekken: (bid: string) => vraag<Beeld>(`/api/sak/beeld/bronnen/${bid}/intrekken`, { method: 'POST' }),
   opnames: (bid: string) => vraag<{ opnames: Opname[]; opslag: boolean }>(`/api/sak/beeld/bronnen/${bid}/opnames`),
   bewaren: (oid: string, meldingId: string | null = null) =>

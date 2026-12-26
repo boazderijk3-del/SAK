@@ -12,6 +12,7 @@ import { beeld, SOORTICOON, SOORTNAAM, type Beeld as Stand, type Bron } from './
 import { OpslagPaneel } from './Beeld';
 import { AiSchakelaar } from './BeeldAi';
 import { KOP } from './stijl';
+import { KastjesBediening } from './CameraKastje';
 import { useSessie } from '../sessie/sessie';
 
 const GOUD = '#f2b33d', ROOD = '#ff5f57', GROEN = '#4fd18b', GRIJS = '#8a949e';
@@ -105,6 +106,10 @@ export function BeeldBediening({ project: pid }: { project: string }) {
 
       <Cameras bronnen={bronnen} beheerder={beheerder} bezig={bezig} personeel={personeel} pid={pid}
         zet={zet} doe={doe} />
+
+      <section aria-label="Camerakastjes" style={paneel}>
+        <KastjesBediening pid={pid} bronnen={bronnen} />
+      </section>
     </div>
   );
 }

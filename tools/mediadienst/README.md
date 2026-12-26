@@ -134,12 +134,15 @@ Een bron toevoegen geeft één keer een sleutel en de adressen:
 | RTSP (`rtsp://sak:<sleutel>@…:8554/<pad>`) | vaste camera, kastje op het eigen netwerk | **nee** |
 | SRT / RTMP | bodycams en encoders die dat kunnen | **nee** in fase 1 |
 
-RTSP, SRT en RTMP zijn in fase 1 onversleuteld: niet open over 4G of internet gebruiken. Voor vaste camera's
-komt een kastje op locatie (zoals `tools/porto-kastje`) dat de camera's op het lokale netwerk ophaalt en via
-WHIP doorstuurt. Welke bodycam welk protocol kan, hangt af van het merk: zie de vragen aan de leverancier in
-het voorstel.
+RTSP en RTMP zijn onversleuteld: niet open over 4G of internet gebruiken. SRT is versleuteld zodra
+`SRT_WACHTWOORD` in `.env` staat (en hetzelfde als `BEELD_SRT_WACHTWOORD` op Render); het SRT-adres dat SAK
+geeft draagt dan het wachtwoord. Welke bodycam welk protocol kan, hangt af van het merk.
+
+Vaste camera's die niet zelf zenden (Reolink, Hikvision, Dahua): het **camerakastje** op locatie
+(`tools/camera-kastje`) leest ze op het netwerk ter plekke en zendt over SRT met wachtwoord. In SAK:
+Beeld > Camera toevoegen > Vaste camera via het kastje.
 
 ## Wat bewust niet in fase 1 zit
 
 - Een stuk aan een bepaalde melding koppelen vanuit het scherm (de API kan het al: `meldingId` bij "Langer bewaren").
-- Een adapter per bodycammerk en het camerakastje: wachten op merk en type.
+- Een adapter per bodycammerk: wachten op merk en type.

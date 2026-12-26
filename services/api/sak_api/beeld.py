@@ -81,6 +81,13 @@ def instelling() -> dict | None:
     return {"adres": adres, "api": api, "sleutel": sleutel, "terug": terug}
 
 
+def srt_wachtwoord() -> str:
+    """SRT versleutelt met een wachtwoord (AES); hetzelfde staat op de mediadienst (MTX_PATHDEFAULTS_SRTPUBLISHPASSPHRASE).
+    Leeg: SRT is onversleuteld en het camerakastje zendt niet (beeld nooit onversleuteld over internet)."""
+    w = os.environ.get("BEELD_SRT_WACHTWOORD", "").strip()
+    return w if 10 <= len(w) <= 79 else ""
+
+
 def _dienst_ok(geheim: str | None) -> bool:
     c = instelling()
     return bool(c and geheim and hmac.compare_digest(geheim, c["sleutel"]))
@@ -132,6 +139,12 @@ def toegang(body: Toegang, request: Request, dienst: str | None = None):
         raise HTTPException(401, {"fout": "Nee."})
     # playback: terugspoelen in wat er de laatste tijd op de schijf van de beeldserver staat; zelfde
     # kijksleutel als live kijken, en ook elke keer in het logboek (beeld.verbonden, protocol playback).
+    if body.action == "publish" and body.user == "kastje":
+        # Het camerakastje zendt de camera's die bij hem horen (camera_kastje.py), met zijn eigen sleutel.
+        from .camera_kastje import mag_zenden
+        if mag_zenden(body.path, body.password or ""):
+            return {"ok": True}
+        raise HTTPException(401, {"fout": "Nee."})
     if body.action not in ("publish", "read", "playback") or not sleutel or not body.path:
         raise HTTPException(401, {"fout": "Nee."})
     with pool().connection() as con:
@@ -237,7 +250,8 @@ def ronde(vrager=None, schopper=None) -> dict:
         for pad in nu_live - live:
             _zet_live(con, pad, False)
         weg = {r["pad"] for r in con.execute(
-            "select pad from sak.beeld_bron where pad = any(%s) and (not actief or gepauzeerd or geldig_tot <= now())",
+            "select b.pad from sak.beeld_bron b left join sak.beeld_kastje k on k.id = b.kastje_id"
+            " where b.pad = any(%s) and (not b.actief or b.gepauzeerd or b.geldig_tot <= now() or k.actief is false)",
             (list(live),)).fetchall()}
     for pad in sorted(weg):
         try:
@@ -299,7 +313,23 @@ def _bron(r: dict) -> dict:
             "uitgenodigd": ("…" + r["uitgenodigd"][-4:]) if r.get("uitgenodigd") else None,
             # Via de QR-code: de naam vulde die persoon zelf in, niemand heeft hem gecontroleerd.
             "viaQr": str(r["qr_id"]) if r.get("qr_id") else None,
-            "opslag": _opslag_stand(r)}
+            "opslag": _opslag_stand(r), **_kastje_velden(r)}
+
+
+def _kastje_velden(r: dict) -> dict:
+    """Vaste camera via het camerakastje (camera_kastje.py): waar het kastje de camera leest, wat het
+    laatst meldde en de uitslag van "Test verbinding". Het wachtwoord nooit, alleen of het er is."""
+    if not r.get("kastje_id"):
+        return {"kastje": None}
+    from .camera_kastje import ONLINE
+    nu = datetime.now(timezone.utc)
+    t = lambda x: x.isoformat() if x else None     # noqa: E731
+    return {"kastje": {"id": str(r["kastje_id"]), "naam": r.get("kastje_naam"), "gezien": t(r.get("kastje_gezien")),
+                       "online": bool(r.get("kastje_gezien") and nu - r["kastje_gezien"] < ONLINE)},
+            "lan": {"merk": r["lan_merk"], "adres": r["lan_adres"], "poort": r["lan_poort"], "pad": r["lan_pad"],
+                    "gebruiker": r["lan_gebruiker"], "wachtwoord": r["lan_geheim"] is not None},
+            "kastjeStand": r["kastje_stand"], "kastjeStandOp": t(r["kastje_stand_op"]),
+            "test": {"gevraagd": t(r["test_gevraagd"]), "uitslag": r["test_uitslag"], "op": t(r["test_op"])}}
 
 
 def _opslag_stand(r: dict) -> str | None:
@@ -314,13 +344,14 @@ def _opslag_stand(r: dict) -> str | None:
     return "ok" if laatste and nu - laatste < STOKT else "stokt"
 
 
-_BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker,"
+_BRONNEN = ("select b.*, g.naam as drager, pe.roepnaam, k.naam as kijker, kj.naam as kastje_naam, kj.laatst_gezien as kastje_gezien,"
             " (select max(o.gemaakt) from sak.beeld_opname o where o.bron_id = b.id and o.stand = 'klaar') as laatste_stuk,"
             " coalesce(bp.opslaan, true) and coalesce(bp.aan, false) as opslaan_aan from sak.beeld_bron b"
             " left join sak.beeld_project bp on bp.project_id = b.project_id"
             " left join auth.gebruiker g on g.id = b.drager_id"
             " left join sak.personeel pe on pe.gebruiker_id = b.drager_id and pe.project_id = b.project_id"
-            " left join auth.gebruiker k on k.id = b.gezien_door")
+            " left join auth.gebruiker k on k.id = b.gezien_door"
+            " left join sak.beeld_kastje kj on kj.id = b.kastje_id")
 
 
 @router.get("/api/sak/beeld/{pid}")
@@ -361,6 +392,7 @@ class NieuweBron(BaseModel):
     positie: str = Field(default="", max_length=80)
     dragerId: uuid.UUID | None = None
     geluid: bool | None = None      # leeg: telefoon ja (wie zendt kiest zelf de microfoon), de rest nee
+    lan: dict | None = None         # vaste camera via het camerakastje: camera_kastje.Lan
 
 
 def _zenden(pad: str, sleutel: str) -> dict:
@@ -373,7 +405,7 @@ def _zenden(pad: str, sleutel: str) -> dict:
     # een eigen netwerk of via een VPN, niet open over 4G (README van tools/mediadienst).
     return {"whip": f"{c['adres']}/{pad}/whip",
             "rtsp": f"rtsp://sak:{sleutel}@{host}:8554/{pad}",
-            "srt": f"srt://{host}:8890?streamid=publish:{pad}:sak:{sleutel}",
+            "srt": f"srt://{host}:8890?streamid=publish:{pad}:sak:{sleutel}" + (f"&passphrase={srt}&pbkeylen=16" if (srt := srt_wachtwoord()) else ""),
             "rtmp": f"rtmp://{host}:1935/{pad}?user=sak&pass={sleutel}"}
 
 
@@ -401,7 +433,18 @@ def nieuwe_bron(pid: uuid.UUID, body: NieuweBron, request: Request, g: dict = De
                      g["id"], geluid))
         _audit(con, g["id"], "beeld.bron", _ip(request), project=str(pid), bron=str(bid), naam=naam, soort=body.soort,
                geluid=geluid)
-    return {"id": str(bid), "naam": naam, "soort": body.soort, "pad": pad, "sleutel": sleutel, "zenden": _zenden(pad, sleutel)}
+        if body.lan is not None:
+            # In dezelfde transactie: een fout in het adres of het kastje laat geen halve camera achter.
+            from .camera_kastje import Lan, zet_lan
+            if body.soort != "vast":
+                raise HTTPException(422, {"fout": "Alleen een vaste camera gaat via het kastje."})
+            try:
+                lan = Lan(**body.lan)
+            except ValueError as e:
+                raise HTTPException(422, {"fout": "Het adres van de camera klopt niet: " + str(e).splitlines()[0]})
+            zet_lan(con, {"id": bid, "project_id": pid}, lan, g, _ip(request))
+    return {"id": str(bid), "naam": naam, "soort": body.soort, "pad": pad, "sleutel": sleutel, "zenden": _zenden(pad, sleutel),
+            "kastje": body.lan is not None}
 
 
 class Wijzig(BaseModel):

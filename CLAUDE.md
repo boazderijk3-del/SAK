@@ -115,6 +115,8 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | weer: een kolom die voortaan altijd open staat, maakte een oude zoekopdracht dubbelzinnig | `getByRole('button', { name: 'Toevoegen' })` bij de notitie vond ook "Foto of filmpje toevoegen" in de kolom Communicatie (shift-gesprek, verslag). Volledige run. Nu `exact: true` |
 | ik nam aan dat een treffer zonder oordeel goud bleef, ook als de BOLO gestopt was | de strook in de meldkamer toonde treffers van gestopte BOLO's uit een eerdere test; Binnen werd hoger en `meldkamer-indeling.spec` (kop) mat te veel. Gevangen door die test, alleen ná `bolo.spec`. Nu toont de strook alleen lopende BOLO's; afgelopen staan op Beeld |
 | ik startte ffmpeg in de e2e vóór MediaMTX luisterde | een ffmpeg die geen verbinding krijgt, stopt meteen en probeert het niet opnieuw: de camera's kwamen nooit live. Gevangen door `bolo.spec` zelf. Nu wacht de test tot de mediadienst antwoordt |
+| ik vulde de poort van het merk in bij elke nieuwe lijst kastjes | Camera toevoegen via het kastje: een effect op `[merk, info]` zette poort en pad van het merk; een nieuw kastje maken laadt de lijst opnieuw, dus de ingetypte poort 28554 werd stil weer 554 en het kastje kreeg "Connection refused". Gevangen door `kastje.spec`. Nu zet alleen het kiezen van een ander merk de poort |
+| ik liet het kastje bij elke nieuwe poging "verbinden" melden | een camera met een fout wachtwoord stond bij elke herstart 4 s op "wacht" in plaats van rood: de storing knipperde weg (regel 2). Gevangen door `kastje.spec` (tweede run). Nu blijft de laatste fout staan tot de camera echt zendt |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -168,6 +170,7 @@ apps/website           publieke website (missie, meldkaart, contact), zie docs/w
 apps/suite/src/sak/Meldkamer.tsx  werkplek: Binnen | melding met tabs | Communicatie; menu in MeldkamerMenu, dienst in DienstKop, vaste schermen in Schermen, noodbalk (ook op de andere schermen) in Noodbalk
 apps/suite/src/sak/Bediening.tsx  per evenement aan/uit (beeld, portolog, AI, meldingen); de werkpagina's zijn om te werken, sleutels blijven op Systeem
 tools/porto-kastje     het kastje dat portoverkeer naar SAK stuurt (alleen standaard-Python), zie de README
+tools/camera-kastje    leest vaste camera's (Reolink e.d.) op locatie en zendt ze versleuteld (SRT) naar de mediadienst; instellingen en wachtwoord in SAK (camera_kastje.py)
 tools/mediadienst      MediaMTX + Caddy voor camerabeeld en bodycams, op een eigen server; het beeld gaat nooit via SAK (beeld.py), zie de README
 apps/suite/src/handboek  handboek (markdown) + rondleiding op de telefoon; verandert een scherm, werk dan de tekst bij
 ```
