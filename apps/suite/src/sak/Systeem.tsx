@@ -508,7 +508,7 @@ export function AiVoorstellenAan({ project, opGewijzigd }: { project: Project; o
         <b>AI-voorstellen in de meldkamer</b>
       </label>
       <span style={klein}>
-        Aan: bij elk WhatsApp-gesprek dat nog niet is ingedeeld staat in Gesprekken een goud voorstel (soort, plek, prioriteit, en een vervolgvraag). De centralist neemt het over of niet; de AI maakt niets aan en stuurt niets.
+        Aan: bij elk WhatsApp-gesprek dat nog niet is ingedeeld staat onder Melders in de meldkamer een goud voorstel (soort, plek, prioriteit, en een vervolgvraag). De centralist neemt het over of niet; de AI maakt niets aan en stuurt niets.
         {' '}Deze maand ${v.maandKosten.toFixed(2)} van de ${v.maandLimiet.toFixed(0)} limiet (alle evenementen). Bij dit evenement {v.klaar} voorstellen, {v.gebruikt} gebruikt, waarvan {v.zonderWijziging} zonder wijziging.
       </span>
       {fout && <span role="alert" style={{ fontSize: 13, color: ROOD }}>{fout}</span>}

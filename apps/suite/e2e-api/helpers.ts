@@ -71,3 +71,17 @@ export async function meldingTab(page: Page, naam: 'Sturen' | 'Gesprek' | 'Beeld
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
+
+/** Het menu in de kop van de meldkamer (stap 3 herindeling, 26-12-2026): eerst de groep open. */
+export async function mkMenu(page: Page, groep: 'Live' | 'Afhandelen' | 'Dienst' | 'Instellen') {
+  const knop = page.locator(`[data-menu="${groep}"]`);
+  if (await knop.getAttribute('aria-expanded') !== 'true') await knop.click();
+  return page.getByRole('navigation', { name: 'Meldkamer', exact: true }).getByRole('region', { name: groep });
+}
+
+/** De vaste kolom Communicatie: Team (berichten) of Melders (gesprekken). */
+export async function communicatie(page: Page, naam: 'Team' | 'Melders') {
+  const tab = page.getByRole('tablist', { name: 'Communicatie' }).getByRole('tab', { name: new RegExp(`^${naam}`) });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}

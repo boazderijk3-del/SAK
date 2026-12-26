@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { inloggen, maakAccount, python } from './helpers';
+import { inloggen, maakAccount, python, mkMenu } from './helpers';
 
 // Bediening en portolog (Boaz 25-12-2026): "we moeten 1 gestroomlijnd proces hebben
 // met een logische lay out en makkelijke stappen". Schakelaars per evenement op
@@ -91,12 +91,13 @@ test('bediening · per onderdeel, terug naar waar je was, AI alleen door de behe
   await expect(page).toHaveURL(new RegExp(`/sak/meldkamer\\?project=${pid}`));
   // Eerst de meldkamer laten laden: die zet zelf nog iets in de adresbalk.
   await expect(page.getByText('Geen meldingen in deze lijst')).toBeVisible();
-  await expect(page.locator('[data-link-bediening]')).toHaveAttribute('href', `/sak/bediening?project=${pid}&van=meldkamer`);
   // De eerste klik op de pagina zet het geluid aan; daarbij mag niets verspringen, anders mist hij zijn doel.
   // De geluidsknop is even breed als zijn langste tekst, zodat er bij het wisselen niets verspringt.
   const knop = page.getByRole('button', { name: 'Geluid uitzetten' });
   await expect(knop).toContainText('Klik voor geluid');
   expect(await knop.evaluate((b: HTMLElement) => b.scrollWidth <= b.clientWidth)).toBe(true);
+  await mkMenu(page, 'Instellen');
+  await expect(page.locator('[data-link-bediening]')).toHaveAttribute('href', `/sak/bediening?project=${pid}&van=meldkamer`);
   await page.locator('[data-link-bediening]').click();
   await expect(page).toHaveURL(new RegExp(`/sak/bediening\\?project=${pid}&van=meldkamer`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Beeld · Bedieningfeest/);

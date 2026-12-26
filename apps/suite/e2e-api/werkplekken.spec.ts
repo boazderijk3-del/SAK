@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, eigenAfzender, sineRegno } from './helpers';
+import { inloggen, maakAccount, python, eigenAfzender, sineRegno, communicatie } from './helpers';
 
 // Werkplekken naast beveiliging (Boaz, 13-12-2026): schoonmaak krijgt taken en
 // berichten, voegt gevonden voorwerpen toe, maar ziet geen deurlijst en niet
@@ -84,7 +84,7 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   await dialoog.getByRole('button', { name: 'Ontvangen, ik ga' }).click();
 
   // Bericht aan alle schoonmaak: Kim krijgt het, Jan en Piet niet.
-  await page.getByRole('button', { name: 'Berichten' }).click();
+  await communicatie(page, 'Team');
   const paneel = page.getByRole('region', { name: 'Berichten', exact: true });
   await paneel.getByLabel('Aan').selectOption({ label: 'Schoonmaak · 1' });
   await paneel.getByLabel('Bericht', { exact: true }).fill(`Toiletten boven extra rondje ${kenmerk}`);

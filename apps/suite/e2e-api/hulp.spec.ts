@@ -1,6 +1,6 @@
 import { test, expect, type Browser } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python } from './helpers';
+import { inloggen, maakAccount, python, communicatie } from './helpers';
 
 // Hulpknoppen en berichten (Boaz, 08-12-2026): rood komt als noodbalk bij de
 // meldkamer, sanitair krijgt akkoord, en berichten gaan heen en terug.
@@ -82,7 +82,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Hoof
   await expect(eten).toHaveCount(0);
 
   // ---- berichten
-  await page.getByRole('button', { name: 'Berichten' }).click();
+  await communicatie(page, 'Team');
   const paneel = page.getByRole('region', { name: 'Berichten', exact: true });
   await paneel.getByRole('button', { name: 'P1' }).click();
   await paneel.getByLabel('Bericht', { exact: true }).fill(`Alle eenheden naar de foyer ${k}`);

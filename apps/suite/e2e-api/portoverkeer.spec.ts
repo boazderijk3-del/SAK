@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno, totp } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, totp, mkMenu } from './helpers';
 
 // Portoverkeer (Boaz, 18-12-2026): een kastje stuurt een uitzending, SAK schrijft
 // hem uit met de herkenner van de Systeempagina, de meldkamer ziet hem live in
@@ -64,6 +64,7 @@ test('portoverkeer · herkenner kiezen, kastje aansluiten, live uitgeschreven, a
   // 2. Portoverkeer via de meldkamer; opnemen aan en een kastje.
   const sr = await sineRegno(page);
   await page.goto(`/sak/meldkamer?project=${sr}`);
+  await mkMenu(page, 'Live');
   await page.locator('[data-link-porto]').click();
   await expect(page).toHaveURL(new RegExp(`/sak/portoverkeer\\?project=${sr}`));
   await expect(page.getByText('Uitgeschreven door eigen/whisper-1')).toBeVisible();

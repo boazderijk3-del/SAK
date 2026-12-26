@@ -18,7 +18,8 @@ export type Ontvanger = { aan: 'iedereen' | 'groep' | 'persoon' | 'samen' | 'wer
 export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bezig, stuur, sluit, samenvoegen, splitsen }: {
   berichten: Bericht[] | null; personeel: Personeelslid[]; samen: Samenvoeging[]; fout: string | null; gezien: string; bezig: boolean;
   stuur: (o: Ontvanger, tekst: string, prio: Prio | null, antwoordOp?: string | null, media?: string[]) => Promise<boolean>;
-  sluit: () => void;
+  /** Zonder `sluit` geen eigen kop: dan staat het in de kolom Communicatie, onder de tab Team. */
+  sluit?: () => void;
   samenvoegen: (groepen: string[], naam: string) => Promise<boolean>;
   splitsen: (id: string) => Promise<boolean>;
 }) {
@@ -50,10 +51,10 @@ export function BerichtenPaneel({ berichten, personeel, samen, fout, gezien, bez
 
   return (
     <section aria-label="Berichten" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, background: '#0d1013', borderLeft: '1px solid #232a31' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
+      {sluit && <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
         <span style={{ font: "700 15px Barlow, sans-serif", flex: 1 }}>Berichten</span>
         <button onClick={sluit} title="Berichten sluiten" style={{ border: 0, background: 'transparent', color: '#8a949e', cursor: 'pointer', padding: 2 }}>{ms('close', 18)}</button>
-      </div>
+      </div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
         <div style={{ display: 'flex', gap: 6 }}>
           <select aria-label="Aan" value={aan} onChange={e => setAan(e.target.value)}

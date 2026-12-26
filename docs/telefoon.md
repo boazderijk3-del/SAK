@@ -21,7 +21,7 @@ nummer nu niet bemand is (met 112), en bewaart SAK niets.
    meldkamer) en laat ze uitschrijven door **dezelfde spraakherkenner als het
    portoverkeer** (Systeem → Spraakherkenning). Een paar seconden na elke zin staat
    de tekst in de meldkamer.
-5. In de meldkamer onder **Gesprekken** staat elke beller als gesprek (kanaal
+5. In de meldkamer onder **Melders** staat elke beller als gesprek (kanaal
    telefoon), net als WhatsApp: wie opnam, hoe lang, gemist of voicemail, en de
    uitgeschreven zinnen in goud (een machine schreef ze; controleer ze) met een
    afspeelknop. De centralist deelt het in als melding (bron en kanaal
@@ -79,7 +79,7 @@ doorschakelen als een gewoon gesprek (€0,0238/min naar een vast nummer).
 4. Beheer → Koppelingen → **Telefoonlijn**: nummer, evenement, de nummers waar hij
    naar doorschakelt (met een naam, zodat de meldkamer ziet wie opnam), belduur,
    voicemail, eventueel een eigen begroeting. Vink **Aan** aan en sla op.
-5. Bel zelf. In de meldkamer staat het gesprek meteen onder Gesprekken.
+5. Bel zelf. In de meldkamer staat het gesprek meteen onder Melders.
 
 Twilio → Voice → **Geo permissions**: Nederland (vast en mobiel) moet aan staan,
 anders kan Twilio niet doorschakelen naar een 06.

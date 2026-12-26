@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createHmac, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { inloggen, maakAccount, python, sineRegno, totp } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, totp, communicatie } from './helpers';
 
 // Telefoonlijn (Boaz, 13-12 en 24-12-2026): iemand belt, Twilio vraagt SAK wat er
 // moet gebeuren, het geluid komt live binnen en wordt uitgeschreven. Twilio en de
@@ -114,7 +114,7 @@ test('telefoon · lijn instellen, iemand belt, live uitgeschreven in Gesprekken,
   // De meldkamer ziet het meteen.
   const mk = page;
   await mk.goto(`/sak/meldkamer?project=${sr}`);
-  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(mk, 'Melders');
   const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
   const rij = paneel.locator('[data-gesprek-rij]').filter({ hasText: '…' + beller.slice(-4) });
   await expect(rij).toContainText('Telefoon · beller …' + beller.slice(-4));

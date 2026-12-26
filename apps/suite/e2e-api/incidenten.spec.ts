@@ -140,7 +140,6 @@ with pool().connection() as c:
   await expect(draad).toContainText('1 reactie');
   await shot(tel, 'mobiel-draad');
 
-  await page.evaluate(() => localStorage.setItem('sak-berichten-open', '1'));
   await page.goto(`/sak/meldkamer?project=${pid}`);
   const mk = page.locator(`[data-draad="${kopId}"]`);
   await expect(mk).toContainText('Ja, dat is hem');

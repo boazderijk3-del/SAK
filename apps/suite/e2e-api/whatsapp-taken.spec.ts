@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createHmac, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { inloggen, maakAccount, python, sineRegno } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, communicatie } from './helpers';
 
 // WhatsApp vanuit de meldkamer (Boaz, 14-12-2026): gesprek starten, taken aan
 // een groep met afvinkknoppen, contacten met toestemming, sjablonen bij Meta.
@@ -106,7 +106,7 @@ with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgeme
   const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
   bewaak(mk);
   await inloggen(mk, c, `/sak/meldkamer?project=${pid}`);
-  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(mk, 'Melders');
   const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
   await paneel.getByRole('tab', { name: 'Contacten' }).click();
   const piet = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
@@ -242,7 +242,7 @@ with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgeme
     const r = await mk.request.post('/api/sak/whatsapp/contacten', { data: { id: randomUUID(), project: pid, naam, telefoon: '+' + nr, groep, toestemming: true } });
     expect(r.ok()).toBeTruthy();
   }
-  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(mk, 'Melders');
   const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
   await paneel.getByRole('tab', { name: 'Info' }).click();
   await paneel.getByLabel('Informatie', { exact: true }).fill('De nooduitgang bij hal 2 is dicht. Stuur mensen via de hoofdingang.');
@@ -284,7 +284,7 @@ with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgeme
   const agent = '316' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
   expect((await mk.request.post('/api/sak/whatsapp/contacten', { data: { id: randomUUID(), project: pid, naam: 'Wijkagent Willem', telefoon: '+' + agent, groep: 'extern', toestemming: true } })).ok()).toBeTruthy();
 
-  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(mk, 'Melders');
   const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
   await paneel.getByRole('tab', { name: 'Taken' }).click();
   await paneel.getByRole('button', { name: 'Taak via WhatsApp' }).click();
@@ -341,7 +341,7 @@ test('whatsapp · gesprek blijft na sluiten, gaat weer open, bewaren, en staat i
   const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
   bewaak(mk);
   await inloggen(mk, c, `/sak/meldkamer?project=${pid}`);
-  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(mk, 'Melders');
   const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
   const rij = paneel.locator('[data-gesprek-rij]').filter({ hasText: '…' + nr.slice(-4) });
   await rij.getByRole('button', { name: /Lotte/ }).click();
@@ -354,8 +354,8 @@ test('whatsapp · gesprek blijft na sluiten, gaat weer open, bewaren, en staat i
   await shot(mk, 'meldkamer-gesprek-gesloten-bewaard');
 
   // Dicht en uit de open lijst, maar niet weg: onder "Gesloten".
-  await paneel.getByRole('button', { name: 'Sluit gesprekken' }).click();
-  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(mk, 'Team');
+  await communicatie(mk, 'Melders');
   await expect(rij).toHaveCount(0);
   await paneel.getByRole('button', { name: /^Gesloten \(/ }).click();
   await expect(rij).toHaveAttribute('data-gesloten', '');
@@ -415,7 +415,6 @@ test('whatsapp · een nieuw bericht valt op: geluid, kaartje, titel, pop-up, en 
   await inloggen(mk, c, '/sak/meldkamer?project=all');
   await mk.locator('header').click({ position: { x: 600, y: 20 } });
   await expect(mk.getByRole('button', { name: 'Geluid uitzetten' })).toContainText('Geluid aan');
-  await expect(mk.getByRole('button', { name: /Pop-up aan/ })).toBeVisible();
   await mk.waitForTimeout(600);
 
   await webhook(page, bericht(`Er ligt iemand op de grond bij de garderobe ${k}`));
@@ -503,7 +502,7 @@ with pool().connection() as c: c.execute("update sak.whatsapp_contact set afgeme
   const mk = await page.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
   bewaak(mk);
   await inloggen(mk, c, `/sak/meldkamer?project=${pid}`);
-  await mk.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(mk, 'Melders');
   const paneel = mk.getByRole('complementary', { name: 'Gesprekken' });
   await paneel.getByRole('tab', { name: 'Contacten' }).click();
   const contact = paneel.getByRole('listitem').filter({ hasText: '…' + fatima.slice(-4) });   // op nummer: eerdere tests lieten ook een Fatima achter
