@@ -879,7 +879,7 @@ function CameraVragen({ pid, kan, klaar, los }: { pid: string; kan: boolean; kla
       const x = await beeld.uitnodigen(pid, { id: id.current, minuten, geluid,
         ...(wie === 'nummer' ? { telefoon: tel, naam } : { contact: wie }) });
       id.current = crypto.randomUUID();
-      setUit({ ok: true, tekst: `Cameralink gestuurd naar ${x.bron.naam.replace(/^Telefoon /, '')}. Hij werkt tot ${x.bron.geldigTot ? tijd(x.bron.geldigTot) : '…'}; de tegel verschijnt zodra die persoon start. Of WhatsApp hem afleverde, zie je in Gesprekken.` });
+      setUit({ ok: true, tekst: `Cameralink gestuurd naar ${x.bron.naam.replace(/^Telefoon /, '')}. Hij werkt tot ${x.bron.geldigTot ? tijd(x.bron.geldigTot) : '…'}; de tegel verschijnt zodra die persoon start. Of WhatsApp hem afleverde, zie je onder Melders in de meldkamer.` });
       klaar();
     } catch (e) { setUit({ ok: false, tekst: (e as ApiFout).message }); } finally { setBezig(false); }
   }

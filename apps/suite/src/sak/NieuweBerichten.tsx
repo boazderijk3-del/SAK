@@ -153,7 +153,7 @@ export function BerichtKaartjes({ kaartjes: alle, projectId, projectNaam, open, 
       })}
       {kaartjes.length > toon.length && (
         <div style={{ alignSelf: 'flex-end', fontSize: 12, color: GOUD, background: '#14181c', border: `1px solid ${GOUD}`, padding: '3px 8px' }}>
-          + {kaartjes.length - toon.length} meer in Gesprekken
+          + {kaartjes.length - toon.length} meer onder Melders
         </div>
       )}
     </div>

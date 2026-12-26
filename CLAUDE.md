@@ -109,6 +109,10 @@ Daarna pas een test die hem vangt, in dezelfde commit als de reparatie.
 | ik noemde een e2e die één keer rood was eerst drukte van de testmachine | drie keer los draaien was groen, de rapportpagina laadde in 1,2 s; in de volgende volle run stond de server stil. `sleutels._stand()` haalde onder een slot een TWEEDE verbinding uit de pool, terwijl het verzoek er al een vasthield: tien tegelijk en iedereen wacht op elkaar, ook live, sinds 13-12. Gezien in `pg_stat_activity` (tien keer "idle in transaction"). Nu een eigen korte verbinding buiten de pool; `test_sleutels_drukte.py`. Vraag binnen `with pool().connection()` nooit een tweede verbinding uit de pool |
 | e2e nam aan dat het bovenste blok op het dashboard "Website" is | op een lege database staan de blokken anders (App bovenaan) en faalde `audit.spec`. Volledige run op een schone database. Nu zoekt de test het blok met Website |
 | ik draaide de volle e2e meteen na de API-tests | die laten ruim 700 mensen achter in Sine Regno; Beheer en Rapport worden dan zo traag dat goede e2e-tests rood worden. Gezien op de schermafdruk van Beheer. Maak de testdatabase leeg vóór een volledige e2e-run |
+| ik nam aan dat `minmax(290px,390px)` naast een `1fr` meegeeft op een smal scherm | een raster vult eerst elke `minmax` tot zijn maximum en geeft de `fr` wat overblijft: op 1024 breed hield de melding zelf 264 px over. Gezien op de schermafdruk. Nu `clamp(270px,27vw,390px)` |
+| ik nam aan dat een kolom zijn inhoud binnen houdt | de kolom Communicatie was op 1024 breed 42 px te breed: een rasterkind is standaard minstens zo breed als zijn inhoud. Gevangen door de eigen test. Nu `gridTemplateColumns: 'minmax(0,1fr)'`, en `meldkamer-indeling.spec` noemt bij naam wat er uitsteekt |
+| een dienst die niet sloot, leek gesloten | mislukte het sluiten (verbinding weg, net iets nieuws open), dan klapte het langslopen toch dicht en stond de fout los erboven. Gezien bij het verhuizen naar `Diensten.tsx`. Nu blijft het langslopen staan met de fout, en gaat het rapport pas open als het sluiten gelukt is |
+| weer: een kolom die voortaan altijd open staat, maakte een oude zoekopdracht dubbelzinnig | `getByRole('button', { name: 'Toevoegen' })` bij de notitie vond ook "Foto of filmpje toevoegen" in de kolom Communicatie (shift-gesprek, verslag). Volledige run. Nu `exact: true` |
 | ik las mijn eigen uitvoer af met `head` erachter | in het vorige project: 275 treffers, ik hield er 40 en noemde de rest afwezig. **Een afgekapte uitvoer is geen uitvoer** — tel bij een brede zoekopdracht eerst hoeveel treffers er zijn |
 
 ## Vijf regels die het ontwerp dragen
@@ -159,6 +163,7 @@ docs/native.md         waarom native, en wat er zonder Apple-account kan
 docs/beslissingen.md   wat besloten is en wat bewust OPEN staat
 apps/suite/src/voorpagina  verkoopsite op "/" (niet ingelogd): demo's alleen in de browser, artikelen, aanvraagformulier
 apps/website           publieke website (missie, meldkaart, contact), zie docs/website.md
+apps/suite/src/sak/Meldkamer.tsx  werkplek: Binnen | melding met tabs | Communicatie; menu in MeldkamerMenu, dienst in DienstKop, vaste schermen in Schermen, noodbalk (ook op de andere schermen) in Noodbalk
 apps/suite/src/sak/Bediening.tsx  per evenement aan/uit (beeld, portolog, AI, meldingen); de werkpagina's zijn om te werken, sleutels blijven op Systeem
 tools/porto-kastje     het kastje dat portoverkeer naar SAK stuurt (alleen standaard-Python), zie de README
 tools/mediadienst      MediaMTX + Caddy voor camerabeeld en bodycams, op een eigen server; het beeld gaat nooit via SAK (beeld.py), zie de README

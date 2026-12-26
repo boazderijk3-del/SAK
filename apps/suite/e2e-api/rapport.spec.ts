@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, eigenAfzender } from './helpers';
+import { inloggen, maakAccount, python, eigenAfzender, communicatie, mkMenu } from './helpers';
 
 // Evenementgegevens aanpassen, groepen samenvoegen in de chat, een onveilige
 // situatie overdragen, en het beveiligingsrapport (Boaz, 08-12-2026).
@@ -55,8 +55,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", ""))`
     await page.request.put(`/api/sak/beheer/${pid}/personeel/${ids[i]}`, { data: { rol: 'Beveiliger', positieId: null, groepId: gid } });
   }
   await page.goto(`/sak/meldkamer?project=${pid}`);
-  const nav = page.getByRole('button', { name: /^Berichten/ });
-  if ((await nav.getAttribute('aria-pressed')) !== 'true') await nav.click();
+  await communicatie(page, 'Team');
   const paneel = page.getByRole('region', { name: 'Berichten', exact: true });
   await paneel.getByRole('button', { name: 'Groepen samenvoegen' }).click();
   const voeg = paneel.getByRole('group', { name: 'Groepen samenvoegen' });
@@ -86,7 +85,7 @@ sys.exit(beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", ""))`
   await expect(page.getByText(/Overgedragen om .* aan Piet, bestuur/)).toBeVisible();
 
   // ---- rapport
-  await page.getByRole('link', { name: 'Rapport' }).click();
+  await (await mkMenu(page, 'Dienst')).getByRole('link', { name: 'Rapport' }).click();
   await expect(page.getByRole('heading', { name: 'Sine Regno' })).toBeVisible();
   for (const s of ['Samenvatting', 'Onveilige situaties', 'EHBO en medisch', 'Alle meldingen, met afhandeling', 'Personeel: inloggen, posities en wisselingen', 'Materiaal', 'Telling aan de deur', 'Chat', 'Volledige tijdlijn'])
     await expect(page.getByRole('region', { name: s, exact: true })).toBeVisible();

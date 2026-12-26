@@ -89,7 +89,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await meldingTab(page, 'Sturen');
   await page.getByRole('textbox', { name: 'Notitie' }).fill('Barman zag het begin');
   await page.getByLabel('Hoe kwam dit binnen').selectOption('Mondeling');
-  await page.getByRole('button', { name: 'Toevoegen' }).click();
+  await page.getByRole('button', { name: 'Toevoegen', exact: true }).click();
   await expect(page.getByText(/Barman zag het begin/).first()).toBeVisible();
   await meldingTab(page, 'Verloop');
   await page.getByRole('button', { name: 'Herkomst van de informatie' }).click();

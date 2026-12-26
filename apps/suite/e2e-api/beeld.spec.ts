@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, mkMenu } from './helpers';
 
 // Camerabeeld en bodycams, fase 1 (beeld.py, 24-12-2026). De SAK-server draagt geen
 // beeld: een echte MediaMTX op localhost doet dat, met tools/mediadienst/mediamtx.yml
@@ -99,6 +99,7 @@ test('beeld · aan, bodycam toevoegen, live in goud, kijken, stoppen en een dode
   await expect(page).toHaveURL(/\/sak\/meldkamer/);
   const sr = await sineRegno(page);
   await page.goto(`/sak/meldkamer?project=${sr}`);
+  await mkMenu(page, 'Live');
   await page.locator('[data-link-beeld]').click();
   await expect(page).toHaveURL(new RegExp(`/sak/beeld\\?project=${sr}`));
 

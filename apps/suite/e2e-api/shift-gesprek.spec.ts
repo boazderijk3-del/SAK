@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno, eigenAfzender, meldingTab } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, eigenAfzender, meldingTab, communicatie } from './helpers';
 
 // Wensen Boaz 09-12-2026: einde-shift knop (tijden in het beveiligersrapport,
 // niet naar de klant), melding afronden door de beveiliger met een afloop
@@ -89,7 +89,7 @@ beheer.personeel(sys.argv[1], "minerva/sine-regno", "Beveiliger", "Bar")`, bas.e
   await expect(page.getByText(/zonder toelichting/).first()).toBeVisible();
   await page.getByLabel('Hoe kwam dit binnen').selectOption('Telefoon');
   await page.getByLabel('Notitie').fill('Na afloop: eigenaar betaalt de deur');
-  await page.getByRole('button', { name: 'Toevoegen' }).click();
+  await page.getByRole('button', { name: 'Toevoegen', exact: true }).click();
   await expect(page.getByText(/eigenaar betaalt de deur/)).toBeVisible();
   await shot(page, 'meldkamer-afgesloten-zonder-toelichting');
 
@@ -160,7 +160,7 @@ test('melder chat via de meldpagina, meldkamer antwoordt met een vaste tekst met
   await expect(page.locator('[data-richting="in"]').last()).toContainText('Nee, kom naar me toe', { timeout: 10_000 });
 
   // Het gesprekkenpaneel; WhatsApp staat (hier) niet aan en dat staat er.
-  await page.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(page, 'Melders');
   const paneel = page.getByRole('complementary', { name: 'Gesprekken' });
   await expect(paneel).toContainText('WhatsApp is nog niet aangesloten');
   await shot(page, 'meldkamer-gesprekken');

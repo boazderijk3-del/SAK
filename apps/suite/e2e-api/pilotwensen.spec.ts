@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno, beheerTab } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, beheerTab, mkMenu } from './helpers';
 
 // Pilotwensen (Boaz 13-12-2026): standaardtaken klaarzetten en herhalen, de
 // hoofd beveiliging en de teamleider als meldkamer, afgehandelde meldingen met
@@ -31,9 +31,9 @@ test('standaardtaak klaarzetten in de meldkamer en met één tik in de lijst', a
   await page.setViewportSize({ width: 1440, height: 900 });
   await inloggen(page, maakAccount('Sam Centralist', 'centralist'), '/sak/meldkamer');
   await expect(page).toHaveURL(/\/sak\/meldkamer/);
-  await expect(page.locator('[data-link-mobiel]')).toBeVisible({ timeout: 10_000 });
   const pid = await sineRegno(page);
   await page.goto(`/sak/meldkamer?project=${pid}`);
+  await mkMenu(page, 'Live');
   await expect(page.locator('[data-link-mobiel]')).toHaveAttribute('href', /\/sak\/meldkamer\/mobiel/);
 
   const titel = 'Rondje toiletten ' + randomUUID().slice(0, 4);

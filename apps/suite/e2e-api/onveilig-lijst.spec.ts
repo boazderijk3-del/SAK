@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { inloggen, maakAccount, python, sineRegno } from './helpers';
+import { inloggen, maakAccount, python, sineRegno, mkMenu } from './helpers';
 
 // Boaz 15-12-2026: "zorg ook dat als iemand een onveilige situatie doorstuurt dat
 // dat dan ook op de lijst komt. Er moet sowieso nog een duidelijke lijst gemaakt
@@ -62,6 +62,7 @@ with pool().connection() as c: c.execute("update sak.personeel set actief = fals
   bewaak(page);
   const pid = await sineRegno(page);
   await page.goto(`/sak/meldkamer?project=${pid}`);
+  await mkMenu(page, 'Afhandelen');
   await page.locator('[data-link-onveilig]').click();
   await expect(page).toHaveURL(new RegExp(`/sak/onveilig\\?project=${pid}$`));
   await expect(page.getByRole('form', { name: 'Uitdraai maken' })).toHaveCount(0);

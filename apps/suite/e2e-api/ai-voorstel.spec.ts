@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { inloggen, maakAccount, python } from './helpers';
+import { inloggen, maakAccount, python, communicatie } from './helpers';
 
 // Boaz 17-12-2026: "ik wil dat de ai nu al meldingen voorstelt". Per evenement aan
 // (Systeem > AI-agent > Inleren), goud in Gesprekken, de centralist neemt het over.
@@ -55,7 +55,7 @@ for _ in range(5):
   m.on('pageerror', e => fouten.push(e.message));
   const c = maakAccount('Cees Centralist', 'centralist');
   await inloggen(m, c, `/sak/meldkamer?project=${pid}`);
-  await m.getByRole('button', { name: /Gesprekken/ }).click();
+  await communicatie(m, 'Melders');
   const paneel = m.getByRole('complementary', { name: 'Gesprekken' });
   const rij = paneel.locator(`[data-gesprek-rij="${gid}"]`);
   await expect(rij.locator('[data-ai-kort]')).toContainText('AI: Iemand is onwel · P1');

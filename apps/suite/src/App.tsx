@@ -30,6 +30,7 @@ import { Onveilig } from './sak/Onveilig';
 import { Website } from './sak/Website';
 import { Systeem } from './sak/Systeem';
 import { Ruimtes, NoodtoegangBalk } from './sak/Ruimtes';
+import { SchermNoodbalk } from './sak/Noodbalk';
 import { Voorpagina } from './schermen/Voorpagina';
 import { ArtikelPagina } from './voorpagina/Artikelen';
 import { Handboek, Spiekbriefje } from './handboek/Handboek';
@@ -44,7 +45,7 @@ function Beveiligd() {
   // elkaar halen stuurt iemand met een geldige sessie naar het inlogscherm.
   if (bezig) return null;
   if (!gebruiker) return <Navigate to="/inloggen" replace state={{ van: plek.pathname + plek.search }} />;
-  return <><NoodtoegangBalk /><Outlet /></>;
+  return <><NoodtoegangBalk /><SchermNoodbalk /><Outlet /></>;
 }
 
 /** De suite-schermen delen de kop; de meldkamer heeft een eigen kop (spec). */

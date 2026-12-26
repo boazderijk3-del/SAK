@@ -314,8 +314,10 @@ function AiKaart({ ai, bezig, neemOver, losBericht, vraag, vals }: {
 }
 
 /** Rechts in de meldkamer: binnengekomen gesprekken, met indelen. */
-export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit, toon }: {
-  project: string; meldingen: Melding[]; ververs: number; kies: (meldingId: string) => void; sluit: () => void;
+export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit, toon, actief = true }: {
+  /** Zonder `sluit` geen eigen kop (kolom Communicatie, tab Melders). `actief` is of die tab in beeld is:
+   *  een gesprek op een verborgen tab halen we niet op, anders telt het ongezien als gelezen. */
+  project: string; meldingen: Melding[]; ververs: number; kies: (meldingId: string) => void; sluit?: () => void; actief?: boolean;
   /** Van buiten openen (een kaartje "Nieuw bericht"): dit gesprek, opnieuw bij elke n. */
   toon?: { id: string; n: number } | null;
 }) {
@@ -329,7 +331,7 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit, too
   const [weg, setWeg] = useState<string | null>(null);   // verwijderen: eerst bevestigen (geen browserdialoog)
   const laad = () => gesprekApi.lijst(project).then(x => { setD(x); setFout(null); }).catch((e: ApiFout) => setFout(e.message));
   useEffect(() => { void laad(); }, [project, ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (open) gesprekApi.een(open.id).then(setOpen).catch(() => {}); }, [ververs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && actief) gesprekApi.een(open.id).then(setOpen).catch(() => {}); }, [ververs, actief]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!toon) return;
     setModus('gesprekken'); setIndeel(null);
@@ -346,11 +348,11 @@ export function GesprekkenPaneel({ project, meldingen, ververs, kies, sluit, too
   const openMeldingen = meldingen.filter(m => m.status === 'Nieuw' || m.status === 'In behandeling');
   return (
     <aside aria-label="Gesprekken" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, background: '#0d1013', borderLeft: '1px solid #232a31' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
+      {sluit && <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid #232a31' }}>
         <Icoon n="chat" s={18} st={{ color: GOUD }} />
         <span style={{ font: "700 15px Barlow, sans-serif", flex: 1 }}>Gesprekken</span>
         <button onClick={sluit} aria-label="Sluit gesprekken" style={klein}><Icoon n="close" s={15} /></button>
-      </div>
+      </div>}
       <div role="tablist" aria-label="WhatsApp" style={{ display: 'flex', borderBottom: '1px solid #232a31' }}>
         {([['gesprekken', 'forum', 'Gesprekken'], ['nieuw', 'add_comment', 'Nieuw'], ['info', 'campaign', 'Info'], ['taken', 'assignment', 'Taken'], ['contacten', 'contacts', 'Contacten']] as const).map(([k, ic, n]) => (
           <button key={k} role="tab" aria-selected={modus === k} onClick={() => setModus(k)}
@@ -528,7 +530,7 @@ export function WhatsappBeheer({ projecten, paneel, kop }: { projecten: { id: st
             {projecten.map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
           </select>
         </label>
-        <div style={{ fontSize: 12, color: '#8a949e' }}>Berichten van onbekende nummers komen in de meldkamer onder Gesprekken; daar deel je ze in als melding, informatie of los bericht.</div>
+        <div style={{ fontSize: 12, color: '#8a949e' }}>Berichten van onbekende nummers komen in de meldkamer onder Melders; daar deel je ze in als melding, informatie of los bericht.</div>
         <AntwoordenBeheer st={st} setSt={setSt} />
         <SjablonenBeheer gewijzigd={() => { gesprekApi.whatsapp().then(setSt).catch(() => {}); }} />
       </>}
@@ -588,7 +590,7 @@ export function TelefoonBeheer({ projecten, paneel, kop }: { projecten: { id: st
         </div>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
           <input type="checkbox" aria-label="Lijn aan" checked={f.aan} onChange={e => zet({ aan: e.target.checked })} />
-          Aan: gesprekken komen binnen in de meldkamer onder Gesprekken
+          Aan: gesprekken komen binnen in de meldkamer onder Melders
         </label>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={label}>Doorschakelen naar (gaan tegelijk over)</span>

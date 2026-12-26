@@ -56,7 +56,7 @@ bestand.
    aanzetten (Subscribe).
 9. **In SAK**: Beheer → WhatsApp → kies de opdracht die nieuwe gesprekken
    krijgt (bijvoorbeeld Sine Regno). Stuur vanaf je eigen telefoon een
-   berichtje naar het nummer: het verschijnt in de meldkamer onder Gesprekken.
+   berichtje naar het nummer: het verschijnt in de meldkamer onder Melders.
 10. **Sjabloon (optioneel)**: alleen nodig om iemand te berichten die langer dan
     24 uur niets stuurde. WhatsApp Manager → Message templates → nieuw,
     categorie **Utility**, taal Nederlands, tekst met precies één invulplek,
@@ -126,15 +126,15 @@ sturen"*, en *"taken kunnen toewijzen via whatsapp aan personeel,
 organisatie, schoonmaak of dat soort groepen en medewerkers"*. Code:
 `services/api/sak_api/whatsapp_taken.py`, scherm: `apps/suite/src/sak/Gesprek.tsx`.
 
-- **Gesprekken → Nieuw**: een nummer, een contact, of (bij een melding) de
+- **Melders → Nieuw**: een nummer, een contact, of (bij een melding) de
   melder die zijn nummer gaf. Loopt er al een gesprek met dat nummer, dan komt
   het bericht daarin.
-- **Gesprekken → Contacten**: wie taken via WhatsApp mag krijgen, per
+- **Melders → Contacten**: wie taken via WhatsApp mag krijgen, per
   evenement, met een groep (de werkplekken plus Organisatie en Overig). Alleen
   met toestemming: de centralist vinkt aan dat de persoon het goedvond, of de
   medewerker zet het zelf aan in de app ("Taken ook via WhatsApp krijgen?").
   STOP terugsturen meldt af. Het scherm toont alleen de laatste vier cijfers.
-- **Gesprekken → Taken**: een taak aan personen en/of hele groepen. Elke
+- **Melders → Taken**: een taak aan personen en/of hele groepen. Elke
   persoon krijgt de knoppen **Ik pak het op**, **Klaar** en **Lukt niet**; ook
   "ok", "klaar", "lukt niet" of 1, 2, 3 getypt werkt. De meldkamer ziet per
   persoon de stand (Lukt niet is goud). Elke taak hoort bij een melding; een
@@ -203,7 +203,7 @@ op het feest. Daar loopt het via de beveiliging, niet via 112. Daarom:
   niet bemand (aan/uit en tekst), en de **statusupdates aan melders** per stap
   (`{nr}` = meldingnummer; leeg of gelijk = de standaard). Die gelden ook voor
   de chat op de meldpagina.
-- Meldkamer → Gesprekken → **Info**: één bericht aan personen en/of hele
+- Meldkamer → Melders → **Info**: één bericht aan personen en/of hele
   groepen, zonder knoppen. Het komt in het gesprek met elke persoon, dus een
   antwoord komt daar binnen. Per persoon zie je of het lukte.
 
