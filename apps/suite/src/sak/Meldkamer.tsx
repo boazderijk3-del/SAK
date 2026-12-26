@@ -24,6 +24,7 @@ import { useGeluid } from './geluid';
 import { BerichtKaartjes, useNieuweBerichten } from './NieuweBerichten';
 import { AiVoorstellenStrook, MeldingAiKaart } from './AiVoorstellen';
 import { BeeldStrook } from './BeeldStrook';
+import { BoloStrook } from './BeeldBolo';
 import { BeeldTab, PortoTab, Stappen, TabBalk, TABS, stapVan, type Tab } from './MeldingTabs';
 import { KopMenu, Uitklap, type MenuGroep } from './MeldkamerMenu';
 import { DienstKnop, DienstPaneel } from './DienstKop';
@@ -457,6 +458,7 @@ export function Meldkamer() {
               <Icoon n="event_repeat" s={16} />Standaard
             </button>
           </div>
+          {isProject && projectId && <BoloStrook project={projectId} kies={id => zet('m', id)} />}
           {isProject && projectId && <BeeldStrook project={projectId} />}
           {isProject && projectId && (
             <AiVoorstellenStrook project={projectId} ververs={verversDetail} kies={id => zet('m', id)}
@@ -665,6 +667,12 @@ function Detail({ id, ververs, opGewijzigd, opKies, tab, zetTab }: { id: string;
         l.details.automatisch ? `${String(l.details.automatisch)}${l.details.fout ? ' · niet verstuurd: ' + String(l.details.fout) : ''}` : (l.door ?? '')],
       portolog: ['settings_voice', '#f2b33d', `Uit de portolog: ${(l.details.uitzendingen as string[] | undefined)?.length ?? 0} uitzending(en)`,
         `${l.door ?? ''}${ai} · terug te luisteren onder Porto`],
+      // BOLO op live beeld (beeld_bolo.py): de BOLO en de treffer als id's; het plaatje staat op Beeld.
+      'bolo.gestart': ['person_search', '#f2b33d', `BOLO uitgezet: ${String(l.details.vraag ?? '')}`, `${l.door ?? ''} · ${String(l.details.minuten ?? '')} minuten`],
+      'bolo.aangevuld': ['person_search', '#e6e9ec', `BOLO aangevuld: ${String(l.details.tekst ?? '')}`, l.door ?? ''],
+      'bolo.treffer': ['person_search', '#4fd18b', `BOLO: gezien op ${String(l.details.camera ?? 'een camera')}`,
+        `${l.door ?? ''} zei Klopt${l.details.waarom ? ' · ' + String(l.details.waarom) : ''}`],
+      'bolo.gestopt': ['person_search', '#5b646d', 'BOLO gestopt', l.door ?? ''],
       'gesprek.gekoppeld': ['link', '#8a949e', 'Gesprek gekoppeld als informatie', l.door ?? ''],
       'gesprek.gestart': ['chat', '#4fd18b', 'WhatsApp-gesprek gestart met de melder', l.door ?? ''],
       'whatsapp_taak.uitgezet': ['add_task', '#f2d64b', `Taak via WhatsApp: ${String(l.details.titel ?? '')}`,
