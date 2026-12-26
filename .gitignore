@@ -10,3 +10,7 @@ __pycache__/
 /apps/*/test-results/
 /apps/*/playwright-report/
 .venv
+
+# MediaMTX maakt in de e2e (cwd apps/suite) zelf een testcertificaat aan: nooit committen
+auto.crt
+auto.key
